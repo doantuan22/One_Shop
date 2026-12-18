@@ -41,7 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * V3-BE-05 end to end through HTTP on the real SQL Server: the customer payment page and the demo gateway
+ * V3-BE-05 end to end through HTTP on the real MySQL: the customer payment page and the demo gateway
  * scenarios, customer cancel with simulated refund, and the Admin payment console (real Tomcat, security, CSRF,
  * SiteMesh and Thymeleaf with real data). Commits; {@link SeedGuardV3} restores the test database.
  */
@@ -321,9 +321,9 @@ class PaymentHttpDatabaseIntegrationTest {
         reconciliation.simulate(ALICE, order, data.attemptId(order), SimulatedResult.SUCCESS);
         assertThat(postAs(ALICE, "/orders/" + order + "/cancel", "").statusCode()).isEqualTo(302);
         // the state a failed refund simulation leaves: collected, cancelled, money not given back yet
-        jdbc.update("update dbo.payments set refund_status = 'SIMULATION_FAILED', refunded_at = null "
+        jdbc.update("update payments set refund_status = 'SIMULATION_FAILED', refunded_at = null "
                 + "where order_id = ?", order);
-        jdbc.update("update dbo.orders set payment_status = 'PAID' where order_id = ?", order);
+        jdbc.update("update orders set payment_status = 'PAID' where order_id = ?", order);
 
         HttpResponse<String> first = postAs(ADMIN, "/admin/payments/" + order + "/refund", "");
         HttpResponse<String> second = postAs(ADMIN, "/admin/payments/" + order + "/refund", "");

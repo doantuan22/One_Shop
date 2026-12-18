@@ -36,7 +36,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** The payOS HTTP surface with the real security chain (no SQL Server): public signed webhook, safe return pages. */
+/** The payOS HTTP surface with the real security chain (no MySQL): public signed webhook, safe return pages. */
 @TestPropertySource(properties = {
         "oneshop.payment.provider=PAYOS",
         "oneshop.payos.client-id=test-client",

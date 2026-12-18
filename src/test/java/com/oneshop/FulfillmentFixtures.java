@@ -121,8 +121,8 @@ final class FulfillmentFixtures {
         long store = storeId(storeCode);
         long product = productId(sku);
         if (storeProducts.findByStoreIdAndProductId(store, product).isEmpty()) {
-            jdbc.update("insert into dbo.store_products (store_id, product_id, price, quantity, reserved_quantity, "
-                    + "status) select ?, product_id, price, 0, 0, 'ACTIVE' from dbo.products where product_id = ?",
+            jdbc.update("insert into store_products (store_id, product_id, price, quantity, reserved_quantity, "
+                    + "status) select ?, product_id, price, 0, 0, 'ACTIVE' from products where product_id = ?",
                     store, product);
         }
     }
@@ -130,12 +130,12 @@ final class FulfillmentFixtures {
     /** Sets the quantity of {@code sku} at one Store, leaving every other Store untouched. */
     void stockAt(String sku, String storeCode, int quantity) {
         ensureStoreProduct(sku, storeCode);
-        jdbc.update("update dbo.store_products set quantity = ?, reserved_quantity = 0, status = 'ACTIVE' "
+        jdbc.update("update store_products set quantity = ?, reserved_quantity = 0, status = 'ACTIVE' "
                 + "where store_product_id = ?", quantity, storeProduct(sku, storeCode));
     }
 
     int quantityAt(String sku, String storeCode) {
-        return jdbc.queryForObject("select quantity from dbo.store_products where store_product_id = ?",
+        return jdbc.queryForObject("select quantity from store_products where store_product_id = ?",
                 Integer.class, storeProduct(sku, storeCode));
     }
 
@@ -143,9 +143,9 @@ final class FulfillmentFixtures {
     void isolate(String sku, String storeCode, int quantity) {
         ensureStoreProduct(sku, storeCode);
         long only = storeProduct(sku, storeCode);
-        jdbc.update("update dbo.store_products set quantity = 0, reserved_quantity = 0 "
+        jdbc.update("update store_products set quantity = 0, reserved_quantity = 0 "
                 + "where product_id = ? and store_product_id <> ?", productId(sku), only);
-        jdbc.update("update dbo.store_products set quantity = ?, reserved_quantity = 0, status = 'ACTIVE' "
+        jdbc.update("update store_products set quantity = ?, reserved_quantity = 0, status = 'ACTIVE' "
                 + "where store_product_id = ?", quantity, only);
     }
 
@@ -223,43 +223,43 @@ final class FulfillmentFixtures {
 
     /** Moves the creation time of an Order back, which is how a payment deadline is brought closer in tests. */
     void ageOrder(long orderId, long minutes) {
-        jdbc.update("update dbo.orders set created_at = ? where order_id = ?",
+        jdbc.update("update orders set created_at = ? where order_id = ?",
                 java.time.LocalDateTime.now().minusMinutes(minutes).withNano(0), orderId);
     }
 
     /** Id of the (single) payment attempt of an Order. */
     long attemptId(long orderId) {
-        return jdbc.queryForObject("select min(payment_id) from dbo.payments where order_id = ?", Long.class, orderId);
+        return jdbc.queryForObject("select min(payment_id) from payments where order_id = ?", Long.class, orderId);
     }
 
     java.util.Map<String, Object> payment(long paymentId) {
-        return jdbc.queryForMap("select * from dbo.payments where payment_id = ?", paymentId);
+        return jdbc.queryForMap("select * from payments where payment_id = ?", paymentId);
     }
 
     List<java.util.Map<String, Object>> payments(long orderId) {
-        return jdbc.queryForList("select * from dbo.payments where order_id = ? order by payment_id", orderId);
+        return jdbc.queryForList("select * from payments where order_id = ? order by payment_id", orderId);
     }
 
     int cancelRestores(long orderId) {
-        return jdbc.queryForObject("select count(*) from dbo.inventory_movements where reference_order_id = ? "
+        return jdbc.queryForObject("select count(*) from inventory_movements where reference_order_id = ? "
                 + "and type = 'CANCEL_ORDER'", Integer.class, orderId);
     }
 
     /** Writes what a verified ONLINE payment result (BE-05) would write: Payment SUCCESS, Order PAID + CONFIRMED. */
     void markPaid(long orderId) {
-        jdbc.update("update dbo.payments set status = 'SUCCESS', paid_at = SYSDATETIME() where order_id = ?", orderId);
-        jdbc.update("update dbo.orders set payment_status = 'PAID', order_status = 'CONFIRMED' where order_id = ?",
+        jdbc.update("update payments set status = 'SUCCESS', paid_at = CURRENT_TIMESTAMP(6) where order_id = ?", orderId);
+        jdbc.update("update orders set payment_status = 'PAID', order_status = 'CONFIRMED' where order_id = ?",
                 orderId);
     }
 
     void setOrderStatus(long orderId, String status) {
-        jdbc.update("update dbo.orders set order_status = ? where order_id = ?", status, orderId);
+        jdbc.update("update orders set order_status = ? where order_id = ?", status, orderId);
     }
 
     // ---------------------------------------------------------------- reads
 
     List<Fulfillment> fulfillments(long orderId) {
-        return jdbc.query("select fulfillment_id, store_id, status from dbo.order_fulfillments where order_id = ? "
+        return jdbc.query("select fulfillment_id, store_id, status from order_fulfillments where order_id = ? "
                         + "order by fulfillment_id", (rs, i) -> new Fulfillment(rs.getLong(1), rs.getLong(2),
                 rs.getString(3)), orderId);
     }
@@ -278,42 +278,42 @@ final class FulfillmentFixtures {
     }
 
     String fulfillmentStatus(long fulfillmentId) {
-        return jdbc.queryForObject("select status from dbo.order_fulfillments where fulfillment_id = ?",
+        return jdbc.queryForObject("select status from order_fulfillments where fulfillment_id = ?",
                 String.class, fulfillmentId);
     }
 
     String orderStatus(long orderId) {
-        return jdbc.queryForObject("select order_status from dbo.orders where order_id = ?", String.class, orderId);
+        return jdbc.queryForObject("select order_status from orders where order_id = ?", String.class, orderId);
     }
 
     String paymentStatus(long orderId) {
-        return jdbc.queryForObject("select payment_status from dbo.orders where order_id = ?", String.class, orderId);
+        return jdbc.queryForObject("select payment_status from orders where order_id = ?", String.class, orderId);
     }
 
     String pickupCode(long fulfillmentId) {
-        return jdbc.queryForObject("select pickup_code from dbo.order_fulfillments where fulfillment_id = ?",
+        return jdbc.queryForObject("select pickup_code from order_fulfillments where fulfillment_id = ?",
                 String.class, fulfillmentId);
     }
 
     int successfulPayments(long orderId) {
-        return jdbc.queryForObject("select count(*) from dbo.payments where order_id = ? and status = 'SUCCESS'",
+        return jdbc.queryForObject("select count(*) from payments where order_id = ? and status = 'SUCCESS'",
                 Integer.class, orderId);
     }
 
     int fulfillmentHistory(long fulfillmentId) {
-        return jdbc.queryForObject("select count(*) from dbo.order_fulfillment_status_history "
+        return jdbc.queryForObject("select count(*) from order_fulfillment_status_history "
                 + "where fulfillment_id = ?", Integer.class, fulfillmentId);
     }
 
     int orderHistory(long orderId) {
-        return jdbc.queryForObject("select count(*) from dbo.order_status_history where order_id = ?",
+        return jdbc.queryForObject("select count(*) from order_status_history where order_id = ?",
                 Integer.class, orderId);
     }
 
     /** quantity, reserved_quantity of every StoreProduct, and the number of inventory movements. */
     Map<Long, List<Integer>> stockSnapshot() {
         Map<Long, List<Integer>> snapshot = new java.util.LinkedHashMap<>();
-        jdbc.query("select store_product_id, quantity, reserved_quantity from dbo.store_products "
+        jdbc.query("select store_product_id, quantity, reserved_quantity from store_products "
                 + "order by store_product_id", rs -> {
             snapshot.put(rs.getLong(1), new ArrayList<>(List.of(rs.getInt(2), rs.getInt(3))));
         });
@@ -321,6 +321,6 @@ final class FulfillmentFixtures {
     }
 
     long movements() {
-        return jdbc.queryForObject("select count(*) from dbo.inventory_movements", Long.class);
+        return jdbc.queryForObject("select count(*) from inventory_movements", Long.class);
     }
 }

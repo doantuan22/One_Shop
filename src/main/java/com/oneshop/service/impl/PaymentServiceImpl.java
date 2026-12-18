@@ -245,7 +245,7 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     private Order ownLockedOrder(String customerEmail, Long orderId) {
-        // Filter on the PK alone to avoid locking unrelated Orders through a user join on SQL Server.
+        // Filter on the PK alone to avoid locking unrelated Orders through a user join on MySQL.
         Order order = orderRepository.findByIdForUpdate(orderId).orElseThrow(PaymentServiceImpl::orderNotFound);
         if (!order.getUser().getEmail().equals(customerEmail)) {
             throw orderNotFound();

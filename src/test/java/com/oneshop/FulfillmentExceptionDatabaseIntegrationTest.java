@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * OPEN-10 on the real SQL Server: how an Administrator closes a failed delivery. Orders are made by the real checkout
+ * OPEN-10 on the real MySQL: how an Administrator closes a failed delivery. Orders are made by the real checkout
  * and driven by the real Staff service; nothing is written with SQL except the ONLINE payment shortcut and the Store
  * switches. These tests commit; {@link SeedGuardV3} puts the test database back, so they only run on a {@code *_test}
  * database. They never touch {@code oneshop}.
@@ -152,7 +152,7 @@ class FulfillmentExceptionDatabaseIntegrationTest {
             }
         }
         act(STAFF_THUDUC, first, FulfillmentAction.FAIL_DELIVERY, "Khách vắng nhà");
-        jdbc.update("update dbo.orders set order_status = 'SHIPPING' where order_id = ?", order);
+        jdbc.update("update orders set order_status = 'SHIPPING' where order_id = ?", order);
         act(STAFF_GOVAP, second, FulfillmentAction.FAIL_DELIVERY, "Khách vắng nhà");
     }
 
@@ -185,26 +185,26 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     }
 
     private int movementsOf(long order) {
-        return jdbc.queryForObject("select count(*) from dbo.inventory_movements where reference_order_id = ? "
+        return jdbc.queryForObject("select count(*) from inventory_movements where reference_order_id = ? "
                 + "and type = 'CANCEL_ORDER'", Integer.class, order);
     }
 
     private long counts(String table) {
-        return jdbc.queryForObject("select count(*) from dbo." + table, Long.class);
+        return jdbc.queryForObject("select count(*) from " + table, Long.class);
     }
 
     private int qty(long storeProduct) {
-        return jdbc.queryForObject("select quantity from dbo.store_products where store_product_id = ?", Integer.class,
+        return jdbc.queryForObject("select quantity from store_products where store_product_id = ?", Integer.class,
                 storeProduct);
     }
 
     private long storeProductOf(long fulfillment) {
-        return jdbc.queryForObject("select top 1 store_product_id from dbo.order_items where fulfillment_id = ? "
-                + "order by order_item_id", Long.class, fulfillment);
+        return jdbc.queryForObject("select store_product_id from order_items where fulfillment_id = ? "
+                + "order by order_item_id limit 1", Long.class, fulfillment);
     }
 
     private String refundStatus(long order) {
-        return jdbc.queryForObject("select top 1 refund_status from dbo.payments where order_id = ? order by payment_id desc",
+        return jdbc.queryForObject("select refund_status from payments where order_id = ? order by payment_id desc limit 1",
                 String.class, order);
     }
 
@@ -270,11 +270,11 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         assertThat(counts("inventory_movements")).isEqualTo(movements);
         assertThat(counts("orders")).isEqualTo(orders);
         assertThat(counts("payments")).isEqualTo(payments);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_fulfillment_status_history where fulfillment_id = ? "
-                + "and new_status = 'PACKED' and note like '\\[ADMIN_REDELIVER]%' escape '\\' and changed_by_user_id = (select user_id "
-                + "from dbo.users where email = ?)", Integer.class, part, ADMIN)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_status_history where order_id = ? and old_status = "
-                + "'NEEDS_ATTENTION' and new_status = 'PROCESSING' and note like '\\[ADMIN_REDELIVER]%' escape '\\'", Integer.class, order)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from order_fulfillment_status_history where fulfillment_id = ? "
+                + "and new_status = 'PACKED' and note like '[ADMIN!_REDELIVER]%' escape '!' and changed_by_user_id = (select user_id "
+                + "from users where email = ?)", Integer.class, part, ADMIN)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from order_status_history where order_id = ? and old_status = "
+                + "'NEEDS_ATTENTION' and new_status = 'PROCESSING' and note like '[ADMIN!_REDELIVER]%' escape '!'", Integer.class, order)).isEqualTo(1);
         assertThat(view(order)).isNull();
 
         // Staff carry on: the tracking code of the failed attempt is gone, a new hand-over is recorded and COD is collected once
@@ -320,12 +320,12 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         assertThatThrownBy(() -> redeliver(order, part, false, "Có lý do hợp lệ")).isInstanceOf(BadRequestException.class);
         assertThat(data.fulfillmentStatus(part)).isEqualTo("FAILED");
 
-        jdbc.update("update dbo.stores set delivery_enabled = 0 where code = 'OS-THUDUC'");
+        jdbc.update("update stores set delivery_enabled = 0 where code = 'OS-THUDUC'");
         assertThat(view(order).failed().get(0).canRedeliver()).isFalse();
         assertThat(view(order).failed().get(0).redeliverBlocked()).contains("giao hàng tận nơi");
         assertThat(conflict(() -> redeliver(order, part, true, "Thử khi chi nhánh tắt giao hàng")).getCode())
                 .isEqualTo(AdminFulfillmentExceptionService.REDELIVERY_NOT_POSSIBLE);
-        jdbc.update("update dbo.stores set delivery_enabled = 1, status = 'INACTIVE' where code = 'OS-THUDUC'");
+        jdbc.update("update stores set delivery_enabled = 1, status = 'INACTIVE' where code = 'OS-THUDUC'");
         assertThat(conflict(() -> redeliver(order, part, true, "Thử khi chi nhánh ngừng hoạt động")).getCode())
                 .isEqualTo(AdminFulfillmentExceptionService.REDELIVERY_NOT_POSSIBLE);
         assertThat(data.fulfillmentStatus(part)).as("every refusal wrote nothing").isEqualTo("FAILED");
@@ -354,11 +354,11 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
         assertThat(data.paymentStatus(order)).as("nothing was ever collected").isEqualTo("UNPAID");
         assertThat(data.successfulPayments(order)).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payments where order_id = ? and refund_status <> 'NONE'",
+        assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ? and refund_status <> 'NONE'",
                 Integer.class, order)).isZero();
-        assertThat(jdbc.queryForObject("select cancel_reason from dbo.order_fulfillments where fulfillment_id = ?",
+        assertThat(jdbc.queryForObject("select cancel_reason from order_fulfillments where fulfillment_id = ?",
                 String.class, part)).startsWith("Không giao được: ").contains("Hàng đã về kho chi nhánh");
-        assertThat(jdbc.queryForObject("select note from dbo.order_fulfillments where fulfillment_id = ?", String.class, part))
+        assertThat(jdbc.queryForObject("select note from order_fulfillments where fulfillment_id = ?", String.class, part))
                 .contains("[ADMIN_UNDELIVERABLE]", "[GOODS:RETURNED]");
         assertThat(view(order)).isNull();
     }
@@ -396,7 +396,7 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     void undeliverableOnlinePaid() {
         long order = data.onlinePickup("OS-THUDUC", SERUM, 1);
         data.markPaid(order);
-        jdbc.update("update dbo.payments set refund_status = 'NONE' where order_id = ?", order);
+        jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
         long part = data.onlyFulfillment(order);
         failPickup(STAFF_THUDUC, part, "Khách không nhận hàng");
         long payments = counts("payments");
@@ -408,8 +408,8 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
         assertThat(data.paymentStatus(order)).isEqualTo("REFUNDED");
         assertThat(refundStatus(order)).isEqualTo("SIMULATED_REFUNDED");
-        assertThat(jdbc.queryForObject("select refund_amount from dbo.payments where order_id = ?", java.math.BigDecimal.class, order))
-                .isEqualByComparingTo(jdbc.queryForObject("select total_amount from dbo.orders where order_id = ?",
+        assertThat(jdbc.queryForObject("select refund_amount from payments where order_id = ?", java.math.BigDecimal.class, order))
+                .isEqualByComparingTo(jdbc.queryForObject("select total_amount from orders where order_id = ?",
                         java.math.BigDecimal.class, order));
         assertThat(counts("payments")).as("no second payment row").isEqualTo(payments);
         assertThat(category(order)).isEqualTo(PaymentCaseCategory.REFUNDED);
@@ -428,7 +428,7 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
         assertThat(data.paymentStatus(order)).isEqualTo("UNPAID");
         assertThat(data.successfulPayments(order)).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payments where order_id = ? and refund_status <> 'NONE'",
+        assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ? and refund_status <> 'NONE'",
                 Integer.class, order)).isZero();
     }
 
@@ -460,14 +460,14 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     void mixedOrderRefundsOnlyThePart() {
         long order = data.onlineTwoStores("OS-THUDUC", SERUM, "OS-GOVAP", SHAMPOO);
         data.markPaid(order);
-        jdbc.update("update dbo.payments set refund_status = 'NONE' where order_id = ?", order);
+        jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
         long thuDuc = data.fulfillmentOf(order, "OS-THUDUC");
         long goVap = data.fulfillmentOf(order, "OS-GOVAP");
         failDelivery(STAFF_THUDUC, thuDuc, "Sai địa chỉ");
         var failed = view(order).failed().get(0);
         assertThat(failed.canMarkUndeliverable()).isTrue();
         assertThat(failed.refundShipping()).as("another part is not finished: the shipping fee is kept for now").isEqualByComparingTo("0");
-        java.math.BigDecimal goods = jdbc.queryForObject("select sum(subtotal) from dbo.order_items where fulfillment_id = ?",
+        java.math.BigDecimal goods = jdbc.queryForObject("select sum(subtotal) from order_items where fulfillment_id = ?",
                 java.math.BigDecimal.class, thuDuc);
         long payments = counts("payments");
 
@@ -481,9 +481,9 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         assertThat(data.orderStatus(order)).as("work is still left: the Order resumes").isEqualTo("CONFIRMED");
         assertThat(data.paymentStatus(order)).as("only part of the money went back").isEqualTo("PAID");
         assertThat(counts("payments")).isEqualTo(payments);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ? and component = 'GOODS' "
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = 'GOODS' "
                 + "and fulfillment_id = ? and status = 'SIMULATED_REFUNDED'", Integer.class, order, thuDuc)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ? and component = 'SHIPPING'",
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = 'SHIPPING'",
                 Integer.class, order)).isZero();
         assertThat(refundStatus(order)).isEqualTo("NONE");
 
@@ -499,7 +499,7 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     void completedPartIsNeverTouched() {
         long order = data.onlineTwoStores("OS-THUDUC", SERUM, "OS-GOVAP", SHAMPOO);
         data.markPaid(order);
-        jdbc.update("update dbo.payments set refund_status = 'NONE' where order_id = ?", order);
+        jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
         long thuDuc = data.fulfillmentOf(order, "OS-THUDUC");
         long goVap = data.fulfillmentOf(order, "OS-GOVAP");
         completeDelivery(STAFF_GOVAP, goVap);
@@ -517,12 +517,12 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         assertThat(data.fulfillmentStatus(thuDuc)).isEqualTo("CANCELLED");
         assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
         assertThat(data.paymentStatus(order)).isEqualTo("PAID");
-        java.math.BigDecimal refunded = jdbc.queryForObject("select sum(amount) from dbo.payment_refunds where order_id = ?",
+        java.math.BigDecimal refunded = jdbc.queryForObject("select sum(amount) from payment_refunds where order_id = ?",
                 java.math.BigDecimal.class, order);
         assertThat(refunded).isEqualByComparingTo(outcome.refund().goods()).isLessThan(collected);
         assertThat(collected.subtract(refunded)).as("kept = delivered goods + one shipping fee")
                 .isEqualByComparingTo(exception.money().delivered().add(jdbc.queryForObject(
-                        "select shipping_fee from dbo.orders where order_id = ?", java.math.BigDecimal.class, order)));
+                        "select shipping_fee from orders where order_id = ?", java.math.BigDecimal.class, order)));
     }
 
     @Test
@@ -530,7 +530,7 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     void twoFailedParts() {
         long order = data.onlineTwoStores("OS-THUDUC", SERUM, "OS-GOVAP", SHAMPOO);
         data.markPaid(order);
-        jdbc.update("update dbo.payments set refund_status = 'NONE' where order_id = ?", order);
+        jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
         long thuDuc = data.fulfillmentOf(order, "OS-THUDUC");
         long goVap = data.fulfillmentOf(order, "OS-GOVAP");
         twoFailedParts(order, thuDuc, goVap);
@@ -553,8 +553,8 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         assertThat(second.refund().status()).isEqualTo(PartialRefundService.Status.REFUNDED);
         assertThat(second.refund().shipping()).as("nothing was delivered: the one shipping fee goes back now").isGreaterThan(java.math.BigDecimal.ZERO);
         assertThat(second.refund().fullyRefunded()).isTrue();
-        assertThat(jdbc.queryForObject("select sum(amount) from dbo.payment_refunds where order_id = ?", java.math.BigDecimal.class,
-                order)).isEqualByComparingTo(jdbc.queryForObject("select total_amount from dbo.orders where order_id = ?",
+        assertThat(jdbc.queryForObject("select sum(amount) from payment_refunds where order_id = ?", java.math.BigDecimal.class,
+                order)).isEqualByComparingTo(jdbc.queryForObject("select total_amount from orders where order_id = ?",
                 java.math.BigDecimal.class, order));
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
         assertThat(refundStatus(order)).isEqualTo("SIMULATED_REFUNDED");
@@ -618,7 +618,7 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     @DisplayName("OPEN10-15 an Order that is NEEDS_ATTENTION for a payment reason has no delivery exception and cannot be decided here")
     void paymentAttentionIsNotADeliveryFailure() {
         long order = data.onlinePickup("OS-THUDUC", SERUM, 1);
-        jdbc.update("update dbo.orders set order_status = 'NEEDS_ATTENTION' where order_id = ?", order);
+        jdbc.update("update orders set order_status = 'NEEDS_ATTENTION' where order_id = ?", order);
         long part = data.onlyFulfillment(order);
 
         assertThat(view(order)).isNull();
@@ -707,7 +707,7 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     void concurrentSameDecision() throws Exception {
         long order = data.onlinePickup("OS-THUDUC", SERUM, 1);
         data.markPaid(order);
-        jdbc.update("update dbo.payments set refund_status = 'NONE' where order_id = ?", order);
+        jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
         long part = data.onlyFulfillment(order);
         failPickup(STAFF_THUDUC, part, "Khách không nhận");
         int stock = qty(storeProductOf(part));
@@ -722,7 +722,7 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         assertThat(movementsOf(order)).isEqualTo(1);
         assertThat(refundStatus(order)).isEqualTo("SIMULATED_REFUNDED");
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_status_history where order_id = ? and new_status = "
+        assertThat(jdbc.queryForObject("select count(*) from order_status_history where order_id = ? and new_status = "
                 + "'CANCELLED'", Integer.class, order)).isEqualTo(1);
     }
 
@@ -758,7 +758,7 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     void concurrentDifferentParts() throws Exception {
         long order = data.onlineTwoStores("OS-THUDUC", SERUM, "OS-GOVAP", SHAMPOO);
         data.markPaid(order);
-        jdbc.update("update dbo.payments set refund_status = 'NONE' where order_id = ?", order);
+        jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
         long thuDuc = data.fulfillmentOf(order, "OS-THUDUC");
         long goVap = data.fulfillmentOf(order, "OS-GOVAP");
         twoFailedParts(order, thuDuc, goVap);
@@ -773,7 +773,7 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         assertThat(data.fulfillmentStatus(goVap)).isEqualTo("CANCELLED");
         assertThat(refundStatus(order)).isEqualTo("SIMULATED_REFUNDED");
         assertThat(movementsOf(order)).as("one restore per part").isEqualTo(2);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_status_history where order_id = ? and new_status = "
+        assertThat(jdbc.queryForObject("select count(*) from order_status_history where order_id = ? and new_status = "
                 + "'CANCELLED'", Integer.class, order)).isEqualTo(1);
     }
 }

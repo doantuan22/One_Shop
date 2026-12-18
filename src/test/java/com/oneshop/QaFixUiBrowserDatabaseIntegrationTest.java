@@ -31,20 +31,20 @@ class QaFixUiBrowserDatabaseIntegrationTest extends V3RegressionTestSupport {
     Set<String> files;
     @BeforeEach void rememberUiFixture() {
         product=data.productId(SERUM);
-        imagesBefore=jdbc.queryForList("select image_id,is_primary from dbo.product_images where product_id=?",product);
-        maxImage=jdbc.queryForObject("select max(image_id) from dbo.product_images",Long.class);
-        userBefore=jdbc.queryForMap("select full_name,phone,updated_at,role_id,status from dbo.users where email=?",ALICE);
+        imagesBefore=jdbc.queryForList("select image_id,is_primary from product_images where product_id=?",product);
+        maxImage=jdbc.queryForObject("select max(image_id) from product_images",Long.class);
+        userBefore=jdbc.queryForMap("select full_name,phone,updated_at,role_id,status from users where email=?",ALICE);
         files=ConcurrentHashMap.newKeySet();
         when(provider.uploadImage(any(),anyString())).thenAnswer(i->{String id="qa-fix-ui/"+UUID.randomUUID();files.add(id);
             return new com.oneshop.dto.response.ImageUploadResult("/images/site/categories/category-placeholder.svg",id);});
         doAnswer(i->{files.remove(i.getArgument(0));return null;}).when(provider).deleteImage(anyString());
     }
     @AfterEach void restoreUiFixture() {
-        jdbc.update("delete from dbo.product_images where image_id>?",maxImage);
-        jdbc.update("update dbo.product_images set is_primary=0 where product_id=?",product);
-        for(var image:imagesBefore)jdbc.update("update dbo.product_images set is_primary=? where image_id=?",image.get("is_primary"),image.get("image_id"));
-        jdbc.update("update dbo.users set full_name=?,phone=?,updated_at=? where email=?",userBefore.get("full_name"),userBefore.get("phone"),userBefore.get("updated_at"),ALICE);
-        jdbc.update("delete from dbo.image_cleanup_tasks where public_id like 'qa-fix-ui/%'");
+        jdbc.update("delete from product_images where image_id>?",maxImage);
+        jdbc.update("update product_images set is_primary=0 where product_id=?",product);
+        for(var image:imagesBefore)jdbc.update("update product_images set is_primary=? where image_id=?",image.get("is_primary"),image.get("image_id"));
+        jdbc.update("update users set full_name=?,phone=?,updated_at=? where email=?",userBefore.get("full_name"),userBefore.get("phone"),userBefore.get("updated_at"),ALICE);
+        jdbc.update("delete from image_cleanup_tasks where public_id like 'qa-fix-ui/%'");
     }
     void browser(String mode)throws Exception {
         Path dir=QaAuditEvidence.directory("ui-"+mode).toAbsolutePath();Files.createDirectories(dir);
@@ -58,7 +58,7 @@ class QaFixUiBrowserDatabaseIntegrationTest extends V3RegressionTestSupport {
         finally {if(process.isAlive())process.destroyForcibly();}
     }
     @Test void seedResourcesAndFallback()throws Exception {
-        var seeded=jdbc.queryForMap("select image_url,image_public_id from dbo.categories where name=N'Trang điểm'");
+        var seeded=jdbc.queryForMap("select image_url,image_public_id from categories where name='Trang điểm'");
         String url=(String)seeded.get("image_url");
         assertThat(url).isNotBlank();
         if(url.startsWith("/images/site/categories/"))assertThat(seeded.get("image_public_id")).isNull();
@@ -67,11 +67,11 @@ class QaFixUiBrowserDatabaseIntegrationTest extends V3RegressionTestSupport {
     }
     @Test void realFormsPrimaryFallbackProfileAndSafeTitles()throws Exception {
         browser("forms-titles");
-        assertThat(jdbc.queryForMap("select full_name,phone,role_id,status from dbo.users where email=?",ALICE))
+        assertThat(jdbc.queryForMap("select full_name,phone,role_id,status from users where email=?",ALICE))
                 .containsEntry("full_name","QA UI Profile").containsEntry("phone","0987654321")
                 .containsEntry("role_id",userBefore.get("role_id")).containsEntry("status",userBefore.get("status"));
         assertThat(files).as("uploaded test file deleted after the real UI delete commits").isEmpty();
-        assertThat(jdbc.queryForList("select image_id,is_primary from dbo.product_images where product_id=?",product)).isEqualTo(imagesBefore);
+        assertThat(jdbc.queryForList("select image_id,is_primary from product_images where product_id=?",product)).isEqualTo(imagesBefore);
     }
 
     @Test void existingRoleNavigationAndModalChecksStillPass()throws Exception {

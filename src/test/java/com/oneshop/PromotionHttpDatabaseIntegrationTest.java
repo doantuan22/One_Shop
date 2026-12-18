@@ -25,7 +25,7 @@ class PromotionHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     private String promo(String type, int value, int min, int usageLimit) {
         String code = code();
-        jdbc.update("insert into dbo.promotions (code, name, discount_type, discount_value, min_order_amount, usage_limit, "
+        jdbc.update("insert into promotions (code, name, discount_type, discount_value, min_order_amount, usage_limit, "
                 + "used_count, per_user_limit, status) values (?, ?, ?, ?, ?, ?, 0, 3, 'ACTIVE')",
                 code, "Khuyen mai thu " + code, type, value, min, usageLimit);
         return code;
@@ -64,16 +64,16 @@ class PromotionHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
     void placeOrderWithACode() throws Exception {
         String code = promo("FIXED", 20000, 0, 10);
         long line = selected(21, 1);
-        BigDecimal goods = jdbc.queryForObject("select price from dbo.products where sku = ?", BigDecimal.class, SERUM);
+        BigDecimal goods = jdbc.queryForObject("select price from products where sku = ?", BigDecimal.class, SERUM);
 
         HttpResponse<String> placed = postAs(ALICE, "/checkout", checkoutForm(line, FulfillmentType.DELIVERY, PaymentMethod.COD, null)
                 + "&promotionCode=" + code, true);
         assertThat(placed.statusCode()).isEqualTo(302);
         assertThat(location(placed)).contains("/checkout/").endsWith("?success=placed");
-        long order = jdbc.queryForObject("select max(order_id) from dbo.orders", Long.class);
-        assertThat(jdbc.queryForObject("select discount_amount from dbo.orders where order_id = ?", BigDecimal.class, order))
+        long order = jdbc.queryForObject("select max(order_id) from orders", Long.class);
+        assertThat(jdbc.queryForObject("select discount_amount from orders where order_id = ?", BigDecimal.class, order))
                 .isEqualByComparingTo("20000");
-        assertThat(jdbc.queryForObject("select total_amount from dbo.orders where order_id = ?", BigDecimal.class, order))
+        assertThat(jdbc.queryForObject("select total_amount from orders where order_id = ?", BigDecimal.class, order))
                 .isEqualByComparingTo(goods.subtract(new BigDecimal("20000")).add(new BigDecimal("30000")));
 
         HttpResponse<String> customer = getAs(ALICE, "/orders/" + order);
@@ -81,15 +81,15 @@ class PromotionHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         assertThat(customer.body()).contains("id=\"order-discount\"", code);
         assertThat(getAs(ADMIN, "/admin/orders/" + order).body()).contains("id=\"order-discount\"", code);
 
-        int orders = jdbc.queryForObject("select count(*) from dbo.orders", Integer.class);
+        int orders = jdbc.queryForObject("select count(*) from orders", Integer.class);
         long second = selected(21, 1);
         String exhausted = promo("FIXED", 20000, 0, 1);
-        jdbc.update("update dbo.promotions set used_count = 1 where code = ?", exhausted);
+        jdbc.update("update promotions set used_count = 1 where code = ?", exhausted);
         HttpResponse<String> refused = postAs(ALICE, "/checkout", checkoutForm(second, FulfillmentType.DELIVERY, PaymentMethod.COD, null)
                 + "&promotionCode=" + exhausted, true);
         assertThat(refused.statusCode()).isEqualTo(400);
         assertThat(refused.body()).contains("id=\"checkout-promotions\"");
-        assertThat(jdbc.queryForObject("select count(*) from dbo.orders", Integer.class)).isEqualTo(orders);
+        assertThat(jdbc.queryForObject("select count(*) from orders", Integer.class)).isEqualTo(orders);
     }
 
     @Test
@@ -101,7 +101,7 @@ class PromotionHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         assertThat(list.statusCode()).isEqualTo(200);
         assertThat(list.body()).contains("data-promotion-code=\"" + code + "\"", "id=\"promotion-new\"");
         assertThat(getAs(ADMIN, "/admin/promotions/new").body()).contains("id=\"promotion-form\"");
-        assertThat(getAs(ADMIN, "/admin/promotions/" + jdbc.queryForObject("select promotion_id from dbo.promotions where code = ?",
+        assertThat(getAs(ADMIN, "/admin/promotions/" + jdbc.queryForObject("select promotion_id from promotions where code = ?",
                 Long.class, code) + "/edit").statusCode()).isEqualTo(200);
 
         for (String who : new String[] {STAFF_THUDUC, ALICE}) {
@@ -116,23 +116,23 @@ class PromotionHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         HttpResponse<String> created = postAs(ADMIN, "/admin/promotions", body, true);
         assertThat(created.statusCode()).isEqualTo(302);
         assertThat(location(created)).contains("/edit?success=created");
-        assertThat(jdbc.queryForObject("select used_count from dbo.promotions where code = ?", Integer.class, fresh.toUpperCase()))
+        assertThat(jdbc.queryForObject("select used_count from promotions where code = ?", Integer.class, fresh.toUpperCase()))
                 .as("a forged use count is ignored").isZero();
 
         HttpResponse<String> invalid = postAs(ADMIN, "/admin/promotions", body.replace("discountValue=15000", "discountValue=0"), true);
         assertThat(invalid.statusCode()).isEqualTo(200);
         assertThat(invalid.body()).contains("id=\"promotion-form\"");
 
-        long usedId = jdbc.queryForObject("select promotion_id from dbo.promotions where code = ?", Long.class, code);
-        jdbc.update("update dbo.promotions set used_count = 1 where promotion_id = ?", usedId);
-        jdbc.update("insert into dbo.checkout_sessions (user_id, total_amount, status) select user_id, 0, 'CREATED' from dbo.users where email = ?", ALICE);
-        long checkoutId = jdbc.queryForObject("select max(checkout_id) from dbo.checkout_sessions", Long.class);
-        jdbc.update("insert into dbo.promotion_usages (promotion_id, user_id, checkout_id, discount_amount) select ?, user_id, ?, 0 from dbo.users where email = ?",
+        long usedId = jdbc.queryForObject("select promotion_id from promotions where code = ?", Long.class, code);
+        jdbc.update("update promotions set used_count = 1 where promotion_id = ?", usedId);
+        jdbc.update("insert into checkout_sessions (user_id, total_amount, status) select user_id, 0, 'CREATED' from users where email = ?", ALICE);
+        long checkoutId = jdbc.queryForObject("select max(checkout_id) from checkout_sessions", Long.class);
+        jdbc.update("insert into promotion_usages (promotion_id, user_id, checkout_id, discount_amount) select ?, user_id, ?, 0 from users where email = ?",
                 usedId, checkoutId, ALICE);
         assertThat(location(postAs(ADMIN, "/admin/promotions/" + usedId + "/delete", "", true))).endsWith("/admin/promotions?error=in-use");
-        assertThat(jdbc.queryForObject("select count(*) from dbo.promotions where promotion_id = ?", Integer.class, usedId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from promotions where promotion_id = ?", Integer.class, usedId)).isEqualTo(1);
 
-        long spare = jdbc.queryForObject("select promotion_id from dbo.promotions where code = ?", Long.class, fresh.toUpperCase());
+        long spare = jdbc.queryForObject("select promotion_id from promotions where code = ?", Long.class, fresh.toUpperCase());
         assertThat(location(postAs(ADMIN, "/admin/promotions/" + spare + "/delete", "", true))).endsWith("/admin/promotions?success=deleted");
     }
 }

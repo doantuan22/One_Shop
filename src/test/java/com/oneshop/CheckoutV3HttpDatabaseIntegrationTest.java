@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * V3 checkout end to end through HTTP on the real SQL Server: real Tomcat (security filters, CSRF, form binding,
+ * V3 checkout end to end through HTTP on the real MySQL: real Tomcat (security filters, CSRF, form binding,
  * SiteMesh, Thymeleaf with real data), requests made the way a browser makes them.
  *
  * <p>These tests commit; {@link SeedGuardV3} puts the test database back. Only against a {@code *_test} database.
@@ -192,15 +192,15 @@ class CheckoutV3HttpDatabaseIntegrationTest {
         Long checkoutId = locationId(placed, "/checkout");
 
         // one Order, two Fulfillments, pending payment, fresh deadline
-        assertThat(jdbc.queryForObject("select count(*) from dbo.orders where checkout_id = ?", Long.class, checkoutId)).isEqualTo(1);
-        Long orderId = jdbc.queryForObject("select order_id from dbo.orders where checkout_id = ?", Long.class, checkoutId);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_fulfillments where order_id = ?", Long.class, orderId)).isEqualTo(2);
-        assertThat(jdbc.queryForObject("select order_status from dbo.orders where order_id = ?", String.class, orderId))
+        assertThat(jdbc.queryForObject("select count(*) from orders where checkout_id = ?", Long.class, checkoutId)).isEqualTo(1);
+        Long orderId = jdbc.queryForObject("select order_id from orders where checkout_id = ?", Long.class, checkoutId);
+        assertThat(jdbc.queryForObject("select count(*) from order_fulfillments where order_id = ?", Long.class, orderId)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select order_status from orders where order_id = ?", String.class, orderId))
                 .isEqualTo("PENDING_PAYMENT");
-        assertThat(jdbc.queryForObject("select payment_status from dbo.orders where order_id = ?", String.class, orderId))
+        assertThat(jdbc.queryForObject("select payment_status from orders where order_id = ?", String.class, orderId))
                 .isEqualTo("UNPAID");
         // a browser cannot decide the fee: one fee of 30.000 for the whole Order, whatever it sent
-        assertThat(jdbc.queryForObject("select shipping_fee from dbo.orders where order_id = ?", java.math.BigDecimal.class,
+        assertThat(jdbc.queryForObject("select shipping_fee from orders where order_id = ?", java.math.BigDecimal.class,
                 orderId)).isEqualByComparingTo("30000");
 
         String result = getAs(ALICE, "/checkout/" + checkoutId + "?success=placed").body();
@@ -216,12 +216,12 @@ class CheckoutV3HttpDatabaseIntegrationTest {
                 .doesNotContain("Mô phỏng thành công", "Mô phỏng thất bại");
 
         // the old browser buttons cannot confirm a payment any more
-        Long paymentId = jdbc.queryForObject("select payment_id from dbo.payments where order_id = ?", Long.class, orderId);
+        Long paymentId = jdbc.queryForObject("select payment_id from payments where order_id = ?", Long.class, orderId);
         HttpResponse<String> success = postAs(ALICE, "/orders/" + orderId + "/payments/" + paymentId + "/success", "x=1");
         assertThat(success.statusCode()).isGreaterThanOrEqualTo(400);
-        assertThat(jdbc.queryForObject("select status from dbo.payments where payment_id = ?", String.class, paymentId))
+        assertThat(jdbc.queryForObject("select status from payments where payment_id = ?", String.class, paymentId))
                 .isEqualTo("PENDING");
-        assertThat(jdbc.queryForObject("select order_status from dbo.orders where order_id = ?", String.class, orderId))
+        assertThat(jdbc.queryForObject("select order_status from orders where order_id = ?", String.class, orderId))
                 .isEqualTo("PENDING_PAYMENT");
     }
 
@@ -233,12 +233,12 @@ class CheckoutV3HttpDatabaseIntegrationTest {
                 + "&receiverPhone=0911111111&shippingAddress=" + enc("12 Đường Thử Nghiệm");
 
         // without consent nothing is created and the page says what is needed
-        long ordersBefore = jdbc.queryForObject("select count(*) from dbo.orders", Long.class);
+        long ordersBefore = jdbc.queryForObject("select count(*) from orders", Long.class);
         HttpResponse<String> refused = postAs(ALICE, "/checkout", common);
         assertThat(refused.statusCode()).isEqualTo(400);
         assertThat(refused.body()).contains("COD_SPLIT_CONSENT_REQUIRED", "id=\"cod-split\"", "splitCodConsent",
                 "os-order-split-amounts", "Phí giao hàng:", "Thanh toán khi nhận:", "đơn hàng độc lập");
-        assertThat(jdbc.queryForObject("select count(*) from dbo.orders", Long.class)).isEqualTo(ordersBefore);
+        assertThat(jdbc.queryForObject("select count(*) from orders", Long.class)).isEqualTo(ordersBefore);
 
         Matcher signature = Pattern.compile("name=\"planSignature\" value=\"([^\"]+)\"").matcher(refused.body());
         assertThat(signature.find()).isTrue();
@@ -246,8 +246,8 @@ class CheckoutV3HttpDatabaseIntegrationTest {
         assertThat(placed.statusCode()).isEqualTo(302);
         Long checkoutId = locationId(placed, "/checkout");
 
-        assertThat(jdbc.queryForObject("select count(*) from dbo.orders where checkout_id = ?", Long.class, checkoutId)).isEqualTo(2);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_fulfillments f join dbo.orders o "
+        assertThat(jdbc.queryForObject("select count(*) from orders where checkout_id = ?", Long.class, checkoutId)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from order_fulfillments f join orders o "
                 + "on o.order_id = f.order_id where o.checkout_id = ?", Long.class, checkoutId)).isEqualTo(2);
         String result = getAs(ALICE, "/checkout/" + checkoutId + "?success=placed").body();
         assertThat(result).contains("id=\"checkout-note-split\"", "độc lập");
@@ -271,7 +271,7 @@ class CheckoutV3HttpDatabaseIntegrationTest {
                 + "&receiverPhone=0911111111");
         assertThat(placed.statusCode()).isEqualTo(302);
         Long checkoutId = locationId(placed, "/checkout");
-        assertThat(jdbc.queryForObject("select count(*) from dbo.orders where checkout_id = ? and fulfillment_type = "
+        assertThat(jdbc.queryForObject("select count(*) from orders where checkout_id = ? and fulfillment_type = "
                 + "'STORE_PICKUP' and store_id = ?", Long.class, checkoutId, thuDuc)).isEqualTo(1);
     }
 }

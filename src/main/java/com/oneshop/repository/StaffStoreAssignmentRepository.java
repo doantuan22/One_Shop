@@ -69,7 +69,7 @@ public interface StaffStoreAssignmentRepository extends JpaRepository<StaffStore
     List<Store> findActiveStoresByStaffEmail(@Param("email") String email);
 
     /** The STAFF accounts with an ACTIVE assignment in the given Stores — the recorder filter of the central log.
-     *  No SQL DISTINCT: SQL Server rejects ORDER BY items outside the select list under DISTINCT; the caller dedupes. */
+     *  No SQL DISTINCT: MySQL rejects ORDER BY items outside the select list under DISTINCT; the caller dedupes. */
     @Query("""
             select a.user from StaffStoreAssignment a
             where a.store.id in :storeIds

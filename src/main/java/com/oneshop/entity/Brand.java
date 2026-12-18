@@ -24,7 +24,7 @@ public class Brand {
     @Column(length = 500)
     private String description;
 
-    /** Cloudinary delivery URL. Binary image data is never stored in SQL Server. */
+    /** Cloudinary delivery URL. Binary image data is never stored in MySQL. */
     @Column(name = "logo_url", length = 500)
     private String logoUrl;
 

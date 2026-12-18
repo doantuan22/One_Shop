@@ -43,14 +43,14 @@ class DeliveryDatabaseIntegrationTest extends V3RegressionTestSupport {
         @EnumSource(DeliveryAction.class)
     void inconsistentOnlineUnpaidAtAnyStageIsRejected(DeliveryAction action) throws Exception {
         long id=single(FulfillmentType.DELIVERY,PaymentMethod.ONLINE,true);toStage(id,deliveryAction(action).getFrom());
-        jdbc.update("update dbo.orders set payment_status='UNPAID' where order_id=?",id);
+        jdbc.update("update orders set payment_status='UNPAID' where order_id=?",id);
         unchanged(id,()->act(id,deliveryAction(action)),FulfillmentConflictException.class);
     }
 
     @ParameterizedTest
         @EnumSource(DeliveryAction.class)
     void codPaidBeforeCompletionCannotBeFulfilledOrCollectedAgain(DeliveryAction action) throws Exception {
-        long id=cod();toStage(id,deliveryAction(action).getFrom());jdbc.update("update dbo.orders set payment_status='PAID' where order_id=?",id);
+        long id=cod();toStage(id,deliveryAction(action).getFrom());jdbc.update("update orders set payment_status='PAID' where order_id=?",id);
         if(action==DeliveryAction.COMPLETE)unchanged(id,()->act(id,FulfillmentAction.COMPLETE_DELIVERY),RuntimeException.class);
         else {var before=state(id);act(id,deliveryAction(action));assertThat(state(id).get("stock")).isEqualTo(before.get("stock"));}
         assertThat(data.successfulPayments(id)).isZero();
@@ -105,7 +105,7 @@ class DeliveryDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @ParameterizedTest
         @CsvSource({"PREPARE,1", "PREPARE,2", "PREPARE,3", "SHIP,1", "SHIP,2", "SHIP,3", "COMPLETE,1", "COMPLETE,2", "COMPLETE,3"})
-    void realSqlServerConcurrentRequestsProduceOneTransitionAndAtMostOneCollection(DeliveryAction action, int round) throws Exception {
+    void realMySqlConcurrentRequestsProduceOneTransitionAndAtMostOneCollection(DeliveryAction action, int round) throws Exception {
         transitionRace(FulfillmentType.DELIVERY,PaymentMethod.COD,deliveryAction(action));
     }
 

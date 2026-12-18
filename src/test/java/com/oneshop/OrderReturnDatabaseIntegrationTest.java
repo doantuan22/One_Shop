@@ -52,7 +52,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 /**
- * Post-delivery return on the real SQL Server: the whole completed Order is returned within 3 days of the latest
+ * Post-delivery return on the real MySQL: the whole completed Order is returned within 3 days of the latest
  * Fulfillment completion, an Administrator (never Staff) decides, the goods (not the shipping fee) are refunded in
  * simulation at approval, and the Staff of each delivering Store restock or dispose of their own lines once. These tests
  * commit; {@link SeedGuardV3} puts the test database back, so they only run on a {@code *_test} database.
@@ -138,7 +138,7 @@ class OrderReturnDatabaseIntegrationTest {
     private long deliveredTwoStores() {
         long order = data.onlineTwoStores("OS-THUDUC", SERUM, "OS-GOVAP", SHAMPOO);
         data.markPaid(order);
-        jdbc.update("update dbo.payments set refund_status = 'NONE' where order_id = ?", order);
+        jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
         completeDelivery(STAFF_THUDUC, data.fulfillmentOf(order, "OS-THUDUC"));
         completeDelivery(STAFF_GOVAP, data.fulfillmentOf(order, "OS-GOVAP"));
         assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
@@ -146,7 +146,7 @@ class OrderReturnDatabaseIntegrationTest {
     }
 
     private void completedAgo(long fulfillment, String unit, int amount) {
-        jdbc.update("update dbo.order_fulfillments set completed_at = dateadd(" + unit + ", -?, sysdatetime()) "
+        jdbc.update("update order_fulfillments set completed_at = date_sub(current_timestamp(6), interval ? " + unit + ") "
                 + "where fulfillment_id = ?", amount, fulfillment);
     }
 
@@ -164,25 +164,25 @@ class OrderReturnDatabaseIntegrationTest {
     }
 
     private BigDecimal goods(long order) {
-        return money("select coalesce(sum(subtotal), 0) from dbo.order_items where order_id = ?", order);
+        return money("select coalesce(sum(subtotal), 0) from order_items where order_id = ?", order);
     }
 
     private BigDecimal fee(long order) {
-        return money("select shipping_fee from dbo.orders where order_id = ?", order);
+        return money("select shipping_fee from orders where order_id = ?", order);
     }
 
     private int ledger(long order, String component) {
-        return jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ? and component = ?",
+        return jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = ?",
                 Integer.class, order, component);
     }
 
     private int quantityOf(long returnItem) {
-        return jdbc.queryForObject("select sp.quantity from dbo.order_return_items i join dbo.store_products sp on "
+        return jdbc.queryForObject("select sp.quantity from order_return_items i join store_products sp on "
                 + "sp.store_product_id = i.store_product_id where i.return_item_id = ?", Integer.class, returnItem);
     }
 
     private long itemOfStore(long returnId, String storeCode) {
-        return jdbc.queryForObject("select i.return_item_id from dbo.order_return_items i join dbo.stores s on "
+        return jdbc.queryForObject("select i.return_item_id from order_return_items i join stores s on "
                 + "s.store_id = i.store_id where i.return_id = ? and s.code = ?", Long.class, returnId, storeCode);
     }
 
@@ -206,7 +206,7 @@ class OrderReturnDatabaseIntegrationTest {
         assertThat(data.orderStatus(order)).as("a return is a layer above the Order").isEqualTo("COMPLETED");
         assertThat(data.fulfillments(order)).allMatch(f -> f.status().equals("COMPLETED"));
         assertThat(ledger(order, "RETURN")).as("nothing is refunded before an Administrator approves").isZero();
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_return_items where return_id = ? "
+        assertThat(jdbc.queryForObject("select count(*) from order_return_items where return_id = ? "
                 + "and disposition = 'PENDING'", Integer.class, made.returnId())).isEqualTo(2);
         // Staff see nothing until the Administrator approves
         assertThat(data.asStaff(STAFF_THUDUC, () -> staffReturns.list(ReturnDisposition.PENDING, 0)).getContent()
@@ -221,7 +221,7 @@ class OrderReturnDatabaseIntegrationTest {
 
         assertThatThrownBy(() -> request(ALICE, order, "Gửi lại lần hai"))
                 .isInstanceOf(BadRequestException.class);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_returns where order_id = ?", Integer.class, order)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from order_returns where order_id = ?", Integer.class, order)).isEqualTo(1);
         assertThatThrownBy(() -> request(BOB, order, "Đơn của người khác")).isInstanceOf(ResourceNotFoundException.class);
         assertThat(asCustomer(BOB, () -> customer.find(BOB, order))).isEmpty();
     }
@@ -237,7 +237,7 @@ class OrderReturnDatabaseIntegrationTest {
                 .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> asCustomer(ALICE, () -> customer.request(ALICE, order, "Sản phẩm bị lỗi",
                 List.of(photo(), photo(), photo(), photo())))).isInstanceOf(BadRequestException.class);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_returns where order_id = ?", Integer.class, order)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from order_returns where order_id = ?", Integer.class, order)).isZero();
     }
 
     @Test
@@ -257,7 +257,7 @@ class OrderReturnDatabaseIntegrationTest {
         assertThat(blocked.message()).contains("3 ngày");
         assertThatThrownBy(() -> request(ALICE, order, "Quá hạn rồi nhưng vẫn gửi"))
                 .isInstanceOf(BadRequestException.class);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_returns where order_id = ?", Integer.class, order)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from order_returns where order_id = ?", Integer.class, order)).isZero();
     }
 
     @Test
@@ -277,18 +277,18 @@ class OrderReturnDatabaseIntegrationTest {
     void approvalRefundsTheGoodsOnce() {
         long order = deliveredTwoStores();
         OrderReturnResponse made = request(ALICE, order, "Sản phẩm bị lỗi khi mở hộp");
-        BigDecimal collected = money("select amount from dbo.payments where order_id = ? and status = 'SUCCESS'", order);
+        BigDecimal collected = money("select amount from payments where order_id = ? and status = 'SUCCESS'", order);
 
         OrderReturnResponse approved = asAdmin(() -> admin.approve(made.returnId(), ADMIN));
 
         assertThat(approved.status()).isEqualTo(OrderReturnStatus.APPROVED);
         assertThat(approved.reviewerName()).isNotNull();
-        var row = jdbc.queryForMap("select * from dbo.payment_refunds where order_id = ? and component = 'RETURN'", order);
+        var row = jdbc.queryForMap("select * from payment_refunds where order_id = ? and component = 'RETURN'", order);
         assertThat((BigDecimal) row.get("amount")).isEqualByComparingTo(goods(order));
         assertThat(row.get("status")).isEqualTo("SIMULATED_REFUNDED");
         assertThat(((Number) row.get("return_id")).longValue()).isEqualTo(made.returnId());
         assertThat(((Number) row.get("requested_by_user_id")).longValue()).isEqualTo(
-                jdbc.queryForObject("select user_id from dbo.users where email = ?", Long.class, ADMIN));
+                jdbc.queryForObject("select user_id from users where email = ?", Long.class, ADMIN));
         assertThat(collected.subtract(goods(order))).as("the shipping fee stays with the shop").isEqualByComparingTo(fee(order));
         assertThat(data.paymentStatus(order)).as("only part of the money went back").isEqualTo("PAID");
         assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
@@ -371,8 +371,8 @@ class OrderReturnDatabaseIntegrationTest {
         long movements = data.movements();
         data.asStaff(STAFF_THUDUC, () -> staffReturns.handle(thuDucLine, ReturnDisposition.RESTOCKED, "Hàng còn nguyên seal", STAFF_THUDUC));
         assertThat(quantityOf(thuDucLine)).isEqualTo(before + 1);
-        var movement = jdbc.queryForMap("select top 1 * from dbo.inventory_movements where type = 'RETURN_ORDER' "
-                + "and reference_order_id = ? order by movement_id desc", order);
+        var movement = jdbc.queryForMap("select * from inventory_movements where type = 'RETURN_ORDER' "
+                + "and reference_order_id = ? order by movement_id desc limit 1", order);
         assertThat(((Number) movement.get("quantity_change")).intValue()).isEqualTo(1);
         assertThat(((Number) movement.get("quantity_after")).intValue()).isEqualTo(before + 1);
         assertThat(movement.get("staff_id")).isNotNull();
@@ -416,7 +416,7 @@ class OrderReturnDatabaseIntegrationTest {
         asAdmin(() -> admin.approve(made.returnId(), ADMIN));
 
         assertThat(ledger(order, "RETURN")).isEqualTo(1);
-        assertThat(money("select amount from dbo.payment_refunds where order_id = ?", order)).isEqualByComparingTo(goods(order));
+        assertThat(money("select amount from payment_refunds where order_id = ?", order)).isEqualByComparingTo(goods(order));
         assertThat(fee(order)).isEqualByComparingTo("0");
         assertThat(data.paymentStatus(order)).as("everything collected went back").isEqualTo("REFUNDED");
     }

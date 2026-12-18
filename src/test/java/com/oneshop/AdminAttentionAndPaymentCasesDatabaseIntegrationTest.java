@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Admin "Cần xử lý" and the payment console on the real SQL Server: one classification (PaymentCaseCategory) shared by
+ * Admin "Cần xử lý" and the payment console on the real MySQL: one classification (PaymentCaseCategory) shared by
  * the console list, the case detail and the Dashboard; an UNKNOWN result inside the deadline is "Chờ đối soát" and is
  * not an Admin task; listing never changes a payment state. Orders come from the real checkout; the deadline is moved
  * with {@code orders.created_at}. These tests commit; {@link SeedGuardV3} puts the test database back, so they only run
@@ -145,9 +145,11 @@ class AdminAttentionAndPaymentCasesDatabaseIntegrationTest {
     }
 
     private String fingerprint() {
-        return jdbc.queryForObject("select cast(checksum_agg(binary_checksum(order_id, order_status, payment_status)) as varchar(40))"
-                + " + '|' + cast((select checksum_agg(binary_checksum(payment_id, status, transaction_code, paid_at, refund_status))"
-                + " from dbo.payments) as varchar(40)) from dbo.orders", String.class);
+        return jdbc.queryForObject("""
+                select concat(bit_xor(crc32(json_array(order_id, order_status, payment_status))), '|',
+                    (select bit_xor(crc32(json_array(payment_id, status, transaction_code, paid_at, refund_status)))
+                     from payments)) from orders
+                """, String.class);
     }
 
     // ================================================================== classification
@@ -243,7 +245,7 @@ class AdminAttentionAndPaymentCasesDatabaseIntegrationTest {
         });
         assertThat(categoryOf(order)).isEqualTo(PaymentCaseCategory.REFUNDED);
 
-        jdbc.update("update dbo.payments set refund_status = 'SIMULATION_FAILED' where order_id = ? and status = 'SUCCESS'", order);
+        jdbc.update("update payments set refund_status = 'SIMULATION_FAILED' where order_id = ? and status = 'SUCCESS'", order);
 
         assertThat(categoryOf(order)).isEqualTo(PaymentCaseCategory.ATTENTION);
         assertThat(attention()).isEqualTo(attentionBefore + 1);
@@ -265,7 +267,8 @@ class AdminAttentionAndPaymentCasesDatabaseIntegrationTest {
                 try {
                     data.setOrderStatus(order, status);
                     applied++;
-                } catch (org.springframework.dao.DataIntegrityViolationException notAStatusOfThisOrder) {
+                } catch (org.springframework.dao.DataAccessException notAStatusOfThisOrder) {
+                    if (!MySqlFixtures.isCheckViolation(notAStatusOfThisOrder)) throw notAStatusOfThisOrder;
                     continue; // the schema CHECKs forbid some combinations (for example SHIPPING for a pickup)
                 }
                 assertThat(attention()).as("status " + status).isEqualTo(attentionBefore);
@@ -308,7 +311,7 @@ class AdminAttentionAndPaymentCasesDatabaseIntegrationTest {
                 .as("no ONLINE Order is in two filters, none is lost").isEqualTo(everything.size());
         assertThat(everything).extracting(AdminPaymentCaseResponse::orderId)
                 .contains(waiting, unknown, overdue, paid, failed);
-        long dbOnline = jdbc.queryForObject("select count(*) from dbo.orders where payment_method = 'ONLINE'", Long.class);
+        long dbOnline = jdbc.queryForObject("select count(*) from orders where payment_method = 'ONLINE'", Long.class);
         assertThat(everything).as("one row per Order, never per attempt or per Fulfillment").hasSize((int) dbOnline);
     }
 
@@ -322,7 +325,7 @@ class AdminAttentionAndPaymentCasesDatabaseIntegrationTest {
         data.setOrderStatus(cod, "NEEDS_ATTENTION");
 
         long consoleAttention = counts().get("attention");
-        long nonOnlineExceptions = jdbc.queryForObject("select count(*) from dbo.orders where payment_method <> 'ONLINE'"
+        long nonOnlineExceptions = jdbc.queryForObject("select count(*) from orders where payment_method <> 'ONLINE'"
                 + " and order_status = 'NEEDS_ATTENTION'", Long.class);
         assertThat(attention()).isEqualTo(consoleAttention + nonOnlineExceptions);
 
@@ -331,10 +334,10 @@ class AdminAttentionAndPaymentCasesDatabaseIntegrationTest {
         var overview = asAdmin(() -> operations.getOverview(null));
         long perStoreGoVap = overview.stream().filter(r -> r.store().id() == goVap).findFirst().orElseThrow().attentionOrders();
         long perStoreThuDuc = overview.stream().filter(r -> r.store().id() == thuDuc).findFirst().orElseThrow().attentionOrders();
-        long independentGoVap = jdbc.queryForObject("select count(*) from dbo.orders o where exists (select 1 from "
-                + "dbo.order_fulfillments f where f.order_id = o.order_id and f.store_id = ?) and (o.order_status = "
+        long independentGoVap = jdbc.queryForObject("select count(*) from orders o where exists (select 1 from "
+                + "order_fulfillments f where f.order_id = o.order_id and f.store_id = ?) and (o.order_status = "
                 + "'NEEDS_ATTENTION' or (o.payment_method = 'ONLINE' and o.order_status = 'PENDING_PAYMENT' and "
-                + "o.created_at <= dateadd(minute, -15, sysdatetime())))", Long.class, goVap);
+                + "o.created_at <= date_sub(current_timestamp(6), interval 15 minute)))", Long.class, goVap);
         assertThat(perStoreGoVap).isGreaterThanOrEqualTo(1).isEqualTo(independentGoVap);
         assertThat(perStoreThuDuc).isGreaterThanOrEqualTo(2);
         assertThat(attention()).as("the two-Store Order is one Order chain-wide")
@@ -348,7 +351,7 @@ class AdminAttentionAndPaymentCasesDatabaseIntegrationTest {
 
         assertThat(all(null, String.valueOf(order))).extracting(AdminPaymentCaseResponse::orderId).containsExactly(order);
         assertThat(all(null, "KHACHHANG1@example")).extracting(AdminPaymentCaseResponse::orderId).contains(order);
-        String name = jdbc.queryForObject("select full_name from dbo.users where email = ?", String.class, ALICE);
+        String name = jdbc.queryForObject("select full_name from users where email = ?", String.class, ALICE);
         assertThat(all(null, name.substring(0, 3).toLowerCase())).extracting(AdminPaymentCaseResponse::orderId).contains(order);
         assertThat(all(null, "%")).as("a literal percent sign matches nothing").isEmpty();
         assertThat(all(null, "_")).isEmpty();

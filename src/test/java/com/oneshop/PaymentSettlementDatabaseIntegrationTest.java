@@ -51,7 +51,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
 /**
- * V3-BE-05 on the real SQL Server: the mock gateway ledger kept in {@code payments}, the 15-minute deadline, the
+ * V3-BE-05 on the real MySQL: the mock gateway ledger kept in {@code payments}, the 15-minute deadline, the
  * reconciliation window, verified FAILED, cancel-and-restore, the simulated refund and the Admin resolution. Orders
  * are made by the real checkout; the payment deadline is moved by moving {@code orders.created_at}.
  *
@@ -143,8 +143,8 @@ class PaymentSettlementDatabaseIntegrationTest {
     }
 
     private String lastNote(long orderId) {
-        return jdbc.queryForObject("select top 1 note from dbo.order_status_history where order_id = ? "
-                + "order by history_id desc", String.class, orderId);
+        return jdbc.queryForObject("select note from order_status_history where order_id = ? "
+                + "order by history_id desc limit 1", String.class, orderId);
     }
 
     private String code(long orderId) {
@@ -153,7 +153,7 @@ class PaymentSettlementDatabaseIntegrationTest {
 
     /** Puts the unapplied "collected at" time on the attempt, as a crash between collection and application would. */
     private void captureAt(long orderId, LocalDateTime at) {
-        jdbc.update("update dbo.payments set paid_at = ? where order_id = ? and status = 'PENDING'", at, orderId);
+        jdbc.update("update payments set paid_at = ? where order_id = ? and status = 'PENDING'", at, orderId);
     }
 
     private <T extends Throwable> T conflict(Class<T> type, Runnable action) {
@@ -182,7 +182,7 @@ class PaymentSettlementDatabaseIntegrationTest {
         assertThat(attempt.get("status")).isEqualTo("PENDING");
         assertThat(attempt.get("paid_at")).isNull();
         assertThat(attempt.get("amount")).isEqualTo(jdbc.queryForObject(
-                "select total_amount from dbo.orders where order_id = ?", java.math.BigDecimal.class, order));
+                "select total_amount from orders where order_id = ?", java.math.BigDecimal.class, order));
         assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(20);
     }
 
@@ -240,7 +240,7 @@ class PaymentSettlementDatabaseIntegrationTest {
         assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(20);
         assertThat(data.quantityAt(SHAMPOO, "OS-GOVAP")).isEqualTo(20);
         assertThat(data.cancelRestores(order)).isEqualTo(2);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.inventory_movements where reference_order_id = ? "
+        assertThat(jdbc.queryForObject("select count(*) from inventory_movements where reference_order_id = ? "
                 + "and type = 'CANCEL_ORDER' and quantity_change > 0", Integer.class, order)).isEqualTo(2);
         // no retry on the same Order
         assertThatThrownBy(() -> paymentService.createOnlinePaymentAttempt(ALICE, order))
@@ -519,7 +519,7 @@ class PaymentSettlementDatabaseIntegrationTest {
         assertThat(data.stockSnapshot()).isEqualTo(stock);
         assertThat(history(order)).isEqualTo(history + 1);
         assertThat(lastNote(order)).startsWith("[ADMIN_RECHECK]");
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_status_history h join dbo.users u on "
+        assertThat(jdbc.queryForObject("select count(*) from order_status_history h join users u on "
                 + "u.user_id = h.changed_by_user_id where h.order_id = ? and u.email = ?", Integer.class, order,
                 ADMIN)).isEqualTo(1);
     }
@@ -565,9 +565,9 @@ class PaymentSettlementDatabaseIntegrationTest {
         assertThat(data.cancelRestores(order)).isEqualTo(2);
         assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(20);
         assertThat(data.quantityAt(SHAMPOO, "OS-GOVAP")).isEqualTo(20);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_fulfillment_status_history h join dbo.users u "
+        assertThat(jdbc.queryForObject("select count(*) from order_fulfillment_status_history h join users u "
                 + "on u.user_id = h.changed_by_user_id where u.email = ? and h.fulfillment_id in (select "
-                + "fulfillment_id from dbo.order_fulfillments where order_id = ?)", Integer.class, ADMIN, order))
+                + "fulfillment_id from order_fulfillments where order_id = ?)", Integer.class, ADMIN, order))
                 .isEqualTo(2);
     }
 
@@ -608,7 +608,7 @@ class PaymentSettlementDatabaseIntegrationTest {
         assertThat(data.stockSnapshot()).isEqualTo(stock); // no second restore, no re-deduction
         assertThat(data.cancelRestores(order)).isEqualTo(1);
         assertThat(data.successfulPayments(order)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payments where order_id = ? and refund_status = "
+        assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ? and refund_status = "
                 + "'SIMULATED_REFUNDED'", Integer.class, order)).isEqualTo(1);
         assertThat(simulate(order, SimulatedResult.FAILED)).isEqualTo(PaymentOutcome.ALREADY_CANCELLED);
     }
@@ -707,8 +707,8 @@ class PaymentSettlementDatabaseIntegrationTest {
         int goVap = data.quantityAt(SERUM, "OS-GOVAP");
         assertThat(thuDuc + goVap).isEqualTo(4 - 3);
         assertThat(data.fulfillments(order)).hasSize(2);
-        List<Map<String, Object>> items = jdbc.queryForList("select oi.quantity, sp.store_id from dbo.order_items oi "
-                + "join dbo.store_products sp on sp.store_product_id = oi.store_product_id where oi.order_id = ?", order);
+        List<Map<String, Object>> items = jdbc.queryForList("select oi.quantity, sp.store_id from order_items oi "
+                + "join store_products sp on sp.store_product_id = oi.store_product_id where oi.order_id = ?", order);
         assertThat(items).hasSize(2);
 
         simulate(order, SimulatedResult.FAILED);
@@ -716,7 +716,7 @@ class PaymentSettlementDatabaseIntegrationTest {
         assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(2);
         assertThat(data.quantityAt(SERUM, "OS-GOVAP")).isEqualTo(2);
         assertThat(data.cancelRestores(order)).isEqualTo(2);
-        assertThat(jdbc.queryForObject("select sum(quantity_change) from dbo.inventory_movements where "
+        assertThat(jdbc.queryForObject("select sum(quantity_change) from inventory_movements where "
                 + "reference_order_id = ? and type = 'CANCEL_ORDER'", Integer.class, order)).isEqualTo(3);
     }
 

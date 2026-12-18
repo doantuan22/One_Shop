@@ -8,109 +8,100 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Locale;
 
-/** Hibernate validates columns, but does not validate DEC-26 filtered uniqueness. Read-only startup prerequisite. */
+/** Read-only checks for MySQL constraints and operational tables not validated by Hibernate. */
 @Component
 @Profile("!test")
 public class V3SchemaCompatibilityVerifier implements SmartInitializingSingleton {
-    record KeyColumn(String name, boolean unique, boolean disabled, String filter, int ordinal, String column) { }
+    record KeyColumn(String name, String column, String expression) { }
     private final JdbcTemplate jdbc;
 
-    public V3SchemaCompatibilityVerifier(JdbcTemplate jdbc) { this.jdbc=jdbc; }
+    public V3SchemaCompatibilityVerifier(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     @Override
     public void afterSingletonsInstantiated() {
-        List<KeyColumn> keys=jdbc.query("""
-                select i.name,i.is_unique,i.is_disabled,i.filter_definition,ic.key_ordinal,c.name
-                from sys.indexes i join sys.index_columns ic on ic.object_id=i.object_id and ic.index_id=i.index_id
-                join sys.columns c on c.object_id=ic.object_id and c.column_id=ic.column_id
-                where i.object_id=object_id(N'dbo.reviews') and ic.key_ordinal>0
-                order by i.name,ic.key_ordinal
-                """,(rs,n)->new KeyColumn(rs.getString(1),rs.getBoolean(2),rs.getBoolean(3),
-                rs.getString(4),rs.getInt(5),rs.getString(6)));
-        requireCompatible(keys);
-        requireRefundLedger();
-        requireReturnFlow();
-        requirePromotions();
-        requirePayos();
+        requireCompatible(uniqueKeys("reviews"));
+        requireTables("order_returns", "order_return_images", "order_return_items",
+                "promotions", "promotion_usages", "payment_provider_events");
+        requireColumns("orders", "discount_amount", "promotion_code");
+        requireColumns("order_items", "discount_amount");
+        requireColumns("payments", "provider", "provider_order_code", "provider_link_id", "checkout_url",
+                "provider_status", "provider_amount_paid", "provider_reference", "provider_paid_at",
+                "expires_at", "last_synced_at");
+        requireColumns("payment_refunds", "evidence_reference", "processed_by_user_id", "processed_at", "processed_note");
+
+        var payments = uniqueKeys("payments");
+        requireSingleKey(payments, "UX_payments_provider_order_code", "provider_order_code");
+        requireSingleKey(payments, "UX_payments_provider_link", "provider_link_id");
+        requireConditionalKey(payments, "UX_payments_one_pending_payos", "order_id", "provider='PAYOS' and status='PENDING'");
+        var refunds = uniqueKeys("payment_refunds");
+        requireSingleKey(refunds, "UX_payment_refunds_evidence", "evidence_reference");
+        requireConditionalKey(refunds, "UX_payment_refunds_goods", "fulfillment_id", "component='GOODS'");
+        requireConditionalKey(refunds, "UX_payment_refunds_shipping", "order_id", "component='SHIPPING'");
+        requireConditionalKey(refunds, "UX_payment_refunds_whole", "payment_id", "component='WHOLE_ORDER'");
+        requireConditionalKey(refunds, "UX_payment_refunds_return", "return_id", "component='RETURN'");
     }
 
-    /** payOS: provider columns on payments, the webhook journal, and the keys that make a double collection impossible. */
-    private void requirePayos() {
-        Integer columns = jdbc.queryForObject("select count(*) from sys.columns where object_id=object_id(N'dbo.payments') and name in "
-                + "(N'provider',N'provider_order_code',N'provider_link_id',N'checkout_url',N'provider_status',"
-                + "N'provider_amount_paid',N'provider_reference',N'provider_paid_at',N'expires_at',N'last_synced_at')", Integer.class);
-        Integer refundColumns = jdbc.queryForObject("select count(*) from sys.columns where object_id=object_id(N'dbo.payment_refunds') and name in "
-                + "(N'evidence_reference',N'processed_by_user_id',N'processed_at',N'processed_note')", Integer.class);
-        Integer journal = jdbc.queryForObject("select count(*) from sys.tables where name=N'payment_provider_events'", Integer.class);
-        Integer keys = jdbc.queryForObject("select count(*) from sys.indexes where is_unique=1 and has_filter=1 and is_disabled=0 and "
-                + "((object_id=object_id(N'dbo.payments') and name in (N'UX_payments_provider_order_code',N'UX_payments_provider_link',N'UX_payments_one_pending_payos'))"
-                + " or (object_id=object_id(N'dbo.payment_refunds') and name=N'UX_payment_refunds_evidence'))", Integer.class);
-        if (columns == null || columns != 10 || refundColumns == null || refundColumns != 4 || journal == null || journal != 1
-                || keys == null || keys != 4) {
-            throw new IllegalStateException("V3 schema prerequisite missing: payOS payments. "
-                    + "Stop startup; back up and obtain approval for database/migrations/V009_payos_payments.sql (an existing database only; a fresh install uses database/schema/01_schema.sql). "
-                    + "No migration was executed automatically.");
-        }
+    private void requireTables(String... names) {
+        var tables = jdbc.queryForList("""
+                select table_name from information_schema.tables
+                where table_schema=database() and table_type='BASE TABLE'
+                """, String.class);
+        for (String name : names) if (!tables.contains(name)) throw missing(name);
     }
 
-    /** Promotion codes: the two tables and the discount snapshot columns of orders / order_items. */
-    private void requirePromotions() {
-        Integer tables = jdbc.queryForObject("select count(*) from sys.tables where name in "
-                + "(N'promotions',N'promotion_usages')", Integer.class);
-        Integer columns = jdbc.queryForObject("select count(*) from sys.columns where "
-                + "(object_id=object_id(N'dbo.orders') and name in (N'discount_amount',N'promotion_code')) or "
-                + "(object_id=object_id(N'dbo.order_items') and name=N'discount_amount')", Integer.class);
-        if (tables == null || tables != 2 || columns == null || columns != 3) {
-            throw new IllegalStateException("V3 schema prerequisite missing: promotion codes. "
-                    + "Stop startup; back up and obtain approval for database/migrations/V004_promotions.sql (an existing database only; a fresh install uses database/schema/01_schema.sql). "
-                    + "No migration was executed automatically.");
-        }
+    private void requireColumns(String table, String... names) {
+        var columns = jdbc.queryForList("""
+                select column_name from information_schema.columns
+                where table_schema=database() and table_name=?
+                """, String.class, table);
+        for (String name : names) if (!columns.contains(name)) throw missing(table + "." + name);
     }
 
-    /** Post-delivery returns: the three return tables and the RETURN ledger key (one refund per return). */
-    private void requireReturnFlow() {
-        Integer tables = jdbc.queryForObject("select count(*) from sys.tables where name in "
-                + "(N'order_returns',N'order_return_images',N'order_return_items')", Integer.class);
-        Integer ledgerKey = jdbc.queryForObject("select count(*) from sys.indexes where object_id=object_id(N'dbo.payment_refunds')"
-                + " and name=N'UX_payment_refunds_return' and is_unique=1 and has_filter=1 and is_disabled=0", Integer.class);
-        if (tables == null || tables != 3 || ledgerKey == null || ledgerKey != 1) {
-            throw new IllegalStateException("V3 schema prerequisite missing: post-delivery return flow. "
-                    + "Stop startup; back up and obtain approval for database/migrations/V003_order_returns.sql (an existing database only; a fresh install uses database/schema/01_schema.sql). "
-                    + "No migration was executed automatically.");
-        }
+    private List<KeyColumn> uniqueKeys(String table) {
+        return jdbc.query("""
+                select s.index_name, s.column_name, c.generation_expression
+                from information_schema.statistics s
+                left join information_schema.columns c using (table_schema, table_name, column_name)
+                where s.table_schema=database() and s.table_name=? and s.non_unique=0
+                order by s.index_name, s.seq_in_index
+                """, (rs, n) -> new KeyColumn(rs.getString(1), rs.getString(2), rs.getString(3)), table);
     }
 
-    /** OPEN-10.1: the refund ledger and its filtered unique keys (they are what makes a double refund impossible). */
-    private void requireRefundLedger() {
-        Integer present = jdbc.queryForObject("select count(*) from sys.indexes where object_id=object_id(N'dbo.payment_refunds')"
-                + " and name in (N'UX_payment_refunds_goods',N'UX_payment_refunds_shipping',N'UX_payment_refunds_whole')"
-                + " and is_unique=1 and has_filter=1 and is_disabled=0", Integer.class);
-        if (present == null || present != 3) {
-            throw new IllegalStateException("V3 schema prerequisite missing: OPEN-10.1 payment_refunds ledger. "
-                    + "Stop startup; back up and obtain approval for database/migrations/V002_payment_refunds.sql (an existing database only; a fresh install uses database/schema/01_schema.sql). "
-                    + "No migration was executed automatically.");
-        }
+    private static List<KeyColumn> named(List<KeyColumn> keys, String name) {
+        return keys.stream().filter(k -> name.equalsIgnoreCase(k.name())).toList();
+    }
+
+    private static void requireSingleKey(List<KeyColumn> keys, String name, String column) {
+        var parts = named(keys, name);
+        if (parts.size() != 1 || !column.equals(parts.getFirst().column())) throw missing(name);
+    }
+
+    private static void requireConditionalKey(List<KeyColumn> keys, String name, String column, String condition) {
+        var parts = named(keys, name);
+        if (parts.size() != 1 || !generated(parts.getFirst(), column, condition)) throw missing(name);
     }
 
     static void requireCompatible(List<KeyColumn> keys) {
-        if (keys.stream().anyMatch(k->k.name().equals("UQ_reviews_user_product"))
-                || !matches(keys,"UX_reviews_order_item","ORDER_ITEM_IDISNOTNULL",List.of("order_item_id"))
-                || !matches(keys,"UX_reviews_legacy_user_product","ORDER_ITEM_IDISNULL",List.of("user_id","product_id"))) {
-            throw new IllegalStateException("V3 schema prerequisite missing: DEC-26 Review filtered unique indexes. "
-                    + "Stop startup; back up and obtain approval for database/migrations/V001_review_uniqueness.sql (an existing database only; a fresh install uses database/schema/01_schema.sql). "
-                    + "No migration was executed automatically.");
+        requireSingleKey(keys, "UX_reviews_order_item", "order_item_id");
+        var legacy = named(keys, "UX_reviews_legacy_user_product");
+        if (!named(keys, "UQ_reviews_user_product").isEmpty() || legacy.size() != 2
+                || !generated(legacy.get(0), "user_id", "order_item_id is null")
+                || !generated(legacy.get(1), "product_id", "order_item_id is null")) {
+            throw missing("review uniqueness for legacy purchases");
         }
     }
 
-    private static boolean matches(List<KeyColumn> all,String name,String filter,List<String> columns) {
-        List<KeyColumn> keys=all.stream().filter(k->k.name().equals(name)).toList();
-        if(keys.size()!=columns.size())return false;
-        for(int n=0;n<keys.size();n++) {
-            KeyColumn key=keys.get(n);
-            String predicate=key.filter()==null?"":key.filter().replaceAll("[\\[\\]()\\s]", "").toUpperCase(Locale.ROOT);
-            if(!key.unique()||key.disabled()||!predicate.equals(filter)||key.ordinal()!=n+1
-                    ||!key.column().equals(columns.get(n)))return false;
-        }
-        return true;
+    private static boolean generated(KeyColumn key, String column, String condition) {
+        if (key.expression() == null) return false;
+        // MySQL adds identifier quotes, grouping parentheses and character-set introducers.
+        String expression = key.expression().toLowerCase(Locale.ROOT).replace("\\'", "'").replace("_utf8mb4'", "'")
+                .replaceAll("[`()\\s]", "");
+        String predicate = condition.toLowerCase(Locale.ROOT).replace(" ", "");
+        return expression.equals("casewhen" + predicate + "then" + column + "elsenullend");
+    }
+
+    private static IllegalStateException missing(String requirement) {
+        return new IllegalStateException("V3 schema prerequisite missing: " + requirement
+                + ". Check database/schema/01_schema.sql. No migration was executed automatically.");
     }
 }

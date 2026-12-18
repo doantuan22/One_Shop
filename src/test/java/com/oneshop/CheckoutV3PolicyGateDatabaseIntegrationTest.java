@@ -112,7 +112,7 @@ class CheckoutV3PolicyGateDatabaseIntegrationTest {
     void onlineIsOpenByDefaultAndTheSwitchStillClosesIt() {
         List<Long> ids = cart("SIMPLE-PURIFY-150", 1);
         Long thuDuc = storeRepository.findByCode("OS-THUDUC").orElseThrow().getId();
-        long ordersBefore = jdbc.queryForObject("select count(*) from dbo.orders", Long.class);
+        long ordersBefore = jdbc.queryForObject("select count(*) from orders", Long.class);
 
         assertThat(checkoutProperties.isOnlineEnabled()).isTrue();
         assertThat(checkoutService.preview(ALICE, ids, FulfillmentType.DELIVERY, PaymentMethod.ONLINE, null, null)
@@ -133,7 +133,7 @@ class CheckoutV3PolicyGateDatabaseIntegrationTest {
             checkoutProperties.setOnlineEnabled(was);
         }
 
-        assertThat(jdbc.queryForObject("select count(*) from dbo.orders", Long.class)).isEqualTo(ordersBefore);
+        assertThat(jdbc.queryForObject("select count(*) from orders", Long.class)).isEqualTo(ordersBefore);
     }
 
     @Test
@@ -157,7 +157,7 @@ class CheckoutV3PolicyGateDatabaseIntegrationTest {
         List<Long> ids = cart("SIMPLE-PURIFY-150", 1);
         CheckoutProperties.DeliveryServiceAreaPolicy area = checkoutProperties.getDeliveryServiceAreaPolicy();
         CheckoutProperties.ShippingFeePolicy feePolicy = checkoutProperties.getShippingFeePolicy();
-        long ordersBefore = jdbc.queryForObject("select count(*) from dbo.orders", Long.class);
+        long ordersBefore = jdbc.queryForObject("select count(*) from orders", Long.class);
         try {
             checkoutProperties.setDeliveryServiceAreaPolicy(CheckoutProperties.DeliveryServiceAreaPolicy.UNDECIDED);
             assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, request(ids, FulfillmentType.DELIVERY, PaymentMethod.COD, null)))
@@ -176,6 +176,6 @@ class CheckoutV3PolicyGateDatabaseIntegrationTest {
             checkoutProperties.setDeliveryServiceAreaPolicy(area);
             checkoutProperties.setShippingFeePolicy(feePolicy);
         }
-        assertThat(jdbc.queryForObject("select count(*) from dbo.orders", Long.class)).isEqualTo(ordersBefore);
+        assertThat(jdbc.queryForObject("select count(*) from orders", Long.class)).isEqualTo(ordersBefore);
     }
 }

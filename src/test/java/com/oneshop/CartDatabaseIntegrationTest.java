@@ -29,7 +29,7 @@ class CartDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void tc05_cartWithLinesOfThreeStoresIsShownAsThreeGroups() throws Exception {
-        selected(10,1);data.isolate(SHAMPOO,"OS-GOVAP",10);line(ALICE,SHAMPOO,1,false);data.isolate(CHEEK,"OS-QUAN7",10);line(ALICE,CHEEK,1,false);assertThat(carts.getCart(ALICE).items()).hasSize(3).extracting(CartItemResponse::productId).doesNotHaveDuplicates();assertThat(count("select count(*) from dbo.cart_items ci join dbo.carts c on c.cart_id=ci.cart_id where c.user_id=? and ci.product_id is not null",userId(ALICE))).isEqualTo(3);
+        selected(10,1);data.isolate(SHAMPOO,"OS-GOVAP",10);line(ALICE,SHAMPOO,1,false);data.isolate(CHEEK,"OS-QUAN7",10);line(ALICE,CHEEK,1,false);assertThat(carts.getCart(ALICE).items()).hasSize(3).extracting(CartItemResponse::productId).doesNotHaveDuplicates();assertThat(count("select count(*) from cart_items ci join carts c on c.cart_id=ci.cart_id where c.user_id=? and ci.product_id is not null",userId(ALICE))).isEqualTo(3);
     }
 
     @Test
@@ -55,12 +55,12 @@ class CartDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void whatIsNotOnSaleCannotBeAdded() throws Exception {
-        selected(5,1);jdbc.update("update dbo.products set status='HIDDEN' where sku=?",SERUM);var before=checkoutState();assertThatThrownBy(()->carts.addItem(ALICE,AddCartItemRequest.forProduct(data.productId(SERUM),1))).isInstanceOf(BadRequestException.class);assertThat(checkoutState()).isEqualTo(before);
+        selected(5,1);jdbc.update("update products set status='HIDDEN' where sku=?",SERUM);var before=checkoutState();assertThatThrownBy(()->carts.addItem(ALICE,AddCartItemRequest.forProduct(data.productId(SERUM),1))).isInstanceOf(BadRequestException.class);assertThat(checkoutState()).isEqualTo(before);
     }
 
     @Test
     void sellabilityFollowsTheCatalogConvention() throws Exception {
-        selected(5,1);jdbc.update("update dbo.products set status='INACTIVE' where sku=?",SERUM);assertThat(carts.getCart(ALICE).items().getFirst().status()).isEqualTo(CartItemStatus.UNAVAILABLE);assertThatThrownBy(()->carts.getSelection(ALICE,carts.getCart(ALICE).cartItemIds())).isInstanceOf(BadRequestException.class);
+        selected(5,1);jdbc.update("update products set status='INACTIVE' where sku=?",SERUM);assertThat(carts.getCart(ALICE).items().getFirst().status()).isEqualTo(CartItemStatus.UNAVAILABLE);assertThatThrownBy(()->carts.getSelection(ALICE,carts.getCart(ALICE).cartItemIds())).isInstanceOf(BadRequestException.class);
     }
 
     @Test
@@ -70,12 +70,12 @@ class CartDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void theCartIsCreatedOnTheFirstAddAndThereIsOnlyEverOne() throws Exception {
-        tx.executeWithoutResult(s->{long u=userId(ALICE);jdbc.update("delete from dbo.cart_items where cart_id in(select cart_id from dbo.carts where user_id=?)",u);jdbc.update("delete from dbo.carts where user_id=?",u);data.isolate(SERUM,"OS-THUDUC",5);carts.addItem(ALICE,AddCartItemRequest.forProduct(data.productId(SERUM),1));carts.addItem(ALICE,AddCartItemRequest.forProduct(data.productId(SERUM),1));assertThat(count("select count(*) from dbo.carts where user_id=?",u)).isEqualTo(1);assertThat(carts.getCart(ALICE).items()).hasSize(1);s.setRollbackOnly();});
+        tx.executeWithoutResult(s->{long u=userId(ALICE);jdbc.update("delete from cart_items where cart_id in(select cart_id from carts where user_id=?)",u);jdbc.update("delete from carts where user_id=?",u);data.isolate(SERUM,"OS-THUDUC",5);carts.addItem(ALICE,AddCartItemRequest.forProduct(data.productId(SERUM),1));carts.addItem(ALICE,AddCartItemRequest.forProduct(data.productId(SERUM),1));assertThat(count("select count(*) from carts where user_id=?",u)).isEqualTo(1);assertThat(carts.getCart(ALICE).items()).hasSize(1);s.setRollbackOnly();});
     }
 
     @Test
     void cartOperationsNeverChangeStockOrCreateOrdersOrMovements() throws Exception {
-        long l=selected(10,1);var before=data.stockSnapshot();long moves=data.movements(),n=count("select count(*) from dbo.orders");carts.updateItemQuantity(ALICE,l,2);carts.removeItem(ALICE,l);assertThat(data.stockSnapshot()).isEqualTo(before);assertThat(data.movements()).isEqualTo(moves);assertThat(count("select count(*) from dbo.orders")).isEqualTo(n);
+        long l=selected(10,1);var before=data.stockSnapshot();long moves=data.movements(),n=count("select count(*) from orders");carts.updateItemQuantity(ALICE,l,2);carts.removeItem(ALICE,l);assertThat(data.stockSnapshot()).isEqualTo(before);assertThat(data.movements()).isEqualTo(moves);assertThat(count("select count(*) from orders")).isEqualTo(n);
     }
 
     @Test
@@ -85,7 +85,7 @@ class CartDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void updateReadsTheLatestStockNotTheOneThePageWasRenderedWith() throws Exception {
-        long l=selected(5,1);carts.getCart(ALICE);jdbc.update("update dbo.store_products set quantity=2 where store_product_id=?",data.storeProduct(SERUM,"OS-THUDUC"));assertThatThrownBy(()->carts.updateItemQuantity(ALICE,l,3)).isInstanceOf(BadRequestException.class);assertThat(carts.getCart(ALICE).items().getFirst().quantity()).isEqualTo(1);
+        long l=selected(5,1);carts.getCart(ALICE);jdbc.update("update store_products set quantity=2 where store_product_id=?",data.storeProduct(SERUM,"OS-THUDUC"));assertThatThrownBy(()->carts.updateItemQuantity(ALICE,l,3)).isInstanceOf(BadRequestException.class);assertThat(carts.getCart(ALICE).items().getFirst().quantity()).isEqualTo(1);
     }
 
     @Test
@@ -105,17 +105,17 @@ class CartDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void priceShownIsTheCurrentStoreProductPriceNotASnapshot() throws Exception {
-        selected(5,1);jdbc.update("update dbo.products set price=price+1000 where sku=?",SERUM);assertThat(carts.getCart(ALICE).items().getFirst().unitPrice()).isEqualByComparingTo(jdbc.queryForObject("select price from dbo.products where sku=?",BigDecimal.class,SERUM));
+        selected(5,1);jdbc.update("update products set price=price+1000 where sku=?",SERUM);assertThat(carts.getCart(ALICE).items().getFirst().unitPrice()).isEqualByComparingTo(jdbc.queryForObject("select price from products where sku=?",BigDecimal.class,SERUM));
     }
 
     @Test
     void stockDroppingBelowTheCartQuantityIsFlaggedButTheLineIsNotChanged() throws Exception {
-        long l=selected(5,4);jdbc.update("update dbo.store_products set quantity=2 where store_product_id=?",data.storeProduct(SERUM,"OS-THUDUC"));var line=carts.getCart(ALICE).items().getFirst();assertThat(line.quantity()).isEqualTo(4);assertThat(line.status()).isEqualTo(CartItemStatus.INSUFFICIENT_STOCK);assertThat(line.selectable()).isFalse();
+        long l=selected(5,4);jdbc.update("update store_products set quantity=2 where store_product_id=?",data.storeProduct(SERUM,"OS-THUDUC"));var line=carts.getCart(ALICE).items().getFirst();assertThat(line.quantity()).isEqualTo(4);assertThat(line.status()).isEqualTo(CartItemStatus.INSUFFICIENT_STOCK);assertThat(line.selectable()).isFalse();
     }
 
     @Test
     void lineWhoseStoreProductIsNoLongerOnSaleStaysButCanOnlyBeRemoved() throws Exception {
-        long l=selected(5,1);jdbc.update("update dbo.products set status='INACTIVE' where sku=?",SERUM);assertThat(carts.getCart(ALICE).items().getFirst().status()).isEqualTo(CartItemStatus.UNAVAILABLE);assertThatThrownBy(()->carts.updateItemQuantity(ALICE,l,2)).isInstanceOf(BadRequestException.class);carts.removeItem(ALICE,l);assertThat(carts.getCart(ALICE).items()).isEmpty();
+        long l=selected(5,1);jdbc.update("update products set status='INACTIVE' where sku=?",SERUM);assertThat(carts.getCart(ALICE).items().getFirst().status()).isEqualTo(CartItemStatus.UNAVAILABLE);assertThatThrownBy(()->carts.updateItemQuantity(ALICE,l,2)).isInstanceOf(BadRequestException.class);carts.removeItem(ALICE,l);assertThat(carts.getCart(ALICE).items()).isEmpty();
     }
 
     @Test
@@ -130,11 +130,11 @@ class CartDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void databaseRejectsASecondLineForTheSameStoreProductInOneCart() throws Exception {
-        long l=selected(5,1);var before=checkoutState();assertThatThrownBy(()->tx.execute(s->{jdbc.update("insert into dbo.cart_items(cart_id,product_id,quantity) select cart_id,product_id,1 from dbo.cart_items where cart_item_id=?",l);return null;})).isInstanceOf(DataIntegrityViolationException.class);assertThat(checkoutState()).isEqualTo(before);
+        long l=selected(5,1);var before=checkoutState();assertThatThrownBy(()->tx.execute(s->{jdbc.update("insert into cart_items(cart_id,product_id,quantity) select cart_id,product_id,1 from cart_items where cart_item_id=?",l);return null;})).isInstanceOf(DataIntegrityViolationException.class);assertThat(checkoutState()).isEqualTo(before);
     }
 
     @Test
     void databaseRejectsANonPositiveQuantity() throws Exception {
-        long l=selected(5,1);var before=checkoutState();assertThatThrownBy(()->tx.execute(s->{jdbc.update("update dbo.cart_items set quantity=0 where cart_item_id=?",l);return null;})).isInstanceOf(DataIntegrityViolationException.class);assertThat(checkoutState()).isEqualTo(before);
+        long l=selected(5,1);var before=checkoutState();assertThatThrownBy(()->tx.execute(s->{jdbc.update("update cart_items set quantity=0 where cart_item_id=?",l);return null;})).matches(MySqlFixtures::isCheckViolation);assertThat(checkoutState()).isEqualTo(before);
     }
 }

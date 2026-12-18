@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 import static com.oneshop.FulfillmentFixtures.*;
 import static org.assertj.core.api.Assertions.*;
 
-/** Regressions found by tracing real V3 forms/services against isolated SQL Server. */
+/** Regressions found by tracing real V3 forms/services against isolated MySQL. */
 class RepositoryHardeningDatabaseIntegrationTest extends V3RegressionTestSupport {
     @org.springframework.beans.factory.annotation.Autowired com.oneshop.service.ProductService productAdmin;
 
@@ -35,16 +35,16 @@ class RepositoryHardeningDatabaseIntegrationTest extends V3RegressionTestSupport
 
     @Test void productServiceRejectsInvalidPricesWithoutDependingOnMvcValidation() {
         long id=data.productId(SERUM);
-        var before=jdbc.queryForMap("select * from dbo.products where product_id=?",id);
+        var before=jdbc.queryForMap("select * from products where product_id=?",id);
         var form=new ProductRequest();form.setSku(before.get("sku").toString());
         for(String price:List.of("-1","0.001","10000000000000000")) {
             form.setPrice(new java.math.BigDecimal(price));
             assertThatThrownBy(()->productAdmin.updateProduct(id,form)).isInstanceOf(BadRequestException.class);
-            assertThat(jdbc.queryForMap("select * from dbo.products where product_id=?",id)).isEqualTo(before);
+            assertThat(jdbc.queryForMap("select * from products where product_id=?",id)).isEqualTo(before);
         }
         form.setPrice(java.math.BigDecimal.TEN);form.setOriginalPrice(java.math.BigDecimal.ONE);
         assertThatThrownBy(()->productAdmin.updateProduct(id,form)).isInstanceOf(BadRequestException.class);
-        assertThat(jdbc.queryForMap("select * from dbo.products where product_id=?",id)).isEqualTo(before);
+        assertThat(jdbc.queryForMap("select * from products where product_id=?",id)).isEqualTo(before);
     }
     @Test void aCentralCartLineWithLegacyMetadataCanGrowAcrossStores() {
         long id = selected(2, 1);
@@ -66,35 +66,35 @@ class RepositoryHardeningDatabaseIntegrationTest extends V3RegressionTestSupport
     @Test void conflictingProductAndStoreProductCannotCorruptCartProvenance() {
         selected(10, 1);
         data.stockAt(SHAMPOO, "OS-THUDUC", 5);
-        var before = jdbc.queryForList("select * from dbo.cart_items order by cart_item_id");
+        var before = jdbc.queryForList("select * from cart_items order by cart_item_id");
         assertThatThrownBy(() -> carts.addItem(ALICE, new AddCartItemRequest(data.productId(SERUM),
                 data.storeProduct(SHAMPOO, "OS-THUDUC"), 1))).isInstanceOf(BadRequestException.class);
-        assertThat(jdbc.queryForList("select * from dbo.cart_items order by cart_item_id")).isEqualTo(before);
+        assertThat(jdbc.queryForList("select * from cart_items order by cart_item_id")).isEqualTo(before);
     }
 
     @Test void stockAdjustmentBelowLegacyReservationIsABusinessRefusal() {
         selected(10, 1);
         long id = data.storeProduct(SERUM, "OS-THUDUC");
-        jdbc.update("update dbo.store_products set reserved_quantity=2 where store_product_id=?", id);
-        var before = jdbc.queryForList("select * from dbo.store_products where store_product_id=?", id);
-        long movements = count("select count(*) from dbo.inventory_movements");
+        jdbc.update("update store_products set reserved_quantity=2 where store_product_id=?", id);
+        var before = jdbc.queryForList("select * from store_products where store_product_id=?", id);
+        long movements = count("select count(*) from inventory_movements");
         assertThatThrownBy(() -> inventory.adjustStock(id, 1, ADMIN, "Audit reserved stock"))
                 .isInstanceOf(BadRequestException.class);
-        assertThat(jdbc.queryForList("select * from dbo.store_products where store_product_id=?", id)).isEqualTo(before);
-        assertThat(count("select count(*) from dbo.inventory_movements")).isEqualTo(movements);
+        assertThat(jdbc.queryForList("select * from store_products where store_product_id=?", id)).isEqualTo(before);
+        assertThat(count("select count(*) from inventory_movements")).isEqualTo(movements);
     }
 
     @Test void anUnpricedCartLineIsNotSelectableLikeCheckout() {
         selected(10, 1);
-        jdbc.update("update dbo.products set price=0 where product_id=?", data.productId(SERUM));
+        jdbc.update("update products set price=0 where product_id=?", data.productId(SERUM));
         assertThat(carts.getCart(ALICE).items()).singleElement()
                 .satisfies(i -> assertThat(i.status()).isEqualTo(CartItemStatus.UNAVAILABLE));
     }
 
     @Test void adminProductFormRoundTripsBothOnlinePrices() throws Exception {
         long id = data.productId(SERUM);
-        jdbc.update("update dbo.products set price=123456.78,original_price=150000 where product_id=?", id);
-        var before = jdbc.queryForMap("select * from dbo.products where product_id=?", id);
+        jdbc.update("update products set price=123456.78,original_price=150000 where product_id=?", id);
+        var before = jdbc.queryForMap("select * from products where product_id=?", id);
         var page = getAs(ADMIN, "/admin/products/" + id + "/edit");
         assertThat(page.statusCode()).isEqualTo(200);
         String price = input(page.body(), "price"), original = input(page.body(), "originalPrice");
@@ -105,15 +105,15 @@ class RepositoryHardeningDatabaseIntegrationTest extends V3RegressionTestSupport
                 +"&categoryId="+before.get("category_id")+"&brandId="+before.get("brand_id")+"&status=ACTIVE"
                 +"&price="+price+"&originalPrice="+original;
         assertThat(postAs(ADMIN,"/admin/products/"+id,body,true).statusCode()).isEqualTo(302);
-        assertThat(jdbc.queryForObject("select price from dbo.products where product_id=?",java.math.BigDecimal.class,id))
+        assertThat(jdbc.queryForObject("select price from products where product_id=?",java.math.BigDecimal.class,id))
                 .isEqualByComparingTo("123456.78");
-        assertThat(jdbc.queryForObject("select original_price from dbo.products where product_id=?",java.math.BigDecimal.class,id))
+        assertThat(jdbc.queryForObject("select original_price from products where product_id=?",java.math.BigDecimal.class,id))
                 .isEqualByComparingTo("150000");
     }
 
     @Test void invalidProductPricesStayOnTheFormAndPreserveDatabase() throws Exception {
         long id = data.productId(SERUM);
-        var row = jdbc.queryForMap("select * from dbo.products where product_id=?",id);
+        var row = jdbc.queryForMap("select * from products where product_id=?",id);
         for (String prices : List.of("price=-1", "price=1.001", "price=100&originalPrice=50",
                 "price=10000000000000000", "price=10&originalPrice=-1")) {
             String body="sku="+enc(row.get("sku").toString())+"&name="+enc(row.get("name").toString())
@@ -122,7 +122,7 @@ class RepositoryHardeningDatabaseIntegrationTest extends V3RegressionTestSupport
             var result=postAs(ADMIN,"/admin/products/"+id,body,true);
             assertThat(result.statusCode()).as(prices).isEqualTo(200);
             assertThat(result.body()).contains("is-invalid");
-            assertThat(jdbc.queryForMap("select * from dbo.products where product_id=?",id)).isEqualTo(row);
+            assertThat(jdbc.queryForMap("select * from products where product_id=?",id)).isEqualTo(row);
         }
     }
 

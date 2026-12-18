@@ -55,7 +55,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 
 /**
- * OPEN-10.1 on the real SQL Server: the simulated refund ledger ({@code payment_refunds}), the partial refund rule (the
+ * OPEN-10.1 on the real MySQL: the simulated refund ledger ({@code payment_refunds}), the partial refund rule (the
  * goods of an undeliverable part; the one shipping fee only when nothing is delivered), the "unconfirmed goods" wait,
  * several FAILED parts, the customer / admin views and the guarantees against refunding twice. These tests commit;
  * {@link SeedGuardV3} puts the test database back, so they only run on a {@code *_test} database.
@@ -166,14 +166,14 @@ class PartialRefundDatabaseIntegrationTest {
         toShipping(STAFF_THUDUC, first);
         toShipping(STAFF_GOVAP, second);
         act(STAFF_THUDUC, first, FulfillmentAction.FAIL_DELIVERY, "Khách vắng nhà");
-        jdbc.update("update dbo.orders set order_status = 'SHIPPING' where order_id = ?", order);
+        jdbc.update("update orders set order_status = 'SHIPPING' where order_id = ?", order);
         act(STAFF_GOVAP, second, FulfillmentAction.FAIL_DELIVERY, "Khách vắng nhà");
     }
 
     private long paidTwoStore() {
         long order = data.onlineTwoStores("OS-THUDUC", SERUM, "OS-GOVAP", SHAMPOO);
         data.markPaid(order);
-        jdbc.update("update dbo.payments set refund_status = 'NONE' where order_id = ?", order);
+        jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
         return order;
     }
 
@@ -191,32 +191,32 @@ class PartialRefundDatabaseIntegrationTest {
     }
 
     private BigDecimal collected(long order) {
-        return money("select coalesce(sum(amount), 0) from dbo.payments where order_id = ? and status = 'SUCCESS'", order);
+        return money("select coalesce(sum(amount), 0) from payments where order_id = ? and status = 'SUCCESS'", order);
     }
 
     private BigDecimal refunded(long order) {
-        return money("select coalesce(sum(amount), 0) from dbo.payment_refunds where order_id = ? and status = 'SIMULATED_REFUNDED'", order);
+        return money("select coalesce(sum(amount), 0) from payment_refunds where order_id = ? and status = 'SIMULATED_REFUNDED'", order);
     }
 
     private BigDecimal goodsOf(long part) {
-        return money("select coalesce(sum(subtotal), 0) from dbo.order_items where fulfillment_id = ?", part);
+        return money("select coalesce(sum(subtotal), 0) from order_items where fulfillment_id = ?", part);
     }
 
     private BigDecimal fee(long order) {
-        return money("select shipping_fee from dbo.orders where order_id = ?", order);
+        return money("select shipping_fee from orders where order_id = ?", order);
     }
 
     private int ledgerRows(long order) {
-        return jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ?", Integer.class, order);
+        return jdbc.queryForObject("select count(*) from payment_refunds where order_id = ?", Integer.class, order);
     }
 
     private long counts(String table) {
-        return jdbc.queryForObject("select count(*) from dbo." + table, Long.class);
+        return jdbc.queryForObject("select count(*) from " + table, Long.class);
     }
 
     private int qty(long part) {
-        return jdbc.queryForObject("select top 1 sp.quantity from dbo.order_items oi join dbo.store_products sp on "
-                + "sp.store_product_id = oi.store_product_id where oi.fulfillment_id = ? order by oi.order_item_id", Integer.class, part);
+        return jdbc.queryForObject("select sp.quantity from order_items oi join store_products sp on "
+                + "sp.store_product_id = oi.store_product_id where oi.fulfillment_id = ? order by oi.order_item_id limit 1", Integer.class, part);
     }
 
     private PaymentCaseCategory category(long order) {
@@ -246,17 +246,17 @@ class PartialRefundDatabaseIntegrationTest {
         assertThat(collected.subtract(refunded(order))).as("kept = goods delivered + the one shipping fee")
                 .isEqualByComparingTo(goodsOf(goVap).add(fee(order)));
         assertThat(fee(order)).isEqualByComparingTo("30000");
-        var row = jdbc.queryForMap("select * from dbo.payment_refunds where order_id = ?", order);
+        var row = jdbc.queryForMap("select * from payment_refunds where order_id = ?", order);
         assertThat(row.get("component")).isEqualTo("GOODS");
         assertThat(((Number) row.get("fulfillment_id")).longValue()).isEqualTo(thuDuc);
         assertThat(row.get("status")).isEqualTo("SIMULATED_REFUNDED");
         assertThat((String) row.get("reason")).contains("Khách không còn nhu cầu");
         assertThat(((Number) row.get("requested_by_user_id")).longValue()).isEqualTo(
-                jdbc.queryForObject("select user_id from dbo.users where email = ?", Long.class, ADMIN));
+                jdbc.queryForObject("select user_id from users where email = ?", Long.class, ADMIN));
         assertThat(row.get("requested_at")).isNotNull();
         assertThat(row.get("refunded_at")).isNotNull();
         assertThat(((Number) row.get("payment_id")).longValue()).isEqualTo(
-                jdbc.queryForObject("select payment_id from dbo.payments where order_id = ? and status = 'SUCCESS'", Long.class, order));
+                jdbc.queryForObject("select payment_id from payments where order_id = ? and status = 'SUCCESS'", Long.class, order));
         assertThat(counts("payments")).as("no new Payment").isEqualTo(payments);
         assertThat(counts("orders")).as("no new Order").isEqualTo(orders);
         assertThat(data.paymentStatus(order)).as("only part of the money went back").isEqualTo("PAID");
@@ -269,7 +269,7 @@ class PartialRefundDatabaseIntegrationTest {
     void wholeRefundWhenNothingDelivered() {
         long order = data.onlinePickup("OS-THUDUC", SERUM, 1);
         data.markPaid(order);
-        jdbc.update("update dbo.payments set refund_status = 'NONE' where order_id = ?", order);
+        jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
         long part = data.onlyFulfillment(order);
         act(STAFF_THUDUC, part, FulfillmentAction.PREPARE);
         act(STAFF_THUDUC, part, FulfillmentAction.MARK_READY);
@@ -286,11 +286,11 @@ class PartialRefundDatabaseIntegrationTest {
         assertThat(outcome.refund().shipping()).isEqualByComparingTo("0");
         assertThat(goods).isEqualByComparingTo(collected);
         assertThat(refunded(order)).isEqualByComparingTo(collected);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ? and component = 'GOODS'", Integer.class, order)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ? and component = 'SHIPPING'", Integer.class, order)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = 'GOODS'", Integer.class, order)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = 'SHIPPING'", Integer.class, order)).isZero();
         assertThat(data.paymentStatus(order)).isEqualTo("REFUNDED");
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
-        assertThat(jdbc.queryForObject("select refund_status from dbo.payments where order_id = ? and status = 'SUCCESS'", String.class, order))
+        assertThat(jdbc.queryForObject("select refund_status from payments where order_id = ? and status = 'SUCCESS'", String.class, order))
                 .isEqualTo("SIMULATED_REFUNDED");
         assertThat(category(order)).isEqualTo(PaymentCaseCategory.REFUNDED);
     }
@@ -311,7 +311,7 @@ class PartialRefundDatabaseIntegrationTest {
         Outcome last = undeliverable(order, goVap, GoodsStatus.RETURNED, "Khách vắng nhà, hủy phần này");
         assertThat(last.refund().shipping()).isEqualByComparingTo(fee(order));
         assertThat(refunded(order)).isEqualByComparingTo(collected(order));
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ? and component = 'SHIPPING'", Integer.class, order)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = 'SHIPPING'", Integer.class, order)).isEqualTo(1);
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
         assertThat(data.paymentStatus(order)).isEqualTo("REFUNDED");
         assertThat(ledgerRows(order)).isEqualTo(3);
@@ -348,7 +348,7 @@ class PartialRefundDatabaseIntegrationTest {
         long order = paidTwoStore();
         long thuDuc = data.fulfillmentOf(order, "OS-THUDUC");
         failDelivery(STAFF_THUDUC, thuDuc, "Sai địa chỉ");
-        jdbc.update("update dbo.payments set amount = 1 where order_id = ? and status = 'SUCCESS'", order);
+        jdbc.update("update payments set amount = 1 where order_id = ? and status = 'SUCCESS'", order);
         int stock = qty(thuDuc);
         long movements = counts("inventory_movements");
 
@@ -367,9 +367,9 @@ class PartialRefundDatabaseIntegrationTest {
     void databaseConstraints() {
         long order = paidTwoStore();
         long thuDuc = data.fulfillmentOf(order, "OS-THUDUC");
-        long payment = jdbc.queryForObject("select payment_id from dbo.payments where order_id = ? and status = 'SUCCESS'", Long.class, order);
-        String insert = "insert into dbo.payment_refunds (payment_id, order_id, fulfillment_id, component, amount, status, "
-                + "reason, requested_at, refunded_at) values (?, ?, ?, ?, ?, 'SIMULATED_REFUNDED', 'test', sysdatetime(), sysdatetime())";
+        long payment = jdbc.queryForObject("select payment_id from payments where order_id = ? and status = 'SUCCESS'", Long.class, order);
+        String insert = "insert into payment_refunds (payment_id, order_id, fulfillment_id, component, amount, status, "
+                + "reason, requested_at, refunded_at) values (?, ?, ?, ?, ?, 'SIMULATED_REFUNDED', 'test', current_timestamp(6), current_timestamp(6))";
         jdbc.update(insert, payment, order, thuDuc, "GOODS", 10);
         jdbc.update(insert, payment, order, null, "SHIPPING", 5);
 
@@ -377,10 +377,10 @@ class PartialRefundDatabaseIntegrationTest {
         assertThatThrownBy(() -> jdbc.update(insert, payment, order, null, "SHIPPING", 5)).isInstanceOf(DataIntegrityViolationException.class);
         jdbc.update(insert, payment, order, null, "WHOLE_ORDER", 7);
         assertThatThrownBy(() -> jdbc.update(insert, payment, order, null, "WHOLE_ORDER", 7)).isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(insert, payment, order, thuDuc, "SHIPPING", 5)).as("SHIPPING never names a Fulfillment").isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(insert, payment, order, null, "GOODS", 5)).as("GOODS must name a Fulfillment").isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(insert, payment, order, null, "WHOLE_ORDER", 0)).as("amount > 0").isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> jdbc.update(insert, payment, order, null, "BOGUS", 5)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update(insert, payment, order, thuDuc, "SHIPPING", 5)).as("SHIPPING never names a Fulfillment").matches(MySqlFixtures::isCheckViolation);
+        assertThatThrownBy(() -> jdbc.update(insert, payment, order, null, "GOODS", 5)).as("GOODS must name a Fulfillment").matches(MySqlFixtures::isCheckViolation);
+        assertThatThrownBy(() -> jdbc.update(insert, payment, order, null, "WHOLE_ORDER", 0)).as("amount > 0").matches(MySqlFixtures::isCheckViolation);
+        assertThatThrownBy(() -> jdbc.update(insert, payment, order, null, "BOGUS", 5)).matches(MySqlFixtures::isCheckViolation);
     }
 
     // ================================================================== goods status
@@ -445,7 +445,7 @@ class PartialRefundDatabaseIntegrationTest {
             undeliverable(order, thuDuc, goods, "Kết quả xác minh " + goods);
 
             assertThat(qty(thuDuc)).as(goods.name()).isEqualTo(goods == GoodsStatus.RETURNED ? stock + 1 : stock);
-            assertThat(jdbc.queryForObject("select count(*) from dbo.inventory_movements where reference_order_id = ? and type = 'CANCEL_ORDER'",
+            assertThat(jdbc.queryForObject("select count(*) from inventory_movements where reference_order_id = ? and type = 'CANCEL_ORDER'",
                     Integer.class, order)).isEqualTo(goods == GoodsStatus.RETURNED ? 1 : 0);
             assertThat(refunded(order)).as(goods.name()).isEqualByComparingTo(goodsOf(thuDuc));
         }
@@ -468,7 +468,7 @@ class PartialRefundDatabaseIntegrationTest {
 
         assertThat(outcome.refund().status()).isEqualTo(PartialRefundService.Status.SIMULATION_FAILED);
         assertThat(data.fulfillmentStatus(thuDuc)).as("the decision stands").isEqualTo("CANCELLED");
-        assertThat(jdbc.queryForObject("select status from dbo.payment_refunds where order_id = ?", String.class, order)).isEqualTo("SIMULATION_FAILED");
+        assertThat(jdbc.queryForObject("select status from payment_refunds where order_id = ?", String.class, order)).isEqualTo("SIMULATION_FAILED");
         assertThat(refunded(order)).as("a failed simulation moved nothing").isEqualByComparingTo("0");
         assertThat(category(order)).isEqualTo(PaymentCaseCategory.ATTENTION);
         assertThat(asAdmin(() -> operations.getChainSummary()).ordersNeedingAttention()).as("moves from fulfillment attention to refund attention").isEqualTo(attentionBefore);
@@ -477,7 +477,7 @@ class PartialRefundDatabaseIntegrationTest {
         doNothing().when(refundSimulator).simulate(any(Payment.class));
         asAdmin(() -> adminPayments.retryRefund(order));
 
-        assertThat(jdbc.queryForObject("select status from dbo.payment_refunds where order_id = ?", String.class, order)).isEqualTo("SIMULATED_REFUNDED");
+        assertThat(jdbc.queryForObject("select status from payment_refunds where order_id = ?", String.class, order)).isEqualTo("SIMULATED_REFUNDED");
         assertThat(refunded(order)).isEqualByComparingTo(goodsOf(thuDuc));
         assertThat(ledgerRows(order)).as("the same row was retried, not a second refund").isEqualTo(1);
         assertThat(category(order)).isEqualTo(PaymentCaseCategory.PAID);
@@ -493,18 +493,18 @@ class PartialRefundDatabaseIntegrationTest {
     @Test
     @DisplayName("OPEN101-10 the whole-Order refund of a customer cancel is written to the ledger too; the seeded legacy refund is in it; a partial refund blocks a whole one")
     void wholeOrderPathAndLegacy() {
-        long legacy = jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = 7 and component = 'WHOLE_ORDER' "
+        long legacy = jdbc.queryForObject("select count(*) from payment_refunds where order_id = 7 and component = 'WHOLE_ORDER' "
                 + "and status = 'SIMULATED_REFUNDED' and amount = 388000", Long.class);
         assertThat(legacy).as("the refund seeded on payments.refund_* has its ledger row").isEqualTo(1);
 
         long order = data.onlinePickup("OS-THUDUC", SERUM, 1);
         data.markPaid(order);
-        jdbc.update("update dbo.payments set refund_status = 'NONE' where order_id = ?", order);
+        jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
         data.asRole(ALICE, "ROLE_CUSTOMER", () -> {
             customerOrders.cancelOrder(ALICE, order);
             return null;
         });
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ? and component = 'WHOLE_ORDER' "
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = 'WHOLE_ORDER' "
                 + "and status = 'SIMULATED_REFUNDED'", Integer.class, order)).isEqualTo(1);
         assertThat(refunded(order)).isEqualByComparingTo(collected(order));
     }
@@ -613,8 +613,8 @@ class PartialRefundDatabaseIntegrationTest {
 
         assertThat(results).allMatch(r -> r instanceof Outcome);
         assertThat(refunded(order)).isEqualByComparingTo(collected(order));
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ? and component = 'SHIPPING'", Integer.class, order)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ? and component = 'GOODS'", Integer.class, order)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = 'SHIPPING'", Integer.class, order)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = 'GOODS'", Integer.class, order)).isEqualTo(2);
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
         assertThat(data.paymentStatus(order)).isEqualTo("REFUNDED");
     }

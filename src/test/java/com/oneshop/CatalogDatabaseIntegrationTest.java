@@ -69,7 +69,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Phase 6 on the real SQL Server with the canonical fixture {@code database/02_seed.sql}: catalog of the whole chain
+ * Phase 6 on the real MySQL with the canonical fixture {@code database/02_seed.sql}: catalog of the whole chain
  * and of one Store, Product Detail, Store selection rules and the Admin operations (TC-01, TC-02, TC-03, TC-17, TC-18).
  *
  * <p>Skipped without a configured database. Every test runs in a transaction that is rolled back, so the database is
@@ -98,7 +98,7 @@ class CatalogDatabaseIntegrationTest {
     @PersistenceContext
     private EntityManager entityManager;
     @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
-    private List<String> visibleSkus(Long store) {return jdbc.queryForList("select p.sku from dbo.products p join dbo.categories c on c.category_id=p.category_id join dbo.brands b on b.brand_id=p.brand_id where p.status='ACTIVE' and c.status='ACTIVE' and b.status='ACTIVE'"+(store==null?"":" and exists(select 1 from dbo.store_products sp where sp.product_id=p.product_id and sp.store_id="+store+" and sp.status='ACTIVE')"),String.class);}
+    private List<String> visibleSkus(Long store) {return jdbc.queryForList("select p.sku from products p join categories c on c.category_id=p.category_id join brands b on b.brand_id=p.brand_id where p.status='ACTIVE' and c.status='ACTIVE' and b.status='ACTIVE'"+(store==null?"":" and exists(select 1 from store_products sp where sp.product_id=p.product_id and sp.store_id="+store+" and sp.status='ACTIVE')"),String.class);}
 
     @MockitoBean
     private CloudinaryService cloudinaryService;
@@ -163,7 +163,7 @@ class CatalogDatabaseIntegrationTest {
 
     @Test
     void chainCatalogSearchesByNameAndSkuAndFiltersByCategoryAndBrand() {
-        assertThat(skus(new ProductSearchCriteria("purifying gel wash",null,null))).containsExactly(SERUM);assertThat(skus(new ProductSearchCriteria("cerave-hydra",null,null))).containsExactly(TONER);assertThat(skus(new ProductSearchCriteria(" MATTE INK ",null,null))).containsExactlyInAnyOrder("MAYB-MATTEINK-15","MAYB-MATTEINK-20","MAYB-MATTEINK-65");for(String text:List.of("không-có-sản-phẩm-này","%","_"))assertThat(skus(new ProductSearchCriteria(text,null,null))).isEmpty();var product=productRepository.findBySku(SERUM).orElseThrow();assertThat(skus(new ProductSearchCriteria(null,null,product.getBrand().getId()))).containsExactlyInAnyOrderElementsOf(jdbc.queryForList("select sku from dbo.products where status='ACTIVE' and brand_id=?",String.class,product.getBrand().getId()));assertThat(skus(new ProductSearchCriteria("purifying gel wash",product.getCategory().getId(),product.getBrand().getId()))).containsExactly(SERUM);
+        assertThat(skus(new ProductSearchCriteria("purifying gel wash",null,null))).containsExactly(SERUM);assertThat(skus(new ProductSearchCriteria("cerave-hydra",null,null))).containsExactly(TONER);assertThat(skus(new ProductSearchCriteria(" MATTE INK ",null,null))).containsExactlyInAnyOrder("MAYB-MATTEINK-15","MAYB-MATTEINK-20","MAYB-MATTEINK-65");for(String text:List.of("không-có-sản-phẩm-này","%","_"))assertThat(skus(new ProductSearchCriteria(text,null,null))).isEmpty();var product=productRepository.findBySku(SERUM).orElseThrow();assertThat(skus(new ProductSearchCriteria(null,null,product.getBrand().getId()))).containsExactlyInAnyOrderElementsOf(jdbc.queryForList("select sku from products where status='ACTIVE' and brand_id=?",String.class,product.getBrand().getId()));assertThat(skus(new ProductSearchCriteria("purifying gel wash",product.getCategory().getId(),product.getBrand().getId()))).containsExactly(SERUM);
     }
 
     private List<String> skus(ProductSearchCriteria criteria) {
@@ -200,7 +200,7 @@ class CatalogDatabaseIntegrationTest {
 
     @Test
     void randomPickOfAStoreIsInStockThereWithoutDuplicatesAndLimited() {
-        for(long seed=1;seed<=10;seed++){var rows=storeProductService.getRandomSellable(storeId(GO_VAP),8,seed);assertThat(rows).hasSize(Math.min(8,jdbc.queryForObject("select count(*) from dbo.store_products where store_id=? and status='ACTIVE' and quantity>reserved_quantity",Integer.class,storeId(GO_VAP))));assertThat(rows).extracting(i->i.product().id()).doesNotHaveDuplicates();assertThat(rows).allSatisfy(i->{assertThat(i.atSelectedStore().storeId()).isEqualTo(storeId(GO_VAP));assertThat(i.atSelectedStore().inStock()).isTrue();assertThat(i.atSelectedStore().price()).isEqualByComparingTo(productRepository.findById(i.product().id()).orElseThrow().getPrice());});}assertThat(storeProductService.getRandomSellable(storeId(HAI_CHAU),8,1)).isEmpty();assertThat(storeProductService.getRandomSellable(storeId(GO_VAP),0,1)).isEmpty();
+        for(long seed=1;seed<=10;seed++){var rows=storeProductService.getRandomSellable(storeId(GO_VAP),8,seed);assertThat(rows).hasSize(Math.min(8,jdbc.queryForObject("select count(*) from store_products where store_id=? and status='ACTIVE' and quantity>reserved_quantity",Integer.class,storeId(GO_VAP))));assertThat(rows).extracting(i->i.product().id()).doesNotHaveDuplicates();assertThat(rows).allSatisfy(i->{assertThat(i.atSelectedStore().storeId()).isEqualTo(storeId(GO_VAP));assertThat(i.atSelectedStore().inStock()).isTrue();assertThat(i.atSelectedStore().price()).isEqualByComparingTo(productRepository.findById(i.product().id()).orElseThrow().getPrice());});}assertThat(storeProductService.getRandomSellable(storeId(HAI_CHAU),8,1)).isEmpty();assertThat(storeProductService.getRandomSellable(storeId(GO_VAP),0,1)).isEmpty();
     }
 
     @Test
@@ -228,7 +228,7 @@ class CatalogDatabaseIntegrationTest {
 
     @Test
     void brandProductCountsCountVisibleProductsOnly() {
-        var counts=productService.countVisibleProductsByBrand();for(var b:productService.getActiveBrands())assertThat(counts.getOrDefault(b.id(),0L)).isEqualTo(jdbc.queryForObject("select count_big(*) from dbo.products p join dbo.categories c on c.category_id=p.category_id where p.brand_id=? and p.status='ACTIVE' and c.status='ACTIVE'",Long.class,b.id()));
+        var counts=productService.countVisibleProductsByBrand();for(var b:productService.getActiveBrands())assertThat(counts.getOrDefault(b.id(),0L)).isEqualTo(jdbc.queryForObject("select count(*) from products p join categories c on c.category_id=p.category_id where p.brand_id=? and p.status='ACTIVE' and c.status='ACTIVE'",Long.class,b.id()));
     }
 
     @Test
@@ -252,7 +252,7 @@ class CatalogDatabaseIntegrationTest {
 
     @Test
     void productDetailWithoutSelectedStoreListsEveryStoreSellingTheSku() {
-        var detail=storeProductService.getProductDetail(productId(SERUM),null);assertThat(detail.atSelectedStore()).isNull();assertThat(detail.otherStores()).extracting(StoreAvailabilityResponse::storeId).containsExactlyInAnyOrderElementsOf(jdbc.queryForList("select sp.store_id from dbo.store_products sp join dbo.stores s on s.store_id=sp.store_id where sp.product_id=? and sp.status='ACTIVE' and s.status='ACTIVE'",Long.class,productId(SERUM)));assertThat(detail.product().brandName()).isEqualTo("Simple");
+        var detail=storeProductService.getProductDetail(productId(SERUM),null);assertThat(detail.atSelectedStore()).isNull();assertThat(detail.otherStores()).extracting(StoreAvailabilityResponse::storeId).containsExactlyInAnyOrderElementsOf(jdbc.queryForList("select sp.store_id from store_products sp join stores s on s.store_id=sp.store_id where sp.product_id=? and sp.status='ACTIVE' and s.status='ACTIVE'",Long.class,productId(SERUM)));assertThat(detail.product().brandName()).isEqualTo("Simple");
     }
 
     @Test
@@ -693,7 +693,7 @@ class CatalogDatabaseIntegrationTest {
     }
 
     private long pendingCleanupTasks(String publicId) {
-        return ((Number) entityManager.createNativeQuery("select count(*) from dbo.image_cleanup_tasks where public_id = ?1")
+        return ((Number) entityManager.createNativeQuery("select count(*) from image_cleanup_tasks where public_id = ?1")
                 .setParameter(1, publicId).getSingleResult()).longValue();
     }
 

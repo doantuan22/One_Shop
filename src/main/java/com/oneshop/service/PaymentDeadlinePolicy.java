@@ -36,13 +36,9 @@ public class PaymentDeadlinePolicy {
         return persistedCreatedAt(order).plusMinutes(properties.getPendingTimeoutMinutes());
     }
 
-    /**
-     * {@code created_at} is DATETIME2(0): SQL Server rounds the application timestamp to whole seconds when it is
-     * stored. Rounding the in-memory value the same way makes the deadline identical right after the Order is created
-     * and when the Order is read back later.
-     */
+    /** MySQL DATETIME(6) stores creation times with microsecond precision. */
     private static LocalDateTime persistedCreatedAt(Order order) {
-        return order.getCreatedAt().plusNanos(500_000_000).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        return order.getCreatedAt().plusNanos(500).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     }
 
     /** End of the reconciliation window (BE-05): payment deadline + reconciliation window. */

@@ -36,9 +36,9 @@ class QaFixImageLifecycleDatabaseIntegrationTest extends V3RegressionTestSupport
 
     @BeforeEach void storageFixture() {
         files=ConcurrentHashMap.newKeySet();unavailable=new AtomicBoolean();uploaded=new AtomicReference<>();
-        brandsBefore=jdbc.queryForList("select brand_id,logo_url,logo_public_id from dbo.brands");
-        categoriesBefore=jdbc.queryForList("select category_id,image_url,image_public_id from dbo.categories");
-        lastImage=jdbc.queryForObject("select coalesce(max(image_id),0) from dbo.product_images",Long.class);
+        brandsBefore=jdbc.queryForList("select brand_id,logo_url,logo_public_id from brands");
+        categoriesBefore=jdbc.queryForList("select category_id,image_url,image_public_id from categories");
+        lastImage=jdbc.queryForObject("select coalesce(max(image_id),0) from product_images",Long.class);
         when(provider.uploadImage(any(),anyString())).thenAnswer(i->{
             String id="qa-fix/"+UUID.randomUUID();files.add(id);uploaded.set(id);
             return new ImageUploadResult("https://example.invalid/"+id+".png",id);
@@ -48,10 +48,10 @@ class QaFixImageLifecycleDatabaseIntegrationTest extends V3RegressionTestSupport
     }
     @AfterEach void restoreAssets() {
         reset(imageRows);
-        jdbc.update("delete from dbo.product_images where image_id>?",lastImage);
-        for(var b:brandsBefore)jdbc.update("update dbo.brands set logo_url=?,logo_public_id=? where brand_id=?",b.get("logo_url"),b.get("logo_public_id"),b.get("brand_id"));
-        for(var c:categoriesBefore)jdbc.update("update dbo.categories set image_url=?,image_public_id=? where category_id=?",c.get("image_url"),c.get("image_public_id"),c.get("category_id"));
-        jdbc.update("delete from dbo.image_cleanup_tasks where public_id like 'qa-fix/%'");
+        jdbc.update("delete from product_images where image_id>?",lastImage);
+        for(var b:brandsBefore)jdbc.update("update brands set logo_url=?,logo_public_id=? where brand_id=?",b.get("logo_url"),b.get("logo_public_id"),b.get("brand_id"));
+        for(var c:categoriesBefore)jdbc.update("update categories set image_url=?,image_public_id=? where category_id=?",c.get("image_url"),c.get("image_public_id"),c.get("category_id"));
+        jdbc.update("delete from image_cleanup_tasks where public_id like 'qa-fix/%'");
     }
     MockMultipartFile file(){return new MockMultipartFile("file","fixture.png","image/png",new byte[]{1});}
     long product(){return data.productId(SERUM);}
@@ -65,29 +65,29 @@ class QaFixImageLifecycleDatabaseIntegrationTest extends V3RegressionTestSupport
     String old(Target target) {
         String id="qa-fix/old-"+target;files.add(id);
         switch(target) {
-            case PRODUCT -> jdbc.update("insert into dbo.product_images(product_id,image_url,public_id,is_primary,sort_order) values(?,?,?,0,100)",product(),"https://example.invalid/old.png",id);
-            case BRAND -> jdbc.update("update dbo.brands set logo_url='https://example.invalid/old.png',logo_public_id=? where brand_id=1",id);
-            case CATEGORY -> jdbc.update("update dbo.categories set image_url='https://example.invalid/old.png',image_public_id=? where category_id=1",id);
+            case PRODUCT -> jdbc.update("insert into product_images(product_id,image_url,public_id,is_primary,sort_order) values(?,?,?,0,100)",product(),"https://example.invalid/old.png",id);
+            case BRAND -> jdbc.update("update brands set logo_url='https://example.invalid/old.png',logo_public_id=? where brand_id=1",id);
+            case CATEGORY -> jdbc.update("update categories set image_url='https://example.invalid/old.png',image_public_id=? where category_id=1",id);
         }
         return id;
     }
     void delete(Target target,String old) {
         switch(target) {
-            case PRODUCT -> catalog.deleteProductImage(product(),jdbc.queryForObject("select image_id from dbo.product_images where public_id=?",Long.class,old));
+            case PRODUCT -> catalog.deleteProductImage(product(),jdbc.queryForObject("select image_id from product_images where public_id=?",Long.class,old));
             case BRAND -> catalog.removeBrandLogo(1L);
             case CATEGORY -> catalog.removeCategoryImage(1L);
         }
     }
     int references(String id) {
-        return count("select (select count(*) from dbo.product_images where public_id=?) + (select count(*) from dbo.brands where logo_public_id=?) + (select count(*) from dbo.categories where image_public_id=?)",id,id,id);
+        return count("select (select count(*) from product_images where public_id=?) + (select count(*) from brands where logo_public_id=?) + (select count(*) from categories where image_public_id=?)",id,id,id);
     }
-    int pending(){return count("select count(*) from dbo.image_cleanup_tasks where public_id like 'qa-fix/%'");}
+    int pending(){return count("select count(*) from image_cleanup_tasks where public_id like 'qa-fix/%'");}
     void evidence(String scenario)throws Exception {
         var dir=QaAuditEvidence.directory("image-lifecycle");java.nio.file.Files.createDirectories(dir);
-        new com.fasterxml.jackson.databind.ObjectMapper().writerWithDefaultPrettyPrinter().writeValue(
+        new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().writerWithDefaultPrettyPrinter().writeValue(
                 dir.resolve(scenario+"-"+System.nanoTime()+".json").toFile(),Map.of("scenario",scenario,"files",files,
-                        "tasks",jdbc.queryForList("select * from dbo.image_cleanup_tasks where public_id like 'qa-fix/%'"),
-                        "timestamp",java.time.Instant.now().toString(),"database",jdbc.queryForObject("select db_name()",String.class)));
+                        "tasks",jdbc.queryForList("select * from image_cleanup_tasks where public_id like 'qa-fix/%'"),
+                        "timestamp",java.time.Instant.now().toString(),"database",jdbc.queryForObject("select database()",String.class)));
     }
 
     @ParameterizedTest @EnumSource(Target.class) void uploadCommitKeepsReferencedFile(Target target)throws Exception {
@@ -117,7 +117,7 @@ class QaFixImageLifecycleDatabaseIntegrationTest extends V3RegressionTestSupport
     @Test void failedRollbackCompensationIsJournaledAndRetryIsIdempotent()throws Exception {
         unavailable.set(true);tx.executeWithoutResult(s->{upload(Target.PRODUCT);s.setRollbackOnly();});
         assertThat(files).contains(uploaded.get());assertThat(pending()).isEqualTo(1);
-        assertThat(count("select count(*) from dbo.image_cleanup_tasks where attempts=1 and last_error is not null")).isEqualTo(1);
+        assertThat(count("select count(*) from image_cleanup_tasks where attempts=1 and last_error is not null")).isEqualTo(1);
         evidence("cleanup-pending");unavailable.set(false);admin(()->cleanup.retryPending(20));admin(()->cleanup.retryPending(20));
         assertThat(files).doesNotContain(uploaded.get());assertThat(pending()).isZero();evidence("cleanup-retried");
     }
@@ -127,7 +127,7 @@ class QaFixImageLifecycleDatabaseIntegrationTest extends V3RegressionTestSupport
         unavailable.set(false);admin(()->cleanup.retryPending(20));assertThat(files).doesNotContain(old);assertThat(pending()).isZero();evidence("after-commit-retry");
     }
     @Test void sharedFileIsNeverDeletedWhileAnotherValidRecordReferencesIt()throws Exception {
-        String old=old(Target.BRAND);jdbc.update("update dbo.categories set image_url='https://example.invalid/shared.png',image_public_id=? where category_id=1",old);
+        String old=old(Target.BRAND);jdbc.update("update categories set image_url='https://example.invalid/shared.png',image_public_id=? where category_id=1",old);
         delete(Target.BRAND,old);assertThat(files).contains(old);assertThat(references(old)).isEqualTo(1);
         verify(provider,never()).deleteImage(old);delete(Target.CATEGORY,old);assertThat(files).doesNotContain(old);evidence("shared-reference");
     }

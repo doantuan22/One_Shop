@@ -41,7 +41,7 @@ public class Product extends TimestampedEntity {
     @Column(nullable = false, length = 255)
     private String name;
 
-    @Column(columnDefinition = "NVARCHAR(MAX)")
+    @Column(columnDefinition = "LONGTEXT")
     private String description;
 
     @Column(nullable = false, precision = 18, scale = 2)

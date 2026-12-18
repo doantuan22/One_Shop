@@ -40,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * V3-BE-04 end to end through HTTP on the real SQL Server: real Tomcat (security filters, CSRF, form binding,
+ * V3-BE-04 end to end through HTTP on the real MySQL: real Tomcat (security filters, CSRF, form binding,
  * SiteMesh, Thymeleaf with real data). Requests are made the way a browser makes them.
  *
  * <p>These tests commit; {@link SeedGuardV3} puts the test database back. Only against a {@code *_test} database.

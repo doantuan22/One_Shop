@@ -25,7 +25,7 @@ import java.util.function.Supplier;
 import static com.oneshop.FulfillmentFixtures.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Committing SQL Server tests: accept only an explicitly named isolated {@code *_test} database and restore every fixture. */
+/** Committing MySQL tests: accept only an explicitly named isolated {@code *_test} database and restore every fixture. */
 @SpringBootTest(properties = {"app.jwt.secret=test-only-secret-test-only-secret-1234567890",
         "oneshop.checkout.online-enabled=true", "oneshop.payment.timeout-worker-enabled=false"})
 @ActiveProfiles("dev")
@@ -51,19 +51,19 @@ abstract class ReviewV3TestSupport {
     private SeedGuardV3 guard;
     private long maxReview, maxReply, maxAssignment;
     private List<Map<String, Object>> assignments, users;
-    private Map<String, List<Map<String, Object>>> before;
+    private Map<String,Long> before;
 
     @BeforeEach
     void rememberReviews() {
-        assertThat(jdbc.queryForObject("select db_name()", String.class)).endsWithIgnoringCase("_test");
-        assertThat(count("select count(*) from sys.indexes where object_id=object_id('dbo.reviews') "
-                + "and name='UX_reviews_order_item' and is_unique=1 and has_filter=1")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select database()", String.class)).endsWithIgnoringCase("_test");
+        assertThat(count("select count(*) from information_schema.statistics where table_schema=database() and table_name='reviews' "
+                + "and index_name='UX_reviews_order_item' and non_unique=0")).isEqualTo(1);
         before = snapshot();
         maxReview = max("reviews", "review_id");
         maxReply = max("review_replies", "reply_id");
         maxAssignment = max("staff_store_assignments", "assignment_id");
-        assignments = jdbc.queryForList("select * from dbo.staff_store_assignments");
-        users = jdbc.queryForList("select user_id,status from dbo.users");
+        assignments = jdbc.queryForList("select * from staff_store_assignments");
+        users = jdbc.queryForList("select user_id,status from users");
         guard = new SeedGuardV3(jdbc);
         guard.remember();
         tx = new TransactionTemplate(transactionManager);
@@ -73,34 +73,30 @@ abstract class ReviewV3TestSupport {
     @AfterEach
     void restoreReviews() {
         if (guard == null) return;
-        jdbc.update("delete from dbo.review_replies where reply_id > ? or review_id > ?", maxReply, maxReview);
-        jdbc.update("delete from dbo.reviews where review_id > ?", maxReview);
-        jdbc.update("delete from dbo.staff_store_assignments where assignment_id > ?", maxAssignment);
+        jdbc.update("delete from review_replies where reply_id > ? or review_id > ?", maxReply, maxReview);
+        jdbc.update("delete from reviews where review_id > ?", maxReview);
+        jdbc.update("delete from staff_store_assignments where assignment_id > ?", maxAssignment);
         for (var a : assignments) {
-            jdbc.update("update dbo.staff_store_assignments set status=?,assigned_at=? where assignment_id=?",
+            jdbc.update("update staff_store_assignments set status=?,assigned_at=? where assignment_id=?",
                     a.get("status"), a.get("assigned_at"), a.get("assignment_id"));
         }
-        for (var u : users) jdbc.update("update dbo.users set status=? where user_id=?", u.get("status"), u.get("user_id"));
+        for (var u : users) jdbc.update("update users set status=? where user_id=?", u.get("status"), u.get("user_id"));
         guard.restore();
-        assertThat(snapshot()).as("exact fixture cleanup: all 23 tables' row counts and content checksums")
+        assertThat(snapshot()).as("exact fixture cleanup: all tables' content checksums")
                 .isEqualTo(before);
     }
 
-    private Map<String, List<Map<String, Object>>> snapshot() {
-        Map<String, List<Map<String, Object>>> result = new LinkedHashMap<>();
-        for (String table : jdbc.queryForList("select name from sys.tables where is_ms_shipped=0 order by name", String.class)) {
-            result.put(table, jdbc.queryForList("select count_big(*) as n, checksum_agg(binary_checksum(*)) as c from dbo.[" + table + "]"));
-        }
-        return result;
+    private Map<String,Long> snapshot() {
+        return MySqlFixtures.checksums(jdbc);
     }
 
     private long max(String table, String column) {
-        return jdbc.queryForObject("select coalesce(max(" + column + "),0) from dbo." + table, Long.class);
+        return jdbc.queryForObject("select coalesce(max(" + column + "),0) from " + table, Long.class);
     }
 
     int count(String sql, Object... args) { return jdbc.queryForObject(sql, Integer.class, args); }
 
-    long userId(String email) { return jdbc.queryForObject("select user_id from dbo.users where email=?", Long.class, email); }
+    long userId(String email) { return jdbc.queryForObject("select user_id from users where email=?", Long.class, email); }
 
     long order(boolean splitSku) {
         long id = splitSku ? data.onlineSplitSameSku(SERUM, "OS-THUDUC", 2, "OS-GOVAP", 2, 3)
@@ -118,8 +114,8 @@ abstract class ReviewV3TestSupport {
     }
 
     long item(long order, String store) {
-        return jdbc.queryForObject("select oi.order_item_id from dbo.order_items oi join dbo.order_fulfillments f "
-                + "on f.fulfillment_id=oi.fulfillment_id join dbo.stores s on s.store_id=f.store_id "
+        return jdbc.queryForObject("select oi.order_item_id from order_items oi join order_fulfillments f "
+                + "on f.fulfillment_id=oi.fulfillment_id join stores s on s.store_id=f.store_id "
                 + "where oi.order_id=? and s.code=?", Long.class, order, store);
     }
 
@@ -155,17 +151,17 @@ abstract class ReviewV3TestSupport {
      * assignment and opens the new one. The base class restores every assignment row after the test.
      */
     void transfer(String email, String store) {
-        jdbc.update("update dbo.staff_store_assignments set status='INACTIVE' where status='ACTIVE' "
-                + "and user_id=(select user_id from dbo.users where email=?)", email);
-        int reopened = jdbc.update("update dbo.staff_store_assignments set status='ACTIVE' "
-                + "where user_id=(select user_id from dbo.users where email=?) "
-                + "and store_id=(select store_id from dbo.stores where code=?)", email, store);
+        jdbc.update("update staff_store_assignments set status='INACTIVE' where status='ACTIVE' "
+                + "and user_id=(select user_id from users where email=?)", email);
+        int reopened = jdbc.update("update staff_store_assignments set status='ACTIVE' "
+                + "where user_id=(select user_id from users where email=?) "
+                + "and store_id=(select store_id from stores where code=?)", email, store);
         if (reopened == 0) assign(email, store);
     }
 
     void assign(String email, String store) {
-        jdbc.update("insert into dbo.staff_store_assignments(user_id,store_id,status) "
-                + "select u.user_id,s.store_id,'ACTIVE' from dbo.users u cross join dbo.stores s "
+        jdbc.update("insert into staff_store_assignments(user_id,store_id,status) "
+                + "select u.user_id,s.store_id,'ACTIVE' from users u cross join stores s "
                 + "where u.email=? and s.code=?", email, store);
     }
 }

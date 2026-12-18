@@ -25,7 +25,7 @@ class PaymentDatabaseIntegrationTest extends V3RegressionTestSupport {
     @Test
     void pendingBelongsToOrderAndUsesItsAmountAndMethod() throws Exception {
         long id=online();var row=data.payment(data.attemptId(id));assertThat(row).containsEntry("order_id",id).containsEntry("method","ONLINE").containsEntry("status","PENDING");
-        assertThat(row.get("amount")).isEqualTo(jdbc.queryForObject("select total_amount from dbo.orders where order_id=?",BigDecimal.class,id));assertThat(data.orderStatus(id)).isEqualTo("PENDING_PAYMENT");
+        assertThat(row.get("amount")).isEqualTo(jdbc.queryForObject("select total_amount from orders where order_id=?",BigDecimal.class,id));assertThat(data.orderStatus(id)).isEqualTo("PENDING_PAYMENT");
     }
 
     @Test
@@ -64,7 +64,7 @@ class PaymentDatabaseIntegrationTest extends V3RegressionTestSupport {
     @ParameterizedTest
         @ValueSource(strings = {"amount", "method"})
     void inconsistentPaymentIsRefusedWithoutMutation(String field) throws Exception {
-        long id=online();if(field.equals("amount"))jdbc.update("update dbo.payments set amount=amount+1 where order_id=?",id);else jdbc.update("update dbo.payments set method='COD' where order_id=?",id);
+        long id=online();if(field.equals("amount"))jdbc.update("update payments set amount=amount+1 where order_id=?",id);else jdbc.update("update payments set method='COD' where order_id=?",id);
         unchanged(id,()->settle(id,true),RuntimeException.class);assertThat(data.orderStatus(id)).isEqualTo("PENDING_PAYMENT");assertThat(data.successfulPayments(id)).isZero();
     }
 
@@ -84,8 +84,8 @@ class PaymentDatabaseIntegrationTest extends V3RegressionTestSupport {
     @ParameterizedTest
         @ValueSource(booleans = {true, false})
     void paymentDoesNotChangeOtherOrdersInSameCheckout(boolean success) throws Exception {
-        long neighbor=cod();var before=jdbc.queryForMap("select * from dbo.orders where order_id=?",neighbor);long id=online();settle(id,success);
-        assertThat(jdbc.queryForMap("select * from dbo.orders where order_id=?",neighbor)).isEqualTo(before);assertThat(data.successfulPayments(neighbor)).isZero();
+        long neighbor=cod();var before=jdbc.queryForMap("select * from orders where order_id=?",neighbor);long id=online();settle(id,success);
+        assertThat(jdbc.queryForMap("select * from orders where order_id=?",neighbor)).isEqualTo(before);assertThat(data.successfulPayments(neighbor)).isZero();
     }
 
     @Test

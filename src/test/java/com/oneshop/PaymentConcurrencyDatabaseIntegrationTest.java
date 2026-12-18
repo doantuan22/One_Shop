@@ -54,7 +54,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
 /**
- * V3-BE-05 with REAL, separately committed SQL Server transactions: the races of plan section 5.5 (callback vs timeout,
+ * V3-BE-05 with REAL, separately committed MySQL transactions: the races of plan section 5.5 (callback vs timeout,
  * cancel vs payment, cancel vs Staff PREPARING, duplicates, two workers, Admin vs worker vs late callback), faults in
  * the middle of a decision (everything rolls back) and recovery after a restart (a second application context).
  *
@@ -169,12 +169,12 @@ class PaymentConcurrencyDatabaseIntegrationTest {
     }
 
     private int refundedRows(long orderId) {
-        return jdbc.queryForObject("select count(*) from dbo.payments where order_id = ? "
+        return jdbc.queryForObject("select count(*) from payments where order_id = ? "
                 + "and refund_status = 'SIMULATED_REFUNDED'", Integer.class, orderId);
     }
 
     private int confirmedHistory(long orderId) {
-        return jdbc.queryForObject("select count(*) from dbo.order_status_history where order_id = ? "
+        return jdbc.queryForObject("select count(*) from order_status_history where order_id = ? "
                 + "and new_status = 'CONFIRMED'", Integer.class, orderId);
     }
 
@@ -354,7 +354,7 @@ class PaymentConcurrencyDatabaseIntegrationTest {
         assertThat(data.cancelRestores(orders.get(0))).isEqualTo(1);
         assertThat(data.cancelRestores(orders.get(1))).isEqualTo(1);
         assertThat(data.cancelRestores(orders.get(2))).isEqualTo(2);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_status_history where order_id in (?, ?, ?) "
+        assertThat(jdbc.queryForObject("select count(*) from order_status_history where order_id in (?, ?, ?) "
                 + "and new_status = 'CANCELLED'", Integer.class, orders.get(0), orders.get(1), orders.get(2)))
                 .isEqualTo(3);
     }
@@ -368,7 +368,7 @@ class PaymentConcurrencyDatabaseIntegrationTest {
         timeouts.scan();
         assertThat(data.orderStatus(order)).isEqualTo("NEEDS_ATTENTION");
         // the gateway settles: money was collected after the deadline (21 minutes after creation)
-        jdbc.update("update dbo.payments set paid_at = ?, transaction_code = replace(transaction_code, '~UNKNOWN', '') "
+        jdbc.update("update payments set paid_at = ?, transaction_code = replace(transaction_code, '~UNKNOWN', '') "
                 + "where order_id = ?", LocalDateTime.now().minusMinutes(10).withNano(0), order);
 
         List<Object> outcomes = race(List.of(
@@ -454,7 +454,7 @@ class PaymentConcurrencyDatabaseIntegrationTest {
         simulate(unknown, SimulatedResult.UNKNOWN);
         data.ageOrder(unknown, 20);
         data.ageOrder(unapplied, 20);
-        jdbc.update("update dbo.payments set paid_at = ? where order_id = ? and status = 'PENDING'",
+        jdbc.update("update payments set paid_at = ? where order_id = ? and status = 'PENDING'",
                 LocalDateTime.now().minusMinutes(18).withNano(0), unapplied); // collected, never applied
         data.ageOrder(expired, 40);
 

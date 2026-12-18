@@ -20,7 +20,7 @@ public interface CartRepository extends JpaRepository<Cart, Long> {
      * The cart of one user, locked until the transaction ends, so two requests of one customer change it one after
      * the other (for example two "add to cart" clicks merging into the same line, or a double "place order").
      *
-     * <p>It filters on {@code user_id} alone so that SQL Server reaches the row through the unique index
+     * <p>It filters on {@code user_id} alone so that MySQL reaches the row through the unique index
      * UQ_carts_user and locks that single row. Filtering through a join on the e-mail made it scan the table under
      * the update lock, which made every customer wait for every other customer. This lock serializes a customer
      * with themselves only; it reserves no stock.

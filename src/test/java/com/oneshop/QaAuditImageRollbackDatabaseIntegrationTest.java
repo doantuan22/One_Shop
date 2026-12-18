@@ -23,7 +23,7 @@ class QaAuditImageRollbackDatabaseIntegrationTest extends V3RegressionTestSuppor
     private Map<String,Object> brandBefore;
 
     @AfterEach void restoreBrand() {
-        if(brandBefore!=null) jdbc.update("update dbo.brands set logo_url=?,logo_public_id=? where brand_id=?",
+        if(brandBefore!=null) jdbc.update("update brands set logo_url=?,logo_public_id=? where brand_id=?",
                 brandBefore.get("logo_url"),brandBefore.get("logo_public_id"),brandBefore.get("brand_id"));
     }
 
@@ -37,23 +37,23 @@ class QaAuditImageRollbackDatabaseIntegrationTest extends V3RegressionTestSuppor
 
     @RepeatedTest(2) void uploadedProductFileMustBeCompensatedWhenTransactionRollsBack() throws Exception {
         var files=storage(null);long id=data.productId(SERUM);
-        int before=count("select count(*) from dbo.product_images where product_id=?",id);
+        int before=count("select count(*) from product_images where product_id=?",id);
         tx.executeWithoutResult(s->{
             productService.addProductImage(id,file());
             // A failure at the final transaction boundary, after the service's successful flush.
             s.setRollbackOnly();
         });
-        assertThat(count("select count(*) from dbo.product_images where product_id=?",id)).isEqualTo(before);
+        assertThat(count("select count(*) from product_images where product_id=?",id)).isEqualTo(before);
         saveEvidence("product-orphan",Map.of("databaseRowsBefore",before,"databaseRowsAfter",before,"externalFilesAfterRollback",files));
         assertThat(files).as("rolled-back upload must not leak an unreferenced external file").isEmpty();
     }
 
     @RepeatedTest(2) void replacingBrandImageMustNotDeleteOldFileBeforeCommit() throws Exception {
-        brandBefore=jdbc.queryForMap("select brand_id,logo_url,logo_public_id from dbo.brands where brand_id=1");
-        jdbc.update("update dbo.brands set logo_url='https://example.invalid/old.png',logo_public_id='qa-audit/old' where brand_id=1");
+        brandBefore=jdbc.queryForMap("select brand_id,logo_url,logo_public_id from brands where brand_id=1");
+        jdbc.update("update brands set logo_url='https://example.invalid/old.png',logo_public_id='qa-audit/old' where brand_id=1");
         var files=storage("qa-audit/old");
         tx.executeWithoutResult(s->{productService.uploadBrandLogo(1L,file());s.setRollbackOnly();});
-        String reference=jdbc.queryForObject("select logo_public_id from dbo.brands where brand_id=1",String.class);
+        String reference=jdbc.queryForObject("select logo_public_id from brands where brand_id=1",String.class);
         assertThat(reference).isEqualTo("qa-audit/old");
         saveEvidence("brand-dangling",Map.of("databaseReferenceAfterRollback",reference,"externalFilesAfterRollback",files));
         assertThat(files).as("a rollback must keep the file still referenced by the database").contains(reference);

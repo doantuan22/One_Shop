@@ -322,7 +322,7 @@ public class AdminPaymentService {
     }
 
     private AdminPaymentCaseResponse summary(Order order) {
-        List<Payment> rows = payments.findForLockedOrder(order.getId());
+        List<Payment> rows = payments.findByOrderIdOrderByIdAsc(order.getId());
         GatewayVerification verification;
         try {
             verification = gateway.verify(order, rows);

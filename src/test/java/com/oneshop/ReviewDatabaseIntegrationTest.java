@@ -29,7 +29,7 @@ class ReviewDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void productNotInACompletedOrderCannotBeReviewed() throws Exception {
-        long id=order(false);assertThatThrownBy(()->submit(item(id,"OS-THUDUC"))).isInstanceOf(BadRequestException.class);assertThat(count("select count(*) from dbo.reviews where order_id=?",id)).isZero();
+        long id=order(false);assertThatThrownBy(()->submit(item(id,"OS-THUDUC"))).isInstanceOf(BadRequestException.class);assertThat(count("select count(*) from reviews where order_id=?",id)).isZero();
     }
 
     @Test
@@ -40,7 +40,7 @@ class ReviewDatabaseIntegrationTest extends V3RegressionTestSupport {
     @Test
     void staffAdminAndAnInactiveCustomerAreRefused() throws Exception {
         long id=partiallyReceived(false),line=item(id,"OS-THUDUC");for(String actor:List.of(STAFF_THUDUC,ADMIN))assertThatThrownBy(()->data.asRole(actor,actor.equals(ADMIN)?"ROLE_ADMIN":"ROLE_STAFF",()->reviews.submit(actor,new ReviewRequest(null,5,null,line),id))).isInstanceOf(AccessDeniedException.class);
-        jdbc.update("update dbo.users set status='INACTIVE' where email=?",ALICE);assertThatThrownBy(()->submit(line)).isInstanceOf(AccessDeniedException.class);
+        jdbc.update("update users set status='INACTIVE' where email=?",ALICE);assertThatThrownBy(()->submit(line)).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
@@ -71,7 +71,7 @@ class ReviewDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void reviewIsAttachedToTheOrderTheFormWasOpenedFrom() throws Exception {
-        long id=partiallyReceived(false),line=item(id,"OS-THUDUC");long review=submit(ALICE,line,5,null,id).id();assertThat(jdbc.queryForMap("select order_id,order_item_id from dbo.reviews where review_id=?",review)).containsEntry("order_id",id).containsEntry("order_item_id",line);
+        long id=partiallyReceived(false),line=item(id,"OS-THUDUC");long review=submit(ALICE,line,5,null,id).id();assertThat(jdbc.queryForMap("select order_id,order_item_id from reviews where review_id=?",review)).containsEntry("order_id",id).containsEntry("order_item_id",line);
     }
 
     @Test
@@ -83,7 +83,7 @@ class ReviewDatabaseIntegrationTest extends V3RegressionTestSupport {
     @Test
     void whenCompletionMomentsTieTheHigherOrderIdWins() throws Exception {
         // Explicit OrderItem makes completion-time ties irrelevant, retaining both purchases.
-        long first=partiallyReceived(false),second=partiallyReceived(false);long a=submit(item(first,"OS-THUDUC")).id(),b=submit(item(second,"OS-THUDUC")).id();assertThat(a).isNotEqualTo(b);assertThat(count("select count(*) from dbo.reviews where review_id in (?,?)",a,b)).isEqualTo(2);
+        long first=partiallyReceived(false),second=partiallyReceived(false);long a=submit(item(first,"OS-THUDUC")).id(),b=submit(item(second,"OS-THUDUC")).id();assertThat(a).isNotEqualTo(b);assertThat(count("select count(*) from reviews where review_id in (?,?)",a,b)).isEqualTo(2);
     }
 
     @Test
@@ -104,7 +104,7 @@ class ReviewDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void staffOfTheStoreAnswersTrimmedAndCanEditTheAnswer() throws Exception {
-        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();reply(STAFF_THUDUC,r,"  Cảm ơn  ");long pk=jdbc.queryForObject("select reply_id from dbo.review_replies where review_id=?",Long.class,r);reply(STAFF_THUDUC,r,"Cập nhật");assertThat(jdbc.queryForMap("select reply_id,content,staff_user_id from dbo.review_replies where review_id=?",r)).containsEntry("reply_id",pk).containsEntry("content","Cập nhật").containsEntry("staff_user_id",userId(STAFF_THUDUC));
+        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();reply(STAFF_THUDUC,r,"  Cảm ơn  ");long pk=jdbc.queryForObject("select reply_id from review_replies where review_id=?",Long.class,r);reply(STAFF_THUDUC,r,"Cập nhật");assertThat(jdbc.queryForMap("select reply_id,content,staff_user_id from review_replies where review_id=?",r)).containsEntry("reply_id",pk).containsEntry("content","Cập nhật").containsEntry("staff_user_id",userId(STAFF_THUDUC));
     }
 
     @Test
@@ -115,12 +115,12 @@ class ReviewDatabaseIntegrationTest extends V3RegressionTestSupport {
     @Test
     void adminAnswersAnyReviewAndTheLatestEditorIsRecorded() throws Exception {
         // DEC-27 replaces the old Admin Reply grant with moderation only.
-        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();assertThatThrownBy(()->admin(()->{reviews.reply(r,"No");return null;})).isInstanceOf(AccessDeniedException.class);assertThat(count("select count(*) from dbo.review_replies where review_id=?",r)).isZero();admin(()->{adminReviews.setStatus(r,VisibilityStatus.HIDDEN);return null;});
+        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();assertThatThrownBy(()->admin(()->{reviews.reply(r,"No");return null;})).isInstanceOf(AccessDeniedException.class);assertThat(count("select count(*) from review_replies where review_id=?",r)).isZero();admin(()->{adminReviews.setStatus(r,VisibilityStatus.HIDDEN);return null;});
     }
 
     @Test
     void reviewWithoutAnOrderOrHiddenIsAdminOnly() throws Exception {
-        jdbc.update("insert into dbo.reviews(user_id,product_id,rating,comment) values(?,?,4,N'BE07 legacy')",userId(ALICE),data.productId(SERUM));long r=jdbc.queryForObject("select max(review_id) from dbo.reviews",Long.class);assertThatThrownBy(()->reply(STAFF_THUDUC,r,"No inferred Store")).isInstanceOf(AccessDeniedException.class);assertThat(admin(()->adminReviews.getReviews(0)).getContent()).anyMatch(x->x.id().equals(r)&&x.storeName()==null);
+        jdbc.update("insert into reviews(user_id,product_id,rating,comment) values(?,?,4,'BE07 legacy')",userId(ALICE),data.productId(SERUM));long r=jdbc.queryForObject("select max(review_id) from reviews",Long.class);assertThatThrownBy(()->reply(STAFF_THUDUC,r,"No inferred Store")).isInstanceOf(AccessDeniedException.class);assertThat(admin(()->adminReviews.getReviews(0)).getContent()).anyMatch(x->x.id().equals(r)&&x.storeName()==null);
     }
 
     @Test
@@ -130,22 +130,22 @@ class ReviewDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void editingTheReviewKeepsTheStoredReply() throws Exception {
-        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();reply(STAFF_THUDUC,r,"History");var row=jdbc.queryForMap("select * from dbo.review_replies where review_id=?",r);admin(()->{adminReviews.setStatus(r,VisibilityStatus.HIDDEN);return null;});admin(()->{adminReviews.setStatus(r,VisibilityStatus.ACTIVE);return null;});assertThat(jdbc.queryForMap("select * from dbo.review_replies where review_id=?",r)).isEqualTo(row);
+        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();reply(STAFF_THUDUC,r,"History");var row=jdbc.queryForMap("select * from review_replies where review_id=?",r);admin(()->{adminReviews.setStatus(r,VisibilityStatus.HIDDEN);return null;});admin(()->{adminReviews.setStatus(r,VisibilityStatus.ACTIVE);return null;});assertThat(jdbc.queryForMap("select * from review_replies where review_id=?",r)).isEqualTo(row);
     }
 
     @Test
     void productPageShowsTheReplyWithTheStoreOfTheOrder() throws Exception {
-        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();reply(STAFF_THUDUC,r,"Đúng nguồn");assertThat(getAs(ALICE,"/products/"+data.productId(SERUM)).body()).contains("Đúng nguồn","OneShop Thủ Đức");assertThat(jdbc.queryForObject("select store_id from dbo.orders where order_id=?",Long.class,id)).isNull();
+        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();reply(STAFF_THUDUC,r,"Đúng nguồn");assertThat(getAs(ALICE,"/products/"+data.productId(SERUM)).body()).contains("Đúng nguồn","OneShop Thủ Đức");assertThat(jdbc.queryForObject("select store_id from orders where order_id=?",Long.class,id)).isNull();
     }
 
     @Test
     void replyColumnsAreCheckedByTheDatabase() throws Exception {
-        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();assertThatThrownBy(()->jdbc.update("update dbo.reviews set reply=N'Invalid legacy reply' where review_id=?",r)).isInstanceOf(DataIntegrityViolationException.class);reply(STAFF_THUDUC,r,"Dedicated reply");assertThatThrownBy(()->jdbc.update("insert into dbo.review_replies(review_id,staff_user_id,content) values(?,?,N'Duplicate')",r,userId(STAFF_THUDUC))).isInstanceOf(DataIntegrityViolationException.class);
+        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();assertThatThrownBy(()->jdbc.update("update reviews set reply='Invalid legacy reply' where review_id=?",r)).matches(MySqlFixtures::isCheckViolation);reply(STAFF_THUDUC,r,"Dedicated reply");assertThatThrownBy(()->jdbc.update("insert into review_replies(review_id,staff_user_id,content) values(?,?,'Duplicate')",r,userId(STAFF_THUDUC))).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void uniqueConstraintRejectsASecondReviewOfTheSameProduct() throws Exception {
         // DEC-26: reject the same item, permit another received allocation of the same Product.
-        long id=partiallyReceived(true),a=item(id,"OS-THUDUC");submit(a);assertThatThrownBy(()->submit(a)).isInstanceOf(BadRequestException.class);receive(id,"OS-GOVAP");submit(item(id,"OS-GOVAP"));assertThat(count("select count(*) from dbo.reviews where order_id=?",id)).isEqualTo(2);
+        long id=partiallyReceived(true),a=item(id,"OS-THUDUC");submit(a);assertThatThrownBy(()->submit(a)).isInstanceOf(BadRequestException.class);receive(id,"OS-GOVAP");submit(item(id,"OS-GOVAP"));assertThat(count("select count(*) from reviews where order_id=?",id)).isEqualTo(2);
     }
 }

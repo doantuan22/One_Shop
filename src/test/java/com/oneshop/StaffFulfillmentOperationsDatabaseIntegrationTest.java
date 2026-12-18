@@ -54,7 +54,7 @@ class StaffFulfillmentOperationsDatabaseIntegrationTest extends V3RegressionTest
 
     @Test
     void payAtStoreInconsistentPriorPaidStateOrDuplicateReceiptCannotCompleteAgain() throws Exception {
-        long id=pickup(PaymentMethod.PAY_AT_STORE,false);toStage(id,OrderFulfillmentStatus.READY_FOR_PICKUP);jdbc.update("update dbo.orders set payment_status='PAID' where order_id=?",id);unchanged(id,()->act(id,FulfillmentAction.COMPLETE_PICKUP,data.pickupCode(part(id))),RuntimeException.class);assertThat(data.successfulPayments(id)).isZero();
+        long id=pickup(PaymentMethod.PAY_AT_STORE,false);toStage(id,OrderFulfillmentStatus.READY_FOR_PICKUP);jdbc.update("update orders set payment_status='PAID' where order_id=?",id);unchanged(id,()->act(id,FulfillmentAction.COMPLETE_PICKUP,data.pickupCode(part(id))),RuntimeException.class);assertThat(data.successfulPayments(id)).isZero();
     }
 
     @Test
@@ -81,7 +81,7 @@ class StaffFulfillmentOperationsDatabaseIntegrationTest extends V3RegressionTest
     void transferredStaffMayPrepareAtTheNewStoreThenRevocationBlocksTheNextMutationImmediately() throws Exception {
         long id=pickup(PaymentMethod.PAY_AT_STORE,false);
         assertThat(postAs(STAFF_GOVAP,"/staff/fulfillments/"+part(id)+"/prepare","",true).statusCode()).isEqualTo(403);
-        transfer(STAFF_GOVAP,"OS-THUDUC");assertThat(postAs(STAFF_GOVAP,"/staff/fulfillments/"+part(id)+"/prepare","",true).statusCode()).isEqualTo(302);jdbc.update("update dbo.staff_store_assignments set status='INACTIVE' where user_id=? and store_id=?",userId(STAFF_GOVAP),data.storeId("OS-THUDUC"));unchanged(id,()->data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.MARK_READY,null)),AccessDeniedException.class);
+        transfer(STAFF_GOVAP,"OS-THUDUC");assertThat(postAs(STAFF_GOVAP,"/staff/fulfillments/"+part(id)+"/prepare","",true).statusCode()).isEqualTo(302);jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=? and store_id=?",userId(STAFF_GOVAP),data.storeId("OS-THUDUC"));unchanged(id,()->data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.MARK_READY,null)),AccessDeniedException.class);
     }
 
     @Test

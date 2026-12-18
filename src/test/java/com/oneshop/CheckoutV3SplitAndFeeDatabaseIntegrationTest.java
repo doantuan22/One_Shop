@@ -40,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Phase V3-BE-03 completion on SQL Server (BE03-F01 .. F30): same-SKU quantity split between Stores (OPEN-01),
+ * Phase V3-BE-03 completion on MySQL (BE03-F01 .. F30): same-SKU quantity split between Stores (OPEN-01),
  * national delivery coverage by delivery-enabled Stores (OPEN-02) and the fixed shipping fee of 30.000 VND per Order
  * (OPEN-03), through the default application configuration. Rolled back; only against a {@code *_test} database.
  *
@@ -114,12 +114,12 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
     }
 
     int stock(long storeProductId) {
-        return jdbc.queryForObject("select quantity from dbo.store_products where store_product_id = ?",
+        return jdbc.queryForObject("select quantity from store_products where store_product_id = ?",
                 Integer.class, storeProductId);
     }
 
     int reserved(long storeProductId) {
-        return jdbc.queryForObject("select reserved_quantity from dbo.store_products where store_product_id = ?",
+        return jdbc.queryForObject("select reserved_quantity from store_products where store_product_id = ?",
                 Integer.class, storeProductId);
     }
 
@@ -130,14 +130,14 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
     /** SENKA-WHIP stock per Store: the listed Stores get the quantity, every other Store 0. */
     void whipStock(Map<String, Integer> byStore) {
         for (String code : ALL_STORES) {
-            jdbc.update("update dbo.store_products set quantity = ?, reserved_quantity = 0 where store_product_id = ?",
+            jdbc.update("update store_products set quantity = ?, reserved_quantity = 0 where store_product_id = ?",
                     byStore.getOrDefault(code, 0), sp(WHIP, code));
         }
         sync();
     }
 
     long count(String table) {
-        return jdbc.queryForObject("select count(*) from dbo." + table, Long.class);
+        return jdbc.queryForObject("select count(*) from " + table, Long.class);
     }
 
     Map<String, Long> tableCounts() {
@@ -188,18 +188,18 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
 
     List<Map<String, Object>> items(long orderId) {
         return jdbc.queryForList("select oi.quantity, oi.unit_price, oi.subtotal, oi.store_product_id, sp.store_id, "
-                + "f.store_id as fulfillment_store, f.fulfillment_id from dbo.order_items oi "
-                + "join dbo.store_products sp on sp.store_product_id = oi.store_product_id "
-                + "join dbo.order_fulfillments f on f.fulfillment_id = oi.fulfillment_id "
+                + "f.store_id as fulfillment_store, f.fulfillment_id from order_items oi "
+                + "join store_products sp on sp.store_product_id = oi.store_product_id "
+                + "join order_fulfillments f on f.fulfillment_id = oi.fulfillment_id "
                 + "where oi.order_id = ? order by sp.store_id, oi.order_item_id", orderId);
     }
 
     BigDecimal shippingFee(long orderId) {
-        return jdbc.queryForObject("select shipping_fee from dbo.orders where order_id = ?", BigDecimal.class, orderId);
+        return jdbc.queryForObject("select shipping_fee from orders where order_id = ?", BigDecimal.class, orderId);
     }
 
     BigDecimal total(long orderId) {
-        return jdbc.queryForObject("select total_amount from dbo.orders where order_id = ?", BigDecimal.class, orderId);
+        return jdbc.queryForObject("select total_amount from orders where order_id = ?", BigDecimal.class, orderId);
     }
 
     // ================================================================= same-SKU quantity split (OPEN-01)
@@ -232,12 +232,12 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
         // stock left both StoreProducts, one movement each
         assertThat(stock(thuDuc)).isZero();
         assertThat(stock(goVap)).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from dbo.inventory_movements where reference_order_id = ? "
+        assertThat(jdbc.queryForObject("select count(*) from inventory_movements where reference_order_id = ? "
                 + "and type = 'ORDER' and quantity_change < 0", Long.class, order.orderId())).isEqualTo(2);
         // one fee, total = 5 x price + 30.000, one payment for it
         assertThat(shippingFee(order.orderId())).isEqualByComparingTo("30000");
         assertThat(total(order.orderId())).isEqualByComparingTo(price(WHIP).multiply(BigDecimal.valueOf(5)).add(new BigDecimal("30000")));
-        assertThat(jdbc.queryForObject("select amount from dbo.payments where order_id = ?", BigDecimal.class,
+        assertThat(jdbc.queryForObject("select amount from payments where order_id = ?", BigDecimal.class,
                 order.orderId())).isEqualByComparingTo(total(order.orderId()));
     }
 
@@ -269,7 +269,7 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
         long orderId = result.orders().get(0).orderId();
         assertThat(result.orders().get(0).fulfillments()).hasSize(2);
         assertThat(items(orderId)).hasSize(3); // serum + whip x3 at Thu Duc, whip x2 at Go Vap
-        assertThat(jdbc.queryForObject("select sum(oi.quantity) from dbo.order_items oi join dbo.store_products sp "
+        assertThat(jdbc.queryForObject("select sum(oi.quantity) from order_items oi join store_products sp "
                 + "on sp.store_product_id = oi.store_product_id where oi.order_id = ? and sp.product_id = ?",
                 Integer.class, orderId, productId(WHIP))).isEqualTo(5);
     }
@@ -301,7 +301,7 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
         Map<String, Long> lines = cart(ALICE, WHIP, 5);
         long thuDuc = sp(WHIP, "OS-THUDUC");
         // Thu Duc becomes unavailable after the customer added the line: Go Vap alone has 3 < 5
-        jdbc.update("update dbo.stores set status = 'INACTIVE' where code = 'OS-THUDUC'");
+        jdbc.update("update stores set status = 'INACTIVE' where code = 'OS-THUDUC'");
         sync();
         Map<String, Long> before = tableCounts();
         assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, request(lines.values(), FulfillmentType.DELIVERY,
@@ -309,8 +309,8 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
         assertThat(tableCounts()).isEqualTo(before);
         assertThat(stock(thuDuc)).isEqualTo(10);
 
-        jdbc.update("update dbo.stores set status = 'ACTIVE' where code = 'OS-THUDUC'");
-        jdbc.update("update dbo.store_products set status = 'INACTIVE' where store_product_id = ?", thuDuc);
+        jdbc.update("update stores set status = 'ACTIVE' where code = 'OS-THUDUC'");
+        jdbc.update("update store_products set status = 'INACTIVE' where store_product_id = ?", thuDuc);
         sync();
         assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, request(lines.values(), FulfillmentType.DELIVERY,
                 PaymentMethod.COD, null, HCM_ADDRESS, false, null, null))).isInstanceOf(CheckoutConflictException.class);
@@ -322,7 +322,7 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
     void f08_reservedQuantityLimitsWhatIsAllocated() {
         whipStock(Map.of("OS-THUDUC", 5, "OS-GOVAP", 3));
         long thuDuc = sp(WHIP, "OS-THUDUC");
-        jdbc.update("update dbo.store_products set reserved_quantity = 3 where store_product_id = ?", thuDuc); // 2 available
+        jdbc.update("update store_products set reserved_quantity = 3 where store_product_id = ?", thuDuc); // 2 available
         sync();
         Map<String, Long> lines = cart(ALICE, WHIP, 5);
 
@@ -425,12 +425,12 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
         assertThat(r3.orders().get(0).fulfillments()).hasSize(3);
         for (CheckoutResultResponse r : List.of(r1, r2, r3)) {
             long orderId = r.orders().get(0).orderId();
-            BigDecimal itemsTotal = jdbc.queryForObject("select sum(subtotal) from dbo.order_items where order_id = ?",
+            BigDecimal itemsTotal = jdbc.queryForObject("select sum(subtotal) from order_items where order_id = ?",
                     BigDecimal.class, orderId);
             assertThat(shippingFee(orderId)).isEqualByComparingTo("30000");
             assertThat(total(orderId)).isEqualByComparingTo(itemsTotal.add(new BigDecimal("30000")));
             assertThat(r.totalAmount()).isEqualByComparingTo(total(orderId));
-            assertThat(jdbc.queryForObject("select amount from dbo.payments where order_id = ?", BigDecimal.class,
+            assertThat(jdbc.queryForObject("select amount from payments where order_id = ?", BigDecimal.class,
                     orderId)).isEqualByComparingTo(total(orderId));
         }
     }
@@ -445,7 +445,7 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
         long orderId = result.orders().get(0).orderId();
         assertThat(shippingFee(orderId)).isEqualByComparingTo("30000");
         assertThat(total(orderId)).isEqualByComparingTo(price(SERUM).multiply(BigDecimal.valueOf(2)).add(new BigDecimal("30000")));
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payments where order_id = ?", Long.class, orderId)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ?", Long.class, orderId)).isZero();
     }
 
     @Test
@@ -461,7 +461,7 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
         for (CheckoutResultResponse r : List.of(r2, r3)) {
             BigDecimal sum = BigDecimal.ZERO;
             for (OrderSummaryResponse order : r.orders()) {
-                BigDecimal items = jdbc.queryForObject("select sum(subtotal) from dbo.order_items where order_id = ?",
+                BigDecimal items = jdbc.queryForObject("select sum(subtotal) from order_items where order_id = ?",
                         BigDecimal.class, order.orderId());
                 assertThat(shippingFee(order.orderId())).isEqualByComparingTo("30000");
                 assertThat(total(order.orderId())).isEqualByComparingTo(items.add(new BigDecimal("30000")));
@@ -471,8 +471,8 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
             assertThat(r.totalAmount()).isEqualByComparingTo(sum);
         }
         // three Orders cost three fees, two cost two
-        assertThat(r3.totalAmount().subtract(jdbc.queryForObject("select sum(oi.subtotal) from dbo.order_items oi "
-                + "join dbo.orders o on o.order_id = oi.order_id where o.checkout_id = ?", BigDecimal.class,
+        assertThat(r3.totalAmount().subtract(jdbc.queryForObject("select sum(oi.subtotal) from order_items oi "
+                + "join orders o on o.order_id = oi.order_id where o.checkout_id = ?", BigDecimal.class,
                 r3.checkoutId()))).isEqualByComparingTo("90000");
     }
 
@@ -491,7 +491,7 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
         assertThat(result.orders().get(1).totalAmount())
                 .isEqualByComparingTo(unit.multiply(BigDecimal.valueOf(2)).add(new BigDecimal("30000")));
         assertThat(result.totalAmount()).isEqualByComparingTo(unit.multiply(BigDecimal.valueOf(5)).add(new BigDecimal("60000")));
-        assertThat(jdbc.queryForObject("select count(*) from dbo.orders where checkout_id = ?", Long.class,
+        assertThat(jdbc.queryForObject("select count(*) from orders where checkout_id = ?", Long.class,
                 result.checkoutId())).isEqualTo(2);
     }
 

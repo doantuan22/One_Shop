@@ -14,7 +14,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.*;
 
-/** All current MVC mappings, actual embedded Tomcat and SQL Server, anonymous security/input probes only. */
+/** All current MVC mappings, actual embedded Tomcat and MySQL, anonymous security/input probes only. */
 class QaAuditRouteDatabaseIntegrationTest extends V3RegressionTestSupport {
     @Autowired @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping mappings;
 
@@ -78,10 +78,7 @@ class QaAuditRouteDatabaseIntegrationTest extends V3RegressionTestSupport {
         }));
     }
 
-    private Map<String,Object> checksums() {
-        Map<String,Object> result=new TreeMap<>();
-        for(String table:jdbc.queryForList("select name from sys.tables where is_ms_shipped=0",String.class))
-            result.put(table,jdbc.queryForMap("select count_big(*) as n,checksum_agg(binary_checksum(*)) as c from dbo.["+table+"]"));
-        return result;
+    private Map<String,Long> checksums() {
+        return MySqlFixtures.checksums(jdbc);
     }
 }

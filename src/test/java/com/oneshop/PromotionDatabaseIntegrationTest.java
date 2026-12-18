@@ -59,7 +59,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 /**
- * Promotion codes on the real SQL Server: the discount comes off the goods only, the total the customer pays and every
+ * Promotion codes on the real MySQL: the discount comes off the goods only, the total the customer pays and every
  * Payment follow it, the conditions (minimum goods, dates, status, uses left, uses per customer) are checked again when
  * the order is placed, the last use cannot be spent twice, a cancelled checkout gives its use back, a COD order split over
  * several Stores spends ONE use, refunds never give back more than was paid, and the Administrator manages the codes.
@@ -139,11 +139,11 @@ class PromotionDatabaseIntegrationTest {
     private String promo(String type, int value, Integer cap, int min, int usageLimit, int perUser, Integer startMinutes,
                          Integer endMinutes, String status) {
         String code = uniqueCode("T");
-        jdbc.update("insert into dbo.promotions (code, name, discount_type, discount_value, max_discount_amount, "
+        jdbc.update("insert into promotions (code, name, discount_type, discount_value, max_discount_amount, "
                         + "min_order_amount, usage_limit, used_count, per_user_limit, start_at, end_at, status) values "
                         + "(?, ?, ?, ?, ?, ?, ?, 0, ?, "
-                        + (startMinutes == null ? "NULL" : "dateadd(minute, " + startMinutes + ", sysdatetime())") + ", "
-                        + (endMinutes == null ? "NULL" : "dateadd(minute, " + endMinutes + ", sysdatetime())") + ", ?)",
+                        + (startMinutes == null ? "NULL" : "date_add(current_timestamp(6), interval " + startMinutes + " minute)") + ", "
+                        + (endMinutes == null ? "NULL" : "date_add(current_timestamp(6), interval " + endMinutes + " minute)") + ", ?)",
                 code, "Khuyến mãi thử " + code, type, value, cap, min, usageLimit, perUser, status);
         return code;
     }
@@ -186,20 +186,20 @@ class PromotionDatabaseIntegrationTest {
     }
 
     private BigDecimal goods(long order) {
-        return money("select coalesce(sum(subtotal), 0) from dbo.order_items where order_id = ?", order);
+        return money("select coalesce(sum(subtotal), 0) from order_items where order_id = ?", order);
     }
 
     private int used(String code) {
-        return jdbc.queryForObject("select used_count from dbo.promotions where code = ?", Integer.class, code);
+        return jdbc.queryForObject("select used_count from promotions where code = ?", Integer.class, code);
     }
 
     private String usageStatus(String code) {
-        return jdbc.queryForObject("select u.status from dbo.promotion_usages u join dbo.promotions p on "
+        return jdbc.queryForObject("select u.status from promotion_usages u join promotions p on "
                 + "p.promotion_id = u.promotion_id where p.code = ?", String.class, code);
     }
 
     private int orders() {
-        return jdbc.queryForObject("select count(*) from dbo.orders", Integer.class);
+        return jdbc.queryForObject("select count(*) from orders", Integer.class);
     }
 
     private void completeDelivery(String staffEmail, long part) {
@@ -229,20 +229,20 @@ class PromotionDatabaseIntegrationTest {
         CheckoutResultResponse result = place(ALICE, lines, FulfillmentType.DELIVERY, PaymentMethod.ONLINE, code);
         long order = result.orders().get(0).orderId();
 
-        assertThat(money("select discount_amount from dbo.orders where order_id = ?", order)).isEqualByComparingTo(expected);
-        assertThat(jdbc.queryForObject("select promotion_code from dbo.orders where order_id = ?", String.class, order)).isEqualTo(code);
-        BigDecimal fee = money("select shipping_fee from dbo.orders where order_id = ?", order);
+        assertThat(money("select discount_amount from orders where order_id = ?", order)).isEqualByComparingTo(expected);
+        assertThat(jdbc.queryForObject("select promotion_code from orders where order_id = ?", String.class, order)).isEqualTo(code);
+        BigDecimal fee = money("select shipping_fee from orders where order_id = ?", order);
         assertThat(fee).as("the shipping fee is not discounted").isEqualByComparingTo("30000");
-        assertThat(money("select total_amount from dbo.orders where order_id = ?", order))
+        assertThat(money("select total_amount from orders where order_id = ?", order))
                 .isEqualByComparingTo(goods(order).subtract(expected).add(fee));
-        assertThat(money("select coalesce(sum(discount_amount), 0) from dbo.order_items where order_id = ?", order))
+        assertThat(money("select coalesce(sum(discount_amount), 0) from order_items where order_id = ?", order))
                 .as("the lines share the discount to the exact VND").isEqualByComparingTo(expected);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_items where order_id = ? and discount_amount > subtotal",
+        assertThat(jdbc.queryForObject("select count(*) from order_items where order_id = ? and discount_amount > subtotal",
                 Integer.class, order)).isZero();
-        assertThat(money("select amount from dbo.payments where order_id = ?", order))
+        assertThat(money("select amount from payments where order_id = ?", order))
                 .as("the payment obligation is the discounted total").isEqualByComparingTo(
-                        money("select total_amount from dbo.orders where order_id = ?", order));
-        assertThat(result.totalAmount()).isEqualByComparingTo(money("select total_amount from dbo.orders where order_id = ?", order));
+                        money("select total_amount from orders where order_id = ?", order));
+        assertThat(result.totalAmount()).isEqualByComparingTo(money("select total_amount from orders where order_id = ?", order));
         assertThat(used(code)).isEqualTo(1);
         assertThat(usageStatus(code)).isEqualTo("USED");
     }
@@ -257,7 +257,7 @@ class PromotionDatabaseIntegrationTest {
                 promo("FIXED", 30000, null, 0, 10, 1, 60, null, "ACTIVE"),
                 promo("FIXED", 30000, null, 0, 10, 1, null, null, "INACTIVE"));
         String exhausted = open("FIXED", 30000, null, 0, 1);
-        jdbc.update("update dbo.promotions set used_count = 1 where code = ?", exhausted);
+        jdbc.update("update promotions set used_count = 1 where code = ?", exhausted);
 
         int ordersBefore = orders();
         for (String code : bad) {
@@ -318,7 +318,7 @@ class PromotionDatabaseIntegrationTest {
         assertThat(outcomes.stream().filter(o -> o instanceof CheckoutResultResponse).count()).isEqualTo(1);
         assertThat(outcomes.stream().filter(o -> o instanceof CheckoutConflictException).count()).isEqualTo(1);
         assertThat(used(code)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.promotion_usages u join dbo.promotions p on p.promotion_id = "
+        assertThat(jdbc.queryForObject("select count(*) from promotion_usages u join promotions p on p.promotion_id = "
                 + "u.promotion_id where p.code = ?", Integer.class, code)).isEqualTo(1);
         assertThat(orders()).isEqualTo(before + 1);
     }
@@ -340,7 +340,7 @@ class PromotionDatabaseIntegrationTest {
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
         assertThat(used(code)).isZero();
         assertThat(usageStatus(code)).isEqualTo("RELEASED");
-        assertThat(jdbc.queryForObject("select count(*) from dbo.promotion_usages u join dbo.promotions p on p.promotion_id = "
+        assertThat(jdbc.queryForObject("select count(*) from promotion_usages u join promotions p on p.promotion_id = "
                 + "u.promotion_id where p.code = ? and u.released_at is not null", Integer.class, code)).isEqualTo(1);
         // the one-use-per-customer limit no longer counts the cancelled order
         List<Long> again = twoStoreCart(ALICE);
@@ -366,15 +366,15 @@ class PromotionDatabaseIntegrationTest {
 
         assertThat(result.orders()).hasSize(2);
         assertThat(used(code)).as("one use for the whole checkout").isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.promotion_usages", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from promotion_usages", Integer.class)).isEqualTo(1);
         BigDecimal discounts = BigDecimal.ZERO;
         for (var summary : result.orders()) {
             long id = summary.orderId();
-            BigDecimal share = money("select discount_amount from dbo.orders where order_id = ?", id);
+            BigDecimal share = money("select discount_amount from orders where order_id = ?", id);
             discounts = discounts.add(share);
-            assertThat(money("select total_amount from dbo.orders where order_id = ?", id))
+            assertThat(money("select total_amount from orders where order_id = ?", id))
                     .isEqualByComparingTo(goods(id).subtract(share).add(new BigDecimal("30000")));
-            assertThat(money("select coalesce(sum(discount_amount), 0) from dbo.order_items where order_id = ?", id)).isEqualByComparingTo(share);
+            assertThat(money("select coalesce(sum(discount_amount), 0) from order_items where order_id = ?", id)).isEqualByComparingTo(share);
         }
         assertThat(discounts).as("the shares add up to the whole discount").isEqualByComparingTo("40001");
         assertThat(result.totalAmount()).isEqualByComparingTo(preview.grandTotal());
@@ -400,14 +400,14 @@ class PromotionDatabaseIntegrationTest {
     void returnRefundsTheDiscountedGoods() {
         String code = open("PERCENT", 20, null, 0, 10);
         long order = onlineOrder(ALICE, code);
-        jdbc.update("update dbo.payments set status = 'SUCCESS', paid_at = sysdatetime() where order_id = ?", order);
+        jdbc.update("update payments set status = 'SUCCESS', paid_at = current_timestamp(6) where order_id = ?", order);
         data.markPaid(order);
-        jdbc.update("update dbo.payments set refund_status = 'NONE' where order_id = ?", order);
+        jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
         completeDelivery(STAFF_THUDUC, data.fulfillmentOf(order, "OS-THUDUC"));
         completeDelivery(STAFF_GOVAP, data.fulfillmentOf(order, "OS-GOVAP"));
         assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
-        BigDecimal paid = money("select amount from dbo.payments where order_id = ? and status = 'SUCCESS'", order);
-        BigDecimal net = goods(order).subtract(money("select discount_amount from dbo.orders where order_id = ?", order));
+        BigDecimal paid = money("select amount from payments where order_id = ? and status = 'SUCCESS'", order);
+        BigDecimal net = goods(order).subtract(money("select discount_amount from orders where order_id = ?", order));
         assertThat(net).isLessThan(goods(order));
 
         OrderReturnResponse made = asCustomer(ALICE, () -> customerReturns.request(ALICE, order, "Sản phẩm bị lỗi khi mở hộp",
@@ -415,7 +415,7 @@ class PromotionDatabaseIntegrationTest {
         assertThat(made.refundAmount()).as("net of the promotion").isEqualByComparingTo(net);
         asAdmin(() -> adminReturns.approve(made.returnId(), ADMIN));
 
-        assertThat(money("select amount from dbo.payment_refunds where order_id = ? and component = 'RETURN'", order))
+        assertThat(money("select amount from payment_refunds where order_id = ? and component = 'RETURN'", order))
                 .isEqualByComparingTo(net);
         assertThat(paid.subtract(net)).as("what the shop keeps: the shipping fee").isEqualByComparingTo("30000");
         assertThat(used(code)).as("a delivered Order does not give its use back").isEqualTo(1);
@@ -428,7 +428,7 @@ class PromotionDatabaseIntegrationTest {
         String code = open("FIXED", 30000, null, 0, 10);
         long order = onlineOrder(ALICE, code);
         data.markPaid(order);
-        jdbc.update("update dbo.payments set refund_status = 'NONE' where order_id = ?", order);
+        jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
         long thuDuc = data.fulfillmentOf(order, "OS-THUDUC");
         long goVap = data.fulfillmentOf(order, "OS-GOVAP");
         completeDelivery(STAFF_GOVAP, goVap);
@@ -436,17 +436,17 @@ class PromotionDatabaseIntegrationTest {
             data.asStaff(STAFF_THUDUC, () -> staff.perform(thuDuc, step, step == FulfillmentAction.SHIP ? "TRK-" + thuDuc : null));
         }
         data.asStaff(STAFF_THUDUC, () -> staff.perform(thuDuc, FulfillmentAction.FAIL_DELIVERY, "Khách vắng nhà"));
-        BigDecimal collected = money("select amount from dbo.payments where order_id = ? and status = 'SUCCESS'", order);
+        BigDecimal collected = money("select amount from payments where order_id = ? and status = 'SUCCESS'", order);
 
         asAdmin(() -> adminExceptions.markUndeliverable(order, thuDuc,
                 com.oneshop.service.fulfillment.AdminFulfillmentExceptionService.GoodsStatus.RETURNED, "Khách hủy nhận phần này"));
 
-        BigDecimal netThuDuc = money("select sum(subtotal - discount_amount) from dbo.order_items where fulfillment_id = ?", thuDuc);
-        BigDecimal netGoVap = money("select sum(subtotal - discount_amount) from dbo.order_items where fulfillment_id = ?", goVap);
-        BigDecimal refunded = money("select coalesce(sum(amount), 0) from dbo.payment_refunds where order_id = ?", order);
+        BigDecimal netThuDuc = money("select sum(subtotal - discount_amount) from order_items where fulfillment_id = ?", thuDuc);
+        BigDecimal netGoVap = money("select sum(subtotal - discount_amount) from order_items where fulfillment_id = ?", goVap);
+        BigDecimal refunded = money("select coalesce(sum(amount), 0) from payment_refunds where order_id = ?", order);
         assertThat(refunded).isEqualByComparingTo(netThuDuc);
         assertThat(collected.subtract(refunded)).isEqualByComparingTo(netGoVap.add(new BigDecimal("30000")));
-        assertThat(refunded).isLessThan(money("select sum(subtotal) from dbo.order_items where fulfillment_id = ?", thuDuc));
+        assertThat(refunded).isLessThan(money("select sum(subtotal) from order_items where fulfillment_id = ?", thuDuc));
     }
 
     @Autowired com.oneshop.service.fulfillment.AdminFulfillmentExceptionService adminExceptions;
@@ -499,10 +499,10 @@ class PromotionDatabaseIntegrationTest {
         assertThat(edited.code()).as("the code never changes").isEqualTo(created.code());
 
         // a used code: the limit cannot go below the uses spent, and it cannot be deleted
-        jdbc.update("update dbo.promotions set used_count = 3 where promotion_id = ?", created.id());
-        jdbc.update("insert into dbo.checkout_sessions (user_id, total_amount, status) select top 1 user_id, 0, 'CREATED' from dbo.users where email = ?", ALICE);
-        long checkout = jdbc.queryForObject("select max(checkout_id) from dbo.checkout_sessions", Long.class);
-        jdbc.update("insert into dbo.promotion_usages (promotion_id, user_id, checkout_id, discount_amount) select ?, user_id, ?, 0 from dbo.users where email = ?",
+        jdbc.update("update promotions set used_count = 3 where promotion_id = ?", created.id());
+        jdbc.update("insert into checkout_sessions (user_id, total_amount, status) select user_id, 0, 'CREATED' from users where email = ? limit 1", ALICE);
+        long checkout = jdbc.queryForObject("select max(checkout_id) from checkout_sessions", Long.class);
+        jdbc.update("insert into promotion_usages (promotion_id, user_id, checkout_id, discount_amount) select ?, user_id, ?, 0 from users where email = ?",
                 created.id(), checkout, ALICE);
         PromotionRequest tooLow = form(code, "FIXED", "25000");
         tooLow.setUsageLimit(2);
@@ -523,7 +523,7 @@ class PromotionDatabaseIntegrationTest {
             adminPromotions.delete(spare.id());
             return null;
         });
-        assertThat(jdbc.queryForObject("select count(*) from dbo.promotions where promotion_id = ?", Integer.class, spare.id())).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from promotions where promotion_id = ?", Integer.class, spare.id())).isZero();
     }
 
     @Test

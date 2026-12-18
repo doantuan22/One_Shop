@@ -34,7 +34,7 @@ class Phase10IntegrationWebDatabaseTest extends V3RegressionTestSupport {
 
     @Test
     void tc13PhysicalCountCreatesOneCompleteAuditAndImmediatelyUpdatesDashboardAndExactStock() throws Exception {
-        selected(20,1);long sp=data.storeProduct(SERUM,"OS-THUDUC");long start=count("select coalesce(max(movement_id),0) from dbo.inventory_movements");data.asStaff(STAFF_THUDUC,()->staffInventory.adjust(sp,new StockAdjustRequest(3,"BE07 physical count")));assertThat(jdbc.queryForMap("select quantity_before,quantity_after,quantity_change,staff_id,note from dbo.inventory_movements where movement_id>?",start)).containsEntry("quantity_before",20).containsEntry("quantity_after",3).containsEntry("quantity_change",-17).containsEntry("staff_id",userId(STAFF_THUDUC)).containsEntry("note","BE07 physical count");var dashboard=data.asStaff(STAFF_THUDUC,operations::getDashboard);assertThat(dashboard.stores().getFirst().lowStockSkuCount()).isEqualTo(count("select count(*) from dbo.store_products where store_id=1 and status='ACTIVE' and quantity between 1 and 5"));assertThat(data.asStaff(STAFF_THUDUC,()->staffInventory.getStoreProduct(sp)).quantity()).isEqualTo(3);
+        selected(20,1);long sp=data.storeProduct(SERUM,"OS-THUDUC");long start=count("select coalesce(max(movement_id),0) from inventory_movements");data.asStaff(STAFF_THUDUC,()->staffInventory.adjust(sp,new StockAdjustRequest(3,"BE07 physical count")));assertThat(jdbc.queryForMap("select quantity_before,quantity_after,quantity_change,staff_id,note from inventory_movements where movement_id>?",start)).containsEntry("quantity_before",20).containsEntry("quantity_after",3).containsEntry("quantity_change",-17).containsEntry("staff_id",userId(STAFF_THUDUC)).containsEntry("note","BE07 physical count");var dashboard=data.asStaff(STAFF_THUDUC,operations::getDashboard);assertThat(dashboard.stores().getFirst().lowStockSkuCount()).isEqualTo(count("select count(*) from store_products where store_id=1 and status='ACTIVE' and quantity between 1 and 5"));assertThat(data.asStaff(STAFF_THUDUC,()->staffInventory.getStoreProduct(sp)).quantity()).isEqualTo(3);
     }
 
     @ParameterizedTest @ValueSource(strings = {"ABSENT", "INACTIVE"})
@@ -51,7 +51,7 @@ class Phase10IntegrationWebDatabaseTest extends V3RegressionTestSupport {
         assertThat(data.asStaff(STAFF_GOVAP,()->staff.getFulfillment(part(id)))).isNotNull();
         assertThat(data.asStaff(STAFF_GOVAP,()->staffInventory.getStoreProduct(sp))).isNotNull();
         assertThat(data.asStaff(STAFF_GOVAP,operations::getDashboard).stores()).allSatisfy(s->assertThat(s.store().id()).isEqualTo(data.storeId("OS-THUDUC")));
-        jdbc.update("update dbo.staff_store_assignments set status='INACTIVE' where user_id=? and store_id=1",userId(STAFF_GOVAP));
+        jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=? and store_id=1",userId(STAFF_GOVAP));
         unchanged(id,()->data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PREPARE,null)),AccessDeniedException.class);
         assertThatThrownBy(()->data.asStaff(STAFF_GOVAP,()->staffInventory.getStoreProduct(sp))).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(()->data.asStaff(STAFF_GOVAP,operations::getDashboard)).isInstanceOf(AccessDeniedException.class);
@@ -64,7 +64,7 @@ class Phase10IntegrationWebDatabaseTest extends V3RegressionTestSupport {
 
     @Test
     void racingHttpAdjustmentAndCheckoutMaintainOneSerialStockLedgerAndCorrectSnapshot() throws Exception {
-        long l=selected(20,1);long sp=data.storeProduct(SERUM,"OS-THUDUC");long start=count("select coalesce(max(movement_id),0) from dbo.inventory_movements");var r=race(()->{assertThat(postAs(STAFF_THUDUC,"/staff/stock/"+sp+"/adjust","newQuantity=24&note=Concurrent+physical+count",true).statusCode()).isEqualTo(302);return null;},()->place(List.of(l)));assertThat(r).containsOnly("ok");var rows=jdbc.queryForList("select * from dbo.inventory_movements where store_product_id=? and movement_id>? order by movement_id",sp,start);assertThat(rows).hasSize(2);assertThat(rows.get(1).get("quantity_before")).isEqualTo(rows.get(0).get("quantity_after"));assertThat(jdbc.queryForObject("select quantity from dbo.store_products where store_product_id=?",Integer.class,sp)).isEqualTo(rows.get(1).get("quantity_after"));
+        long l=selected(20,1);long sp=data.storeProduct(SERUM,"OS-THUDUC");long start=count("select coalesce(max(movement_id),0) from inventory_movements");var r=race(()->{assertThat(postAs(STAFF_THUDUC,"/staff/stock/"+sp+"/adjust","newQuantity=24&note=Concurrent+physical+count",true).statusCode()).isEqualTo(302);return null;},()->place(List.of(l)));assertThat(r).containsOnly("ok");var rows=jdbc.queryForList("select * from inventory_movements where store_product_id=? and movement_id>? order by movement_id",sp,start);assertThat(rows).hasSize(2);assertThat(rows.get(1).get("quantity_before")).isEqualTo(rows.get(0).get("quantity_after"));assertThat(jdbc.queryForObject("select quantity from store_products where store_product_id=?",Integer.class,sp)).isEqualTo(rows.get(1).get("quantity_after"));
     }
 
     @Test

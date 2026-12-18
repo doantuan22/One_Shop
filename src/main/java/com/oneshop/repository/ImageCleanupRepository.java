@@ -16,37 +16,36 @@ public class ImageCleanupRepository {
 
     public UUID enqueue(String publicId) {
         UUID id = UUID.randomUUID();
-        jdbc.update("insert into dbo.image_cleanup_tasks(task_id,public_id) values(?,?)", id.toString(), publicId);
+        jdbc.update("insert into image_cleanup_tasks(task_id,public_id) values(?,?)", id.toString(), publicId);
         return id;
     }
 
     public Task lock(UUID id) {
-        return jdbc.query("select task_id,public_id from dbo.image_cleanup_tasks with (UPDLOCK,ROWLOCK) where task_id=?",
+        return jdbc.query("select task_id,public_id from image_cleanup_tasks where task_id=? for update",
                 (rs, n) -> new Task(UUID.fromString(rs.getString(1)), rs.getString(2)), id.toString())
                 .stream().findFirst().orElse(null);
     }
 
-    /** HOLDLOCK protects the absence of references until the external delete finishes, including shared files. */
+    /** InnoDB next-key locking at REPEATABLE READ protects the absence of references until the external delete finishes, including shared files. */
     public boolean isReferenced(String publicId) {
         for (String query : List.of(
-                "select count_big(*) from dbo.brands with (UPDLOCK,HOLDLOCK) where logo_public_id=?",
-                "select count_big(*) from dbo.categories with (UPDLOCK,HOLDLOCK) where image_public_id=?",
-                "select count_big(*) from dbo.product_images with (UPDLOCK,HOLDLOCK) where public_id=?")) {
-            Long count = jdbc.queryForObject(query, Long.class, publicId);
-            if (count != null && count > 0) return true;
+                "select 1 from brands where logo_public_id=? limit 1 for update",
+                "select 1 from categories where image_public_id=? limit 1 for update",
+                "select 1 from product_images where public_id=? limit 1 for update")) {
+            if (!jdbc.queryForList(query, Integer.class, publicId).isEmpty()) return true;
         }
         return false;
     }
 
-    public void complete(UUID id) { jdbc.update("delete from dbo.image_cleanup_tasks where task_id=?", id.toString()); }
+    public void complete(UUID id) { jdbc.update("delete from image_cleanup_tasks where task_id=?", id.toString()); }
 
     public void failed(UUID id, String reason) {
-        jdbc.update("update dbo.image_cleanup_tasks set attempts=attempts+1,last_error=? where task_id=?",
+        jdbc.update("update image_cleanup_tasks set attempts=attempts+1,last_error=? where task_id=?",
                 reason.length() > 500 ? reason.substring(0, 500) : reason, id.toString());
     }
 
     public List<UUID> pending(int limit) {
-        return jdbc.query("select top (?) task_id from dbo.image_cleanup_tasks order by created_at,task_id",
+        return jdbc.query("select task_id from image_cleanup_tasks order by created_at,task_id limit ?",
                 (rs, n) -> UUID.fromString(rs.getString(1)), limit);
     }
 }

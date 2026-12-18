@@ -27,7 +27,7 @@ class PartialRefundHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
     private long mixed() {
         long order = data.onlineTwoStores("OS-THUDUC", SERUM, "OS-GOVAP", SHAMPOO);
         data.markPaid(order);
-        jdbc.update("update dbo.payments set refund_status = 'NONE' where order_id = ?", order);
+        jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
         long thuDuc = data.fulfillmentOf(order, "OS-THUDUC");
         long goVap = data.fulfillmentOf(order, "OS-GOVAP");
         toShipping(STAFF_GOVAP, goVap);
@@ -71,7 +71,7 @@ class PartialRefundHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         HttpResponse<String> after = getAs(ADMIN, "/admin/orders/" + order + "?exception=pending-verification");
         assertThat(after.body()).contains("id=\"fulfillment-exception\"", "os-awaiting-verification");
         assertThat(data.fulfillmentStatus(thuDuc)).isEqualTo("FAILED");
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ?", Integer.class, order)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ?", Integer.class, order)).isZero();
 
         HttpResponse<String> lost = postAs(ADMIN, path(order, thuDuc, "undeliverable"),
                 "goods=LOST&reason=" + enc("Vận chuyển xác nhận thất lạc hàng"), true);
@@ -79,11 +79,11 @@ class PartialRefundHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         assertThat(getAs(ADMIN, "/admin/orders/" + order + "?exception=closed-partial").body())
                 .contains("Hoàn tiền").doesNotContain("id=\"fulfillment-exception\"");
         assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ? and component = 'GOODS' "
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = 'GOODS' "
                 + "and status = 'SIMULATED_REFUNDED'", Integer.class, order)).isEqualTo(1);
         assertThat(location(postAs(ADMIN, path(order, thuDuc, "undeliverable"), "goods=LOST&reason=" + enc("Gửi lại lần hai"), true)))
                 .endsWith("exception=refused:FAILURE_ALREADY_RESOLVED");
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ?", Integer.class, order)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ?", Integer.class, order)).isEqualTo(1);
     }
 
     @Test
@@ -120,15 +120,15 @@ class PartialRefundHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         }
         assertThat(postAs(null, path(order, thuDuc, "undeliverable"), body, true).statusCode()).isIn(302, 401, 403);
         assertThat(postAs(ADMIN, path(order, thuDuc, "undeliverable"), body, false).statusCode()).as("no CSRF").isEqualTo(403);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ?", Integer.class, order)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ?", Integer.class, order)).isZero();
 
         HttpResponse<String> ok = postAs(ADMIN, path(order, thuDuc, "undeliverable"), body, true);
         assertThat(ok.statusCode()).isEqualTo(302);
-        BigDecimalHolder goods = new BigDecimalHolder(jdbc.queryForObject("select sum(subtotal) from dbo.order_items where fulfillment_id = ?",
+        BigDecimalHolder goods = new BigDecimalHolder(jdbc.queryForObject("select sum(subtotal) from order_items where fulfillment_id = ?",
                 java.math.BigDecimal.class, thuDuc));
-        assertThat(jdbc.queryForObject("select sum(amount) from dbo.payment_refunds where order_id = ?", java.math.BigDecimal.class, order))
+        assertThat(jdbc.queryForObject("select sum(amount) from payment_refunds where order_id = ?", java.math.BigDecimal.class, order))
                 .as("only the goods of the part, never a forged amount").isEqualByComparingTo(goods.value());
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ? and component = 'SHIPPING'",
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = 'SHIPPING'",
                 Integer.class, order)).isZero();
         assertThat(data.paymentStatus(order)).isEqualTo("PAID");
     }

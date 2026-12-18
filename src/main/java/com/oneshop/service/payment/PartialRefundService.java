@@ -38,7 +38,7 @@ import java.util.List;
  * was collected, and when it equals it the Payment and the Order become REFUNDED.
  *
  * <p><b>Safety.</b> The caller holds the Order write lock, so refunds of one Order serialize. The database keeps one GOODS
- * refund per Fulfillment and one SHIPPING refund per Order (filtered unique indexes), so even a bug cannot refund the same
+ * refund per Fulfillment and one SHIPPING refund per Order (conditional unique indexes), so even a bug cannot refund the same
  * thing twice. A failed simulation is recorded as {@code SIMULATION_FAILED}, moves nothing and is retried explicitly.
  */
 @Component

@@ -35,7 +35,7 @@ class ReviewV3ConcurrencyDatabaseIntegrationTest extends ReviewV3TestSupport {
             var outcomes = race(() -> submit(line), () -> submit(line));
             assertThat(outcomes).containsExactlyInAnyOrder("ok", outcomes.stream().filter(x -> !x.equals("ok")).findFirst().orElseThrow());
             assertThat(outcomes.stream().filter(x -> !x.equals("ok"))).singleElement().isInstanceOf(BadRequestException.class);
-            assertThat(count("select count(*) from dbo.reviews where order_item_id=?", line)).isEqualTo(1);
+            assertThat(count("select count(*) from reviews where order_item_id=?", line)).isEqualTo(1);
         }
     }
 
@@ -45,7 +45,7 @@ class ReviewV3ConcurrencyDatabaseIntegrationTest extends ReviewV3TestSupport {
             receive(order, "OS-GOVAP");
             var outcomes = race(() -> submit(item(order, "OS-THUDUC")), () -> submit(item(order, "OS-GOVAP")));
             assertThat(outcomes).containsExactly("ok", "ok");
-            assertThat(count("select count(*) from dbo.reviews where order_id=?", order)).isEqualTo(2);
+            assertThat(count("select count(*) from reviews where order_id=?", order)).isEqualTo(2);
         }
     }
 
@@ -59,8 +59,8 @@ class ReviewV3ConcurrencyDatabaseIntegrationTest extends ReviewV3TestSupport {
             var outcomes = race(() -> { reply(STAFF_THUDUC, id, "Nhân viên A"); return null; },
                     () -> { reply(STAFF_GOVAP, id, "Nhân viên B"); return null; });
             assertThat(outcomes).containsExactly("ok", "ok");
-            assertThat(count("select count(*) from dbo.review_replies where review_id=?", id)).isEqualTo(1);
-            var row = jdbc.queryForMap("select * from dbo.review_replies where review_id=?", id);
+            assertThat(count("select count(*) from review_replies where review_id=?", id)).isEqualTo(1);
+            var row = jdbc.queryForMap("select * from review_replies where review_id=?", id);
             assertThat(row.get("content")).isIn("Nhân viên A", "Nhân viên B");
             assertThat(row.get("staff_user_id")).isIn(userId(STAFF_THUDUC), userId(STAFF_GOVAP));
         }
@@ -73,8 +73,8 @@ class ReviewV3ConcurrencyDatabaseIntegrationTest extends ReviewV3TestSupport {
                     () -> admin(() -> { adminReviews.setStatus(id, VisibilityStatus.HIDDEN); return null; }));
             assertThat(outcomes.get(1)).isEqualTo("ok");
             assertThat(outcomes.get(0).equals("ok") || outcomes.get(0) instanceof AccessDeniedException).isTrue();
-            assertThat(jdbc.queryForObject("select status from dbo.reviews where review_id=?", String.class, id)).isEqualTo("HIDDEN");
-            assertThat(count("select count(*) from dbo.review_replies where review_id=?", id)).isBetween(0, 1);
+            assertThat(jdbc.queryForObject("select status from reviews where review_id=?", String.class, id)).isEqualTo("HIDDEN");
+            assertThat(count("select count(*) from review_replies where review_id=?", id)).isBetween(0, 1);
         }
     }
 }

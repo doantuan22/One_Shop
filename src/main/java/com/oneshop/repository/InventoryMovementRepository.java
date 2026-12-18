@@ -15,11 +15,14 @@ public interface InventoryMovementRepository extends JpaRepository<InventoryMove
     /** True when stock of this Order was already put back (the guard against restoring twice). */
     boolean existsByReferenceOrderIdAndType(Long orderId, com.oneshop.entity.InventoryMovementType type);
 
-    /** Called after the Order lock; skip unrelated uncommitted inserts during an unindexed FK scan. */
-    @Query(value = "select cast(case when exists (select 1 from dbo.inventory_movements with "
-            + "(readpast, readcommittedlock, rowlock) where reference_order_id=:orderId and type='CANCEL_ORDER') "
-            + "then 1 else 0 end as bit)", nativeQuery = true)
-    boolean hasRestorationForLockedOrder(@Param("orderId") Long orderId);
+    /** The Order lock serializes restorations. MySQL returns a numeric scalar for EXISTS. */
+    default boolean hasRestorationForLockedOrder(Long orderId) {
+        return restorationExists(orderId) != 0;
+    }
+
+    @Query(value = "select exists (select 1 from inventory_movements "
+            + "where reference_order_id=:orderId and type='CANCEL_ORDER' for update skip locked)", nativeQuery = true)
+    int restorationExists(@Param("orderId") Long orderId);
 
     long countByReferenceOrderIdAndType(Long orderId, com.oneshop.entity.InventoryMovementType type);
 

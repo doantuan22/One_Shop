@@ -64,7 +64,7 @@ class CartHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void addIsRefusedForWhatCannotBeBoughtAndTheReasonIsShown() throws Exception {
-        selected(5,1);jdbc.update("update dbo.products set status='INACTIVE' where sku=?",SERUM);var before=checkoutState();assertThat(postAs(ALICE,"/cart/items","productId="+data.productId(SERUM)+"&quantity=1",true).statusCode()).isEqualTo(400);assertThat(checkoutState()).isEqualTo(before);
+        selected(5,1);jdbc.update("update products set status='INACTIVE' where sku=?",SERUM);var before=checkoutState();assertThat(postAs(ALICE,"/cart/items","productId="+data.productId(SERUM)+"&quantity=1",true).statusCode()).isEqualTo(400);assertThat(checkoutState()).isEqualTo(before);
     }
 
     @Test

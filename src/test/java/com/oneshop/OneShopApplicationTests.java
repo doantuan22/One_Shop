@@ -27,7 +27,7 @@ class OneShopApplicationTests {
     @Autowired
     private SecurityFilterChain securityFilterChain;
 
-    /** The context must start without a reachable SQL Server and without real credentials. */
+    /** The context must start without a reachable MySQL and without real credentials. */
     @Test
     void contextLoadsWithoutDatabase() {
         assertThat(jwtService).isNotNull();
