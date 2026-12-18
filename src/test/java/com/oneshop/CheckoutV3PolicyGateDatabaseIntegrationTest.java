@@ -69,6 +69,7 @@ class CheckoutV3PolicyGateDatabaseIntegrationTest {
     @BeforeEach
     void onlyOnTheTestDatabase() {
         assumeTrue(new SeedGuardV3(jdbc).isTestDatabase(), "run with DB_NAME=oneshop_test");
+        CodTestFixtures.ensurePriorCod(jdbc, ALICE);
     }
 
     private List<Long> cart(String sku, int quantity) {

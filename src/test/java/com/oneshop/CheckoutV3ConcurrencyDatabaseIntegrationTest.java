@@ -98,6 +98,8 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
         assumeTrue(guard.isTestDatabase(), "these tests commit: run with DB_NAME=oneshop_test");
         guard.remember();
         remembered = true;
+        CodTestFixtures.ensurePriorCod(jdbc, ALICE);
+        CodTestFixtures.ensurePriorCod(jdbc, BOB);
     }
 
     @AfterEach

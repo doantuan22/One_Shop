@@ -4,6 +4,7 @@ import com.oneshop.entity.AddressCodes;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.service.allocation.ShippingFeeCalculator.Quote;
 import com.oneshop.entity.PaymentMethod;
+import com.oneshop.service.cod.CodPolicyService;
 import com.oneshop.service.promotion.PromotionService;
 
 import java.math.BigDecimal;
@@ -26,7 +27,7 @@ public record CheckoutPreviewResponse(CartResponse selection, String receiverNam
                                       List<PromotionService.Option> promotions, BigDecimal discountTotal,
                                       AddressCodes codes, Quote shipping,
                                       Map<Long, Stock> stock, PickupStoreOption suggestedPickup,
-                                      String codBlockedReason) {
+                                      String codBlockedReason, CodPolicyService.Decision codDecision) {
 
     public record Stock(int delivery, int pickup) {}
 
@@ -40,11 +41,12 @@ public record CheckoutPreviewResponse(CartResponse selection, String receiverNam
                                    PromotionService.Applied appliedPromotion, String promotionProblem,
                                    List<PromotionService.Option> promotions, BigDecimal discountTotal,
                                    AddressCodes codes, Quote shipping,
-                                   Map<Long, Stock> stock, PickupStoreOption suggestedPickup) {
+                                   Map<Long, Stock> stock, PickupStoreOption suggestedPickup,
+                                   String codBlockedReason) {
         this(selection, receiverName, receiverPhone, shippingAddress, fulfillmentType, paymentMethod, pickupStoreId,
                 onlineEnabled, deliveryAvailable, deliveryBlockedReason, pickupStores, plan, planProblem,
                 shippingFeePerOrder, orderCount, grandTotal, paymentTimeoutMinutes, appliedPromotion, promotionProblem,
-                promotions, discountTotal, codes, shipping, stock, suggestedPickup, null);
+                promotions, discountTotal, codes, shipping, stock, suggestedPickup, codBlockedReason, null);
     }
 
     /** The shape without promotions (no code applied, none offered). */
@@ -58,7 +60,7 @@ public record CheckoutPreviewResponse(CartResponse selection, String receiverNam
         this(selection, receiverName, receiverPhone, shippingAddress, fulfillmentType, paymentMethod, pickupStoreId,
                 onlineEnabled, deliveryAvailable, deliveryBlockedReason, pickupStores, plan, planProblem,
                 shippingFeePerOrder, orderCount, grandTotal, paymentTimeoutMinutes, null, null,
-                List.of(), BigDecimal.ZERO, null, null, Map.of(), null, null);
+                List.of(), BigDecimal.ZERO, null, null, Map.of(), null, null, null);
     }
 
     public boolean hasDiscount() {

@@ -688,14 +688,50 @@
                                 </label>
 
                                 <div class="small text-secondary mt-1" id="online-disabled" th:if="${!preview.onlineEnabled}">
-                                    Thanh toán trực tuyến chưa được mở ở thời điểm này. Bạn vẫn đặt hàng được bằng
-                                    <span class="fw-bold text-dark" th:text="${preview.fulfillmentType.name() == 'DELIVERY'} ? 'COD' : 'thanh toán tại cửa hàng'">COD</span>.
+                                    Thanh toán trực tuyến chưa được mở ở thời điểm này.
+                                    <span th:if="${preview.fulfillmentType.name() == 'DELIVERY' and preview.deliveryAvailable and preview.codDecision != null and preview.codDecision.name() != 'BLOCKED'}">
+                                        Bạn vẫn đặt hàng được bằng <span class="fw-bold text-dark">COD</span><span th:if="${preview.codDecision.name() == 'OTP_REQUIRED'}"> (cần xác minh mã OTP)</span>.
+                                    </span>
+                                    <span th:if="${preview.fulfillmentType.name() == 'DELIVERY' and preview.deliveryAvailable and preview.codDecision != null and preview.codDecision.name() == 'BLOCKED'}">
+                                        Hiện chưa có phương thức thanh toán khác phù hợp cho đơn giao hàng này.
+                                    </span>
+                                    <span th:if="${preview.fulfillmentType.name() == 'DELIVERY' and !preview.deliveryAvailable}">
+                                        Hiện chưa thể giao hàng tận nơi.<span th:if="${!preview.pickupStores.isEmpty()}"> Vui lòng chọn nhận tại cửa hàng.</span><span th:if="${preview.pickupStores.isEmpty()}"> Hiện cũng chưa có chi nhánh nào đủ hàng để nhận tại cửa hàng.</span>
+                                    </span>
+                                    <span th:if="${preview.fulfillmentType.name() == 'STORE_PICKUP' and !preview.pickupStores.isEmpty()}">
+                                        Bạn vẫn đặt hàng được bằng <span class="fw-bold text-dark">thanh toán tại cửa hàng</span>.
+                                    </span>
+                                    <span th:if="${preview.fulfillmentType.name() == 'STORE_PICKUP' and preview.pickupStores.isEmpty()}">
+                                        Hiện chưa có chi nhánh nào đủ toàn bộ sản phẩm để nhận tại cửa hàng.
+                                    </span>
                                 </div>
                                 <div class="small text-danger mt-1 fw-semibold" id="online-deadline"
                                      th:if="${preview.onlineEnabled and preview.paymentMethod.name() == 'ONLINE'}">
                                     Đơn ONLINE cần được thanh toán trong <strong th:text="${preview.paymentTimeoutMinutes}">15</strong> phút kể từ lúc đặt hàng, quá hạn đơn sẽ bị hủy và hàng được hoàn lại kho.
                                 </div>
                             </fieldset>
+                        </div>
+
+                        <div class="mt-3 pt-3 border-top" id="cod-otp-box"
+                             th:if="${preview.fulfillmentType.name() == 'DELIVERY' and preview.paymentMethod.name() == 'COD' and preview.codDecision != null and preview.codDecision.name() == 'OTP_REQUIRED'}"
+                             th:attr="data-issue-url=@{/checkout/cod-otp},data-verify-url=@{/checkout/cod-otp/verify}">
+                            <input type="hidden" id="cod-otp-idempotency-key" th:value="${idempotencyKey}" />
+                            <input type="hidden" id="cod-otp-receiver-phone"
+                                   th:value="${form?.receiverPhone != null ? form.receiverPhone : preview.receiverPhone}" />
+                            <input type="hidden" id="cod-otp-csrf" th:value="${_csrf.token}" />
+                            <div class="config-section-title mb-2">Xác minh OTP cho đơn COD</div>
+                            <p class="small text-secondary mb-2">
+                                Đơn COD vượt hạn mức hoặc đơn COD lần đầu của tài khoản cần xác minh mã OTP gửi tới email
+                                tài khoản của bạn. Mã có hiệu lực trong ít phút và chỉ dùng cho lần đặt hàng này.
+                            </p>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <button type="button" id="cod-otp-send" class="btn btn-outline-secondary btn-sm">Gửi mã OTP</button>
+                                <input type="text" id="cod-otp-code" name="codOtp" class="form-control-pro"
+                                       style="max-width: 220px;" maxlength="6" inputmode="numeric" autocomplete="one-time-code"
+                                       placeholder="Nhập mã 6 chữ số" />
+                                <button type="button" id="cod-otp-verify" class="btn btn-outline-secondary btn-sm">Xác minh</button>
+                            </div>
+                            <div class="small mt-2" id="cod-otp-status" role="status" aria-live="polite"></div>
                         </div>
 
                         <fieldset class="border-0 m-0 mt-4 pt-3 border-top" id="pickup-stores" th:if="${preview.fulfillmentType.name() == 'STORE_PICKUP'}">
@@ -719,7 +755,7 @@
                             </div>
                             <div class="col-12 col-md-6">
                                 <label class="field-label" for="receiverPhone">Số điện thoại liên lạc</label>
-                                <input type="text" id="receiverPhone" name="receiverPhone" class="form-control-pro"
+                                <input type="text" id="receiverPhone" name="receiverPhone" class="form-control-pro os-refresh"
                                        maxlength="20" required placeholder="Số điện thoại nhận hàng"
                                        th:value="${form?.receiverPhone != null ? form.receiverPhone : preview.receiverPhone}" />
                             </div>
@@ -937,6 +973,7 @@
         var form = document.getElementById("checkout-form");
         if (!form) return;
         var requestSeq = 0;
+        var codOtpVerified = false;
 
         function el(id) { return document.getElementById(id); }
 
@@ -947,8 +984,95 @@
           if (!submit) return;
           submit.disabled = !isValidPlan;
         }
+
+        function csrfToken() {
+          var otpCsrf = el("cod-otp-csrf");
+          if (otpCsrf && otpCsrf.value) return otpCsrf.value;
+          var hidden = form.querySelector('input[name="_csrf"]');
+          return hidden ? hidden.value : "";
+        }
+
+        function postCodOtp(url, payload) {
+          var token = csrfToken();
+          var fullUrl = url + (url.indexOf("?") >= 0 ? "&" : "?") + "_csrf=" + encodeURIComponent(token);
+          var headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "X-Requested-With": "XMLHttpRequest"
+          };
+          if (token) headers["X-XSRF-TOKEN"] = token;
+          return fetch(fullUrl, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: headers,
+            body: JSON.stringify(payload)
+          }).then(function (res) {
+            return res.json().catch(function () { return {}; }).then(function (data) {
+              if (!res.ok) throw new Error(data.message || "Không xử lý được yêu cầu OTP.");
+              return data;
+            });
+          });
+        }
+
+        function bindCodOtp() {
+          var box = el("cod-otp-box");
+          if (!box) return;
+          var send = el("cod-otp-send");
+          var verify = el("cod-otp-verify");
+          var code = el("cod-otp-code");
+          var status = el("cod-otp-status");
+          var issueUrl = box.getAttribute("data-issue-url");
+          var verifyUrl = box.getAttribute("data-verify-url");
+
+          function showStatus(message, isError) {
+            if (!status) return;
+            status.textContent = message || "";
+            status.className = "small mt-2 " + (isError ? "text-danger fw-semibold" : "text-success fw-semibold");
+          }
+          function payload() {
+            var keyField = el("cod-otp-idempotency-key")
+              || form.querySelector('input[name="idempotencyKey"]');
+            var phoneInput = el("receiverPhone");
+            var phoneHidden = el("cod-otp-receiver-phone");
+            var phone = phoneInput && phoneInput.value
+              ? phoneInput.value.trim()
+              : (phoneHidden ? phoneHidden.value : "");
+            if (phoneHidden) phoneHidden.value = phone;
+            return {
+              idempotencyKey: keyField ? keyField.value : "",
+              receiverPhone: phone
+            };
+          }
+          if (send) send.addEventListener("click", function () {
+            if (send.disabled) return;
+            send.disabled = true;
+            showStatus("Đang gửi mã OTP...", false);
+            postCodOtp(issueUrl, payload())
+              .then(function (data) { showStatus(data.message || "Mã OTP đã được gửi.", false); })
+              .catch(function (err) { showStatus(err.message, true); })
+              .finally(function () { send.disabled = false; });
+          });
+          if (verify) verify.addEventListener("click", function () {
+            if (verify.disabled) return;
+            var body = payload();
+            body.otp = code ? code.value.trim() : "";
+            verify.disabled = true;
+            showStatus("Đang xác minh mã OTP...", false);
+            postCodOtp(verifyUrl, body)
+              .then(function (data) {
+                codOtpVerified = true;
+                showStatus(data.message || "Xác minh mã OTP thành công.", false);
+              })
+              .catch(function (err) {
+                codOtpVerified = false;
+                showStatus(err.message, true);
+              })
+              .finally(function () { verify.disabled = false; });
+          });
+        }
         // the form body is replaced after a preview refresh, so controls are bound again each time
         function bindControls() {
+          codOtpVerified = false;
           var refreshButton = el("refresh-plan");
           if (refreshButton) refreshButton.addEventListener("click", refreshPreview);
           var swap = el("switch-pickup");
@@ -956,6 +1080,7 @@
             form.querySelector('[value="STORE_PICKUP"]').checked = true;
             refreshPreview(swap.dataset.store);
           });
+          bindCodOtp();
           syncSubmitAvailability();
         }
 
@@ -1030,6 +1155,15 @@
           if (event.submitter && event.submitter.id === "refresh-plan") {
             event.preventDefault();
             refreshPreview();
+            return;
+          }
+          if (el("cod-otp-box") && !codOtpVerified) {
+            event.preventDefault();
+            var otpStatus = el("cod-otp-status");
+            if (otpStatus) {
+              otpStatus.textContent = "Vui lòng gửi và xác minh mã OTP trước khi đặt hàng.";
+              otpStatus.className = "small mt-2 text-danger fw-semibold";
+            }
             return;
           }
           if (!form.reportValidity()) {

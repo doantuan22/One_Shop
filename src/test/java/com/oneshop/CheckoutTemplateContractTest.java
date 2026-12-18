@@ -59,4 +59,16 @@ class CheckoutTemplateContractTest {
         assertThat(checkout).contains("Thanh toán trực tuyến");
         assertThat(result).contains("Tiến hành thanh toán trực tuyến");
     }
+
+    @Test
+    void codOtpBoxPostsToTheJsonEndpointsWithHiddenFormValuesAndPhoneChangesRefreshPreview() throws Exception {
+        String checkout = Files.readString(CHECKOUT_TEMPLATE, StandardCharsets.UTF_8);
+
+        assertThat(checkout).contains("id=\"cod-otp-box\"", "/checkout/cod-otp", "/checkout/cod-otp/verify",
+                "id=\"cod-otp-idempotency-key\"", "id=\"cod-otp-receiver-phone\"", "id=\"cod-otp-csrf\"",
+                "id=\"cod-otp-send\"", "id=\"cod-otp-code\"", "id=\"cod-otp-verify\"",
+                "preview.codDecision.name() == 'OTP_REQUIRED'");
+        assertThat(checkout).contains("id=\"receiverPhone\" name=\"receiverPhone\" class=\"form-control-pro os-refresh\"");
+        assertThat(checkout).contains("var otpCsrf = el(\"cod-otp-csrf\")");
+    }
 }

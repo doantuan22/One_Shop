@@ -62,6 +62,18 @@ public interface CheckoutService {
                                     FulfillmentType fulfillmentType, PaymentMethod paymentMethod, Long pickupStoreId,
                                     String shippingAddress, String promotionCode, AddressCodes codes);
 
+    /**
+     * The same preview with the receiver phone currently typed in the checkout form (the saved default phone is
+     * used when blank), so the COD decision and the displayed phone reflect the edited value.
+     */
+    default CheckoutPreviewResponse preview(String customerEmail, Collection<Long> cartItemIds,
+                                            FulfillmentType fulfillmentType, PaymentMethod paymentMethod,
+                                            Long pickupStoreId, String shippingAddress, String promotionCode,
+                                            AddressCodes codes, String receiverPhone) {
+        return preview(customerEmail, cartItemIds, fulfillmentType, paymentMethod, pickupStoreId, shippingAddress,
+                promotionCode, codes);
+    }
+
     Quote cartShipping(String customerEmail, BigDecimal goods);
 
     /**

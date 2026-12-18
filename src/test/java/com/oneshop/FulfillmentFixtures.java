@@ -64,6 +64,8 @@ final class FulfillmentFixtures {
         this.products = products;
         this.stores = stores;
         this.storeProducts = storeProducts;
+        CodTestFixtures.ensurePriorCod(jdbc, ALICE);
+        CodTestFixtures.ensurePriorCod(jdbc, BOB);
     }
 
     record Fulfillment(long id, long storeId, String status) {

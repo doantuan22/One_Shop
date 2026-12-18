@@ -18,6 +18,7 @@ import com.oneshop.exception.BadRequestException;
 import com.oneshop.exception.CheckoutConflictException;
 import com.oneshop.security.jwt.JwtService;
 import com.oneshop.security.service.CustomUserDetailsService;
+import com.oneshop.service.cod.CodPolicyService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -30,6 +31,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -71,6 +73,11 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
     private CheckoutPreviewResponse preview(FulfillmentType type, PaymentMethod method, boolean deliveryAvailable,
                                             boolean onlineEnabled) {
+        return preview(type, method, deliveryAvailable, onlineEnabled, null);
+    }
+
+    private CheckoutPreviewResponse preview(FulfillmentType type, PaymentMethod method, boolean deliveryAvailable,
+                                            boolean onlineEnabled, CodPolicyService.Decision codDecision) {
         AllocationPlanResponse plan = null;
         int orders = 0;
         if (deliveryAvailable) {
@@ -89,7 +96,9 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
                 deliveryAvailable ? null : "Giao hàng tận nơi tạm thời chưa mở: quy tắc vùng phục vụ chưa được phê duyệt.",
                 List.of(new PickupStoreOption(1L, "OneShop Thủ Đức", "101 Võ Văn Ngân")), plan,
                 plan == null ? "Giao hàng tận nơi tạm thời chưa mở." : null,
-                new BigDecimal("0"), orders, plan == null ? null : new BigDecimal("353000"), 15);
+                new BigDecimal("0"), orders, plan == null ? null : new BigDecimal("353000"), 15,
+                null, null, List.of(), BigDecimal.ZERO, null, null, Map.of(), null,
+                codDecision == CodPolicyService.Decision.BLOCKED ? "Không hỗ trợ COD" : null, codDecision);
     }
 
     private String cookieOf(String email, RoleName role) {
@@ -127,7 +136,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void checkoutPageHasNoStoreGroupsAndShowsSingleSourceOrderWithOneFulfillment() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.ONLINE, true, true));
 
         String html = get("/checkout?cartItemIds=11&cartItemIds=12&fulfillmentType=DELIVERY&paymentMethod=ONLINE",
@@ -143,12 +152,12 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
         assertThat(html).containsPattern("id=\"fulfillment-count\"[^>]*>1<");
         assertThat(html).contains("id=\"online-deadline\"");
         verify(checkoutService).preview(CUSTOMER, List.of(11L, 12L), FulfillmentType.DELIVERY, PaymentMethod.ONLINE,
-                null, null, null);
+                null, null, null, null, null);
     }
 
     @Test
     void codDeliveryShowsOneOrderAndNoSplitConsent() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true));
 
         String html = get("/checkout?cartItemIds=11&cartItemIds=12", "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).body();
@@ -160,7 +169,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void closedFlowsAreShownAsClosedNotHidden() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, false, false));
 
         String html = get("/checkout?cartItemIds=11", "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).body();
@@ -174,6 +183,52 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
         Matcher onlineRadio = Pattern.compile("<input[^>]*value=\"ONLINE\"[^>]*>").matcher(html);
         assertThat(onlineRadio.find()).isTrue();
         assertThat(onlineRadio.group()).contains("disabled");
+        assertThat(html).doesNotContain("Bạn vẫn đặt hàng được bằng <span class=\"fw-bold text-dark\">COD</span>");
+    }
+
+    @Test
+    void codOtpBoxIsShownOnlyWhenOtpIsRequiredAndCarriesHiddenFormValues() throws Exception {
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true,
+                        CodPolicyService.Decision.OTP_REQUIRED));
+
+        String html = get("/checkout?cartItemIds=11&cartItemIds=12&fulfillmentType=DELIVERY&paymentMethod=COD"
+                        + "&receiverPhone=0987654321", "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).body();
+
+        assertThat(html).contains("id=\"cod-otp-box\"", "data-issue-url=\"/checkout/cod-otp\"",
+                "data-verify-url=\"/checkout/cod-otp/verify\"", "id=\"cod-otp-idempotency-key\"",
+                "id=\"cod-otp-receiver-phone\"", "value=\"0987654321\"", "id=\"cod-otp-csrf\"",
+                "id=\"cod-otp-send\"", "id=\"cod-otp-code\"", "id=\"cod-otp-verify\"");
+        Matcher phoneInput = Pattern.compile("<input[^>]*id=\"receiverPhone\"[^>]*>").matcher(html);
+        assertThat(phoneInput.find()).isTrue();
+        assertThat(phoneInput.group()).contains("os-refresh");
+        verify(checkoutService).preview(CUSTOMER, List.of(11L, 12L), FulfillmentType.DELIVERY, PaymentMethod.COD,
+                null, null, null, null, "0987654321");
+    }
+
+    @Test
+    void codOtpBoxIsAbsentWhenCodDoesNotRequireOtp() throws Exception {
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true,
+                        CodPolicyService.Decision.ALLOWED));
+
+        String html = get("/checkout?cartItemIds=11&fulfillmentType=DELIVERY&paymentMethod=COD",
+                "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).body();
+
+        assertThat(html).doesNotContain("id=\"cod-otp-box\"");
+    }
+
+    @Test
+    void onlineUnavailableDoesNotAdviseBlockedCod() throws Exception {
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, false,
+                        CodPolicyService.Decision.BLOCKED));
+
+        String html = get("/checkout?cartItemIds=11&fulfillmentType=DELIVERY&paymentMethod=COD",
+                "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).body();
+
+        assertThat(html).contains("id=\"online-disabled\"", "Hiện chưa có phương thức thanh toán khác phù hợp")
+                .doesNotContain("vẫn đặt hàng được bằng");
     }
 
     // ------------------------------------------------------------------ the form
@@ -217,7 +272,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aRefusalShowsTheCheckoutPageAgainWithTheReasonAndTheChoicesMade() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true));
         when(checkoutService.placeOrder(eq(CUSTOMER), any(PlaceOrderRequest.class)))
                 .thenThrow(new CheckoutConflictException(CheckoutConflictException.CODE_PLAN_CHANGED,
@@ -236,7 +291,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
     void aBusinessRefusalWithoutAPreviewFallsBackToTheCart() throws Exception {
         when(checkoutService.placeOrder(eq(CUSTOMER), any(PlaceOrderRequest.class)))
                 .thenThrow(new BadRequestException("cartItemIds", "Có sản phẩm đã chọn không còn trong giỏ hàng."));
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new BadRequestException("cartItemIds", "Có sản phẩm đã chọn không còn trong giỏ hàng."));
 
         HttpResponse<String> response = postAs(cookieOf(CUSTOMER, RoleName.CUSTOMER), delivery());
@@ -247,7 +302,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aLockConflictIsReportedAsBusyNotAsAnError() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true));
         when(checkoutService.placeOrder(eq(CUSTOMER), any(PlaceOrderRequest.class)))
                 .thenThrow(new CannotAcquireLockException("deadlock victim"));
@@ -261,7 +316,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void invalidFormValuesNeverReachTheService() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true));
         String jwt = cookieOf(CUSTOMER, RoleName.CUSTOMER);
 
