@@ -89,7 +89,7 @@ class DatabaseFoundationIntegrationTest {
     @Test
     @Transactional(readOnly = true)
     void all23TablesAreMappedAndEveryRepositoryCanReadItsSeedData() {
-        assertThat(entityManager.getMetamodel().getEntities()).hasSize(33);
+        assertThat(entityManager.getMetamodel().getEntities()).hasSize(35);
 
         Map<String, JpaRepository> repositories = beanFactory.getBeansOfType(JpaRepository.class);
         assertThat(repositories).hasSize(33);
