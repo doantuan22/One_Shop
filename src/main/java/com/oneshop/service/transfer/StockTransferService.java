@@ -7,6 +7,7 @@ import com.oneshop.dto.response.LowStockAlertResponse;
 import com.oneshop.dto.response.StockTransferItemResponse;
 import com.oneshop.dto.response.StockTransferResponse;
 import com.oneshop.entity.ActiveStatus;
+import com.oneshop.entity.BatchCondition;
 import com.oneshop.entity.InventoryMovement;
 import com.oneshop.entity.InventoryMovementType;
 import com.oneshop.entity.Product;
@@ -17,6 +18,7 @@ import com.oneshop.entity.StockTransferItem;
 import com.oneshop.entity.StockTransferStatus;
 import com.oneshop.entity.Store;
 import com.oneshop.entity.StoreProduct;
+import com.oneshop.entity.StoreProductBatch;
 import com.oneshop.entity.StoreType;
 import com.oneshop.entity.User;
 import com.oneshop.exception.BadRequestException;
@@ -28,11 +30,14 @@ import com.oneshop.repository.StoreProductRepository;
 import com.oneshop.repository.StoreRepository;
 import com.oneshop.repository.UserRepository;
 import com.oneshop.service.StaffStoreScopeService;
+import com.oneshop.service.inventory.batch.BatchAllocation;
+import com.oneshop.service.inventory.batch.BatchInventoryService;
 import com.oneshop.service.query.Paging;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -63,6 +68,8 @@ public class StockTransferService {
 
     private static final int PRODUCT_OPTION_PAGE_SIZE = 500;
     private static final int OWN_STOCK_PAGE_SIZE = 200;
+    private static final String TRANSFER_OUT_PREFIX = "Xuất điều chuyển #";
+    private static final String TRANSFER_OUT_TO = " tới ";
 
     private final StockTransferRepository transfers;
     private final StoreRepository stores;
@@ -71,12 +78,13 @@ public class StockTransferService {
     private final InventoryMovementRepository movements;
     private final UserRepository users;
     private final StaffStoreScopeService scope;
+    private final BatchInventoryService batches;
     private final Clock clock;
 
     public StockTransferService(StockTransferRepository transfers, StoreRepository stores,
                                 ProductRepository products, StoreProductRepository storeProducts,
                                 InventoryMovementRepository movements, UserRepository users,
-                                StaffStoreScopeService scope, Clock clock) {
+                                StaffStoreScopeService scope, BatchInventoryService batches, Clock clock) {
         this.transfers = transfers;
         this.stores = stores;
         this.products = products;
@@ -84,6 +92,7 @@ public class StockTransferService {
         this.movements = movements;
         this.users = users;
         this.scope = scope;
+        this.batches = batches;
         this.clock = clock;
     }
 
@@ -271,11 +280,23 @@ public class StockTransferService {
                 throw new BadRequestException("Tồn khả dụng tại nơi xuất không đủ cho SKU " + item.getProduct().getSku()
                         + " (khả dụng: " + source.getAvailableQuantity() + ", cần: " + item.getQuantity() + ").");
             }
+            String note = outNote(transfer);
             int before = source.getQuantity();
-            int after = before - item.getQuantity();
-            source.setQuantity(after);
-            recordMovement(source, InventoryMovementType.TRANSFER_OUT, -item.getQuantity(), before, after, actor,
-                    "Xuất điều chuyển #" + transfer.getId() + " tới " + transfer.getToStore().getName());
+            if (batches.isBatchManaged(source.getId())) {
+                int running = before;
+                for (BatchAllocation pick : batches.pickFefo(source.getId(), item.getQuantity())) {
+                    int after = running - pick.quantity();
+                    source.setQuantity(after);
+                    recordMovement(source, pick.batch(), InventoryMovementType.TRANSFER_OUT, -pick.quantity(), running,
+                            after, actor, note);
+                    running = after;
+                }
+            } else {
+                int after = before - item.getQuantity();
+                source.setQuantity(after);
+                recordMovement(source, null, InventoryMovementType.TRANSFER_OUT, -item.getQuantity(), before, after,
+                        actor, note);
+            }
         }
 
         transfer.setStatus(StockTransferStatus.IN_TRANSIT);
@@ -333,16 +354,53 @@ public class StockTransferService {
 
         for (StockTransferItem item : items) {
             StoreProduct target = lockedByProduct.get(item.getProduct().getId());
-            int before = target.getQuantity();
-            int after;
-            try {
-                after = Math.addExact(before, item.getQuantity());
-            } catch (ArithmeticException ex) {
-                throw new BadRequestException("Tồn kho nơi nhận vượt giới hạn cho phép.");
+            String note = inNote(transfer);
+            List<InventoryMovement> shippedLots = shippedBatchMovements(sourceStoreProductId(transfer, item),
+                    transfer.getId());
+            if (!shippedLots.isEmpty()) {
+                if (!batches.isBatchManaged(target.getId()) && target.getQuantity() > 0) {
+                    throw new BadRequestException("Tồn tại nơi nhận cho SKU " + item.getProduct().getSku()
+                            + " đang không quản lý theo lô; không thể nhập lô điều chuyển.");
+                }
+                int running = target.getQuantity();
+                for (InventoryMovement shipped : shippedLots) {
+                    StoreProductBatch sourceBatch = shipped.getBatch();
+                    int quantity = -shipped.getQuantityChange();
+                    StoreProductBatch received = batches.addBatch(target.getId(), sourceBatch.getLotNo(),
+                            sourceBatch.getExpiryDate(), quantity, BatchCondition.SEALED);
+                    int after = target.getQuantity();
+                    if (after != running + quantity) {
+                        throw new BadRequestException("Không thể nhập lô " + sourceBatch.getLotNo() + " cho SKU "
+                                + item.getProduct().getSku() + " theo FEFO.");
+                    }
+                    recordMovement(target, received, InventoryMovementType.TRANSFER_IN, quantity, running, after,
+                            actor, note);
+                    running = after;
+                }
+            } else if (batches.isBatchManaged(target.getId())) {
+                int before = target.getQuantity();
+                int after;
+                try {
+                    after = Math.addExact(before, item.getQuantity());
+                } catch (ArithmeticException ex) {
+                    throw new BadRequestException("Tồn kho nơi nhận vượt giới hạn cho phép.");
+                }
+                StoreProductBatch destBatch = batches.addToSellableBatch(target.getId(), item.getQuantity());
+                target.setQuantity(after);
+                recordMovement(target, destBatch, InventoryMovementType.TRANSFER_IN, item.getQuantity(), before, after,
+                        actor, note);
+            } else {
+                int before = target.getQuantity();
+                int after;
+                try {
+                    after = Math.addExact(before, item.getQuantity());
+                } catch (ArithmeticException ex) {
+                    throw new BadRequestException("Tồn kho nơi nhận vượt giới hạn cho phép.");
+                }
+                target.setQuantity(after);
+                recordMovement(target, null, InventoryMovementType.TRANSFER_IN, item.getQuantity(), before, after,
+                        actor, note);
             }
-            target.setQuantity(after);
-            recordMovement(target, InventoryMovementType.TRANSFER_IN, item.getQuantity(), before, after, actor,
-                    "Nhập điều chuyển #" + transfer.getId() + " từ " + transfer.getFromStore().getName());
         }
 
         transfer.setStatus(StockTransferStatus.RECEIVED);
@@ -375,16 +433,36 @@ public class StockTransferService {
                 if (source == null) {
                     throw new IllegalStateException("Missing source StoreProduct for transfer #" + transfer.getId());
                 }
-                int before = source.getQuantity();
-                int after;
-                try {
-                    after = Math.addExact(before, item.getQuantity());
-                } catch (ArithmeticException ex) {
-                    throw new BadRequestException("Tồn kho hoàn trả vượt giới hạn cho phép.");
+                String note = cancelInNote(transfer);
+                List<InventoryMovement> shippedLots = shippedBatchMovements(source.getId(), transfer.getId());
+                if (!shippedLots.isEmpty()) {
+                    int running = source.getQuantity();
+                    for (InventoryMovement shipped : shippedLots) {
+                        StoreProductBatch sourceBatch = shipped.getBatch();
+                        int quantity = -shipped.getQuantityChange();
+                        StoreProductBatch restored = batches.addBatch(source.getId(), sourceBatch.getLotNo(),
+                                sourceBatch.getExpiryDate(), quantity, BatchCondition.SEALED);
+                        int after = source.getQuantity();
+                        if (after != running + quantity) {
+                            throw new BadRequestException("Không thể hoàn lô " + sourceBatch.getLotNo()
+                                    + " về nơi xuất theo FEFO.");
+                        }
+                        recordMovement(source, restored, InventoryMovementType.TRANSFER_IN, quantity, running, after,
+                                actor, note);
+                        running = after;
+                    }
+                } else {
+                    int before = source.getQuantity();
+                    int after;
+                    try {
+                        after = Math.addExact(before, item.getQuantity());
+                    } catch (ArithmeticException ex) {
+                        throw new BadRequestException("Tồn kho hoàn trả vượt giới hạn cho phép.");
+                    }
+                    source.setQuantity(after);
+                    recordMovement(source, null, InventoryMovementType.TRANSFER_IN, item.getQuantity(), before, after,
+                            actor, note);
                 }
-                source.setQuantity(after);
-                recordMovement(source, InventoryMovementType.TRANSFER_IN, item.getQuantity(), before, after, actor,
-                        "Hoàn tồn do hủy điều chuyển #" + transfer.getId());
             }
         }
 
@@ -401,10 +479,11 @@ public class StockTransferService {
         return toResponse(transfer);
     }
 
-    private void recordMovement(StoreProduct storeProduct, InventoryMovementType type, int change,
-                                int before, int after, User staff, String note) {
+    private void recordMovement(StoreProduct storeProduct, StoreProductBatch batch, InventoryMovementType type,
+                                int change, int before, int after, User staff, String note) {
         InventoryMovement movement = new InventoryMovement();
         movement.setStoreProduct(storeProduct);
+        movement.setBatch(batch);
         movement.setType(type);
         movement.setQuantityChange(change);
         movement.setQuantityBefore(before);
@@ -412,6 +491,40 @@ public class StockTransferService {
         movement.setStaff(staff);
         movement.setNote(note.length() > 500 ? note.substring(0, 500) : note);
         movements.save(movement);
+    }
+
+    private static String outNote(StockTransfer transfer) {
+        return TRANSFER_OUT_PREFIX + transfer.getId() + TRANSFER_OUT_TO + transfer.getToStore().getName();
+    }
+
+    private static String inNote(StockTransfer transfer) {
+        return "Nhập điều chuyển #" + transfer.getId() + " từ " + transfer.getFromStore().getName();
+    }
+
+    private static String cancelInNote(StockTransfer transfer) {
+        return "Hoàn tồn do hủy điều chuyển #" + transfer.getId();
+    }
+
+    private Long sourceStoreProductId(StockTransfer transfer, StockTransferItem item) {
+        if (item.getStoreProduct() != null) {
+            return item.getStoreProduct().getId();
+        }
+        return storeProducts.findByStoreIdAndProductId(transfer.getFromStore().getId(), item.getProduct().getId())
+                .map(StoreProduct::getId).orElse(null);
+    }
+
+    /** {@code TRANSFER_OUT} batch rows written when this transfer was shipped, in allocation order. */
+    private List<InventoryMovement> shippedBatchMovements(Long sourceStoreProductId, Long transferId) {
+        if (sourceStoreProductId == null || transferId == null) {
+            return List.of();
+        }
+        String prefix = TRANSFER_OUT_PREFIX + transferId + TRANSFER_OUT_TO;
+        return movements.findByStoreProductIdOrderByCreatedAtDesc(sourceStoreProductId, Pageable.unpaged())
+                .getContent().stream()
+                .filter(m -> m.getType() == InventoryMovementType.TRANSFER_OUT && m.getBatch() != null
+                        && m.getNote() != null && m.getNote().startsWith(prefix))
+                .sorted(Comparator.comparing(InventoryMovement::getId))
+                .toList();
     }
 
     private StockTransfer lockTransfer(Long transferId) {
