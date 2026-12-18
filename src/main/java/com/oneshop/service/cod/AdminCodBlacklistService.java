@@ -1,5 +1,6 @@
 package com.oneshop.service.cod;
 
+import com.oneshop.dto.request.PlaceOrderRequest;
 import com.oneshop.entity.CodBlacklist;
 import com.oneshop.entity.Order;
 import com.oneshop.entity.RoleName;
@@ -85,7 +86,13 @@ public class AdminCodBlacklistService {
     @Transactional
     public Entry create(String phone, String address, String reason) {
         User admin = currentAdmin();
-        String canonicalPhone = codPolicyService.canonicalizePhone(phone);
+        String canonicalPhone = null;
+        if (phone != null && !phone.isBlank()) {
+            if (!phone.trim().matches(PlaceOrderRequest.RECEIVER_PHONE_REGEX)) {
+                throw new BadRequestException("phone", "Số điện thoại không hợp lệ.");
+            }
+            canonicalPhone = codPolicyService.canonicalizePhone(phone);
+        }
         String addressHash = codPolicyService.addressHash(address);
         return saveEntry(canonicalPhone, addressHash, reason, admin);
     }
