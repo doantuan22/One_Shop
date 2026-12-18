@@ -1,17 +1,21 @@
 <!DOCTYPE html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
-<head><title>Hàng khách trả</title></head>
+<head>
+    <link rel="stylesheet" th:href="@{/css/area-warehouse.css}">
+    <title>Hàng khách trả (RMA)</title>
+</head>
 <body>
-<div th:replace="~{fragments/components :: pageHeader('Hàng khách trả', 'Xác nhận nhận đủ từng dòng hàng rồi kiểm tra. Chỉ hàng còn nguyên seal được nhập lại kho.')}"></div>
+<div class="wh-workspace">
+<div th:replace="~{fragments/components :: pageHeader('Hàng khách trả (RMA)', 'Khách có thể trả một phần đơn trong 7 ngày. Nhận đủ các dòng đã duyệt rồi kiểm tra từng dòng. Chỉ hoàn tiền sau kiểm hàng.')}"></div>
 
 <div class="alert os-return-result" id="return-result" role="status" th:if="${param.result != null}"
      th:classappend="${#strings.startsWith(param.result[0], 'refused') or #strings.startsWith(param.result[0], 'invalid') or param.result[0] == 'forbidden'} ? 'alert-warning' : 'alert-success'"
      th:switch="${param.result[0]}">
     <span th:case="'received'">Đã nhận hàng trả.</span>
     <span th:case="'rejected'">Đã từ chối hoàn tiền sau kiểm tra.</span>
-    <span th:case="'restocked'">Đã nhập lại kho và cộng tồn kho của chi nhánh.</span>
+    <span th:case="'restocked'">Đã nhập lại kho cho điểm xuất.</span>
     <span th:case="'disposed'">Đã ghi nhận xử lý hàng hoàn; tồn kho không thay đổi.</span>
-    <span th:case="'forbidden'">Bạn không được phân công tại chi nhánh đã giao dòng hàng này.</span>
+    <span th:case="'forbidden'">Bạn không được phân công tại điểm đã xuất dòng hàng này.</span>
     <span th:case="'refused:RETURN_ALREADY_HANDLED'">Dòng hàng này đã được xử lý trước đó; không có thay đổi nào được thực hiện lại.</span>
     <span th:case="'invalid:note'" th:text="'Ghi chú tối đa ' + ${maxNote} + ' ký tự, tối thiểu 5 ký tự nếu từ chối.'"></span>
     <span th:case="*">Không thể thực hiện thao tác. Dữ liệu có thể đã thay đổi; vui lòng tải lại trang.</span>
@@ -32,16 +36,20 @@
             <div>
                 <div class="fw-semibold" th:text="${l.productName}">Sản phẩm</div>
                 <div class="small text-secondary"><span th:text="${l.sku}">SKU</span> &middot; <span th:text="${l.storeName}">Chi nhánh</span>
-                    &middot; Đơn #<span th:text="${l.orderId}">1</span></div>
+                &middot; Đơn #<span th:text="${l.orderId}">1</span>
+                &middot; RMA #<span th:text="${l.returnId}">1</span></div>
+                <div class="small text-secondary" th:if="${l.receivedAt != null}"
+                     th:text="|Đã nhận lúc ${#temporals.format(l.receivedAt, 'dd/MM/yyyy HH:mm')}|"></div>
             </div>
             <div class="text-end">
                 <div class="fw-semibold" th:text="'Số lượng trả: ' + ${l.quantity}">Số lượng</div>
-                <span th:replace="~{fragments/returns :: disposition(${l.disposition})}"></span>
+                <span th:replace="~{fragments/returns :: status(${l.status})}"></span>
+            <span th:replace="~{fragments/returns :: disposition(${l.disposition})}"></span>
             </div>
         </div>
         <p class="small mb-1 mt-2"><span class="text-secondary">Lý do của khách:</span> <span style="white-space: pre-line" th:text="${l.reason}"></span></p>
         <div class="mb-2" th:replace="~{fragments/returns :: photos(${l.imageUrls})}"></div>
-        <p class="small text-secondary mb-2" th:text="'Tồn kho hiện tại của chi nhánh: ' + ${l.currentStock}"></p>
+        <p class="small text-secondary mb-2" th:text="'Tồn hiện tại: ' + ${l.currentStock}"></p>
 
         <div th:if="${l.pending}" class="d-flex flex-wrap gap-3 align-items-start">
             <form method="post" th:if="${l.receivedAt == null}" th:action="@{${returnsBase + '/items/' + l.returnItemId + '/receive'}}">
@@ -50,13 +58,14 @@
             <span th:if="${l.receivedAt != null and l.status.name() == 'APPROVED'}">Chờ nhận đủ các sản phẩm trả lại.</span>
             <form method="post" class="flex-grow-1" th:id="'return-form-' + ${l.returnItemId}"
                   th:if="${l.status.name() == 'RECEIVED'}" th:action="@{${returnsBase + '/items/' + l.returnItemId + '/inspect'}}">
-                <select class="form-select mb-2" name="condition" aria-label="Tình trạng hàng" required>
+                <label class="form-label" th:for="'condition-' + ${l.returnItemId}">Tình trạng khi kiểm tra</label>
+                <select class="form-select mb-2" th:id="'condition-' + ${l.returnItemId}" name="condition" required>
                     <option value="">Chọn tình trạng</option>
-                    <option value="SEALED">Nguyên seal — nhập lại kho</option>
-                    <option value="OPENED">Đã mở — không nhập kho</option>
-                    <option value="DAMAGED">Hư hỏng — không nhập kho</option>
+                    <option value="SEALED">Nguyên niêm phong — nhập lại nếu đủ hạn bán</option>
+                    <option value="OPENED">Đã mở — không cộng tồn bán được</option>
+                    <option value="DAMAGED">Hư hỏng — không cộng tồn bán được</option>
                 </select>
-                <label class="form-label small" th:for="'return-note-' + ${l.returnItemId}">Ghi chú (không bắt buộc)</label>
+                <label class="form-label small" th:for="'return-note-' + ${l.returnItemId}">Ghi chú (bắt buộc ít nhất 5 ký tự khi từ chối)</label>
                 <input class="form-control form-control-sm mb-2" type="text" th:id="'return-note-' + ${l.returnItemId}" name="note" th:maxlength="${maxNote}">
                 <div class="d-flex flex-wrap gap-2">
                     <button class="btn btn-success btn-sm" type="submit">Xác nhận kiểm tra</button>
@@ -65,7 +74,8 @@
             </form>
         </div>
         <div th:unless="${l.pending}" class="small text-secondary">
-            <span th:text="${l.condition}"></span>
+            <span th:if="${l.condition != null}" class="badge os-soft os-soft-neutral"
+              th:text="${ {'SEALED':'Nguyên niêm phong','OPENED':'Đã mở','DAMAGED':'Hư hỏng'}[l.condition.name()] }"></span>
             <span th:text="${l.handlerName}">Nhân viên</span> &middot; <span th:text="${#temporals.format(l.handledAt, 'dd/MM/yyyy HH:mm')}"></span>
             <span th:if="${l.handleNote != null}" th:text="'· ' + ${l.handleNote}"></span>
         </div>
@@ -76,5 +86,6 @@
     <span th:text="'Trang ' + ${lines.number + 1} + ' / ' + ${lines.totalPages}"></span>
     <a class="btn btn-outline-secondary" th:if="${lines.hasNext()}" th:href="@{${returnsBase}(view=${view}, page=${lines.number + 1})}">Trang sau</a>
 </nav>
+</div>
 </body>
 </html>

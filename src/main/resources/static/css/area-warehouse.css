@@ -1,0 +1,71 @@
+/* Scoped to operations pages, including the shared store queues. */
+.wh-workspace {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+
+.wh-workspace :is(.os-page-header, .card-header, .os-table-toolbar, .os-pagination) {
+    flex-wrap: wrap;
+    gap: .75rem;
+}
+
+.wh-workspace :is(.card, .wh-summary, .table-responsive) {
+    border-radius: var(--bs-radius-lg, 1rem);
+}
+
+.wh-workspace .table-responsive {
+    max-width: 100%;
+    overflow-wrap: normal;
+    overscroll-behavior-x: contain;
+}
+
+.wh-workspace :focus-visible {
+    outline: 3px solid var(--bs-link-color, #99502d);
+    outline-offset: 2px;
+}
+
+.wh-workspace .table :is(th, td) {
+    vertical-align: middle;
+    padding-block: .85rem;
+}
+
+.wh-workspace .table th { white-space: nowrap; }
+.wh-workspace .os-cell-main { min-width: 7rem; }
+.wh-workspace .os-cell-sub { display: block; min-width: 10rem; }
+.wh-workspace .table td[colspan] { background: var(--bs-tertiary-bg, #fafafa); }
+.wh-workspace .badge { line-height: 1.35; }
+
+.wh-workspace .wh-summary {
+    padding: clamp(.875rem, 2vw, 1.5rem);
+    margin-inline: 0;
+    background: var(--bs-body-bg, white);
+    border: 1px solid var(--bs-border-color, #eee);
+}
+
+.wh-summary dt { color: var(--bs-secondary-color, #525961); }
+.wh-hint {
+    padding: .75rem 1rem;
+    border-inline-start: .25rem solid var(--bs-primary, coral);
+    background: var(--bs-coral-soft, #fff5f2);
+    border-radius: .375rem;
+}
+
+.wh-workspace #fulfillment-action form + form {
+    margin-top: .75rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--bs-border-color, #ddd);
+}
+
+@media (max-width: 575.98px) {
+    .wh-workspace :is(.os-page-header__actions, .card-header form, .btn-group) {
+        width: 100%;
+        flex-wrap: wrap;
+    }
+    .wh-workspace :is(.form-control, .form-select, .btn) { min-height: 2.75rem; }
+    .wh-workspace :is(.form-control, .form-select) { font-size: 1rem; }
+    .wh-workspace :is(#fulfillment-action, [data-return-item], #adjust-form) .btn { width: 100%; }
+    .wh-workspace .os-table tr > :is(th, td).os-col-actions { position: static; }
+    .wh-workspace .os-stepper { flex-direction: column; align-items: flex-start; }
+    .wh-workspace nav { flex-wrap: wrap; }
+}

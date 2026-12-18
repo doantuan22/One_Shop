@@ -1,9 +1,11 @@
 <!DOCTYPE html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head>
+    <link rel="stylesheet" th:href="@{/css/area-warehouse.css}">
     <title th:text="'Phiếu điều chuyển #' + ${transfer.id}">Chi tiết điều chuyển</title>
 </head>
 <body>
+<div class="wh-workspace">
 <div class="os-page-header mb-4">
     <div>
         <h1 class="h3 mb-1" th:text="'Phiếu điều chuyển #' + ${transfer.id}">Phiếu điều chuyển #1</h1>
@@ -17,8 +19,8 @@
 <div class="alert alert-success" role="alert" th:if="${param.result != null}">
     <span th:if="${param.result[0] == 'created'}">Đã tạo phiếu điều chuyển ở trạng thái Nháp.</span>
     <span th:if="${param.result[0] == 'approved'}">Đã duyệt phiếu điều chuyển (4 mắt hợp lệ).</span>
-    <span th:if="${param.result[0] == 'shipped'}">Đã xuất kho điều chuyển (ghi sổ TRANSFER_OUT).</span>
-    <span th:if="${param.result[0] == 'received'}">Đã nhận hàng điều chuyển (ghi sổ TRANSFER_IN).</span>
+    <span th:if="${param.result[0] == 'shipped'}">Đã xuất kho và ghi nhật ký điều chuyển.</span>
+    <span th:if="${param.result[0] == 'received'}">Đã nhận hàng và ghi nhật ký điều chuyển.</span>
     <span th:if="${param.result[0] == 'cancelled'}">Đã hủy phiếu điều chuyển.</span>
 </div>
 
@@ -28,11 +30,11 @@
             <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
                 <h2 class="h6 mb-0">Thông tin phiếu</h2>
                 <span>
-                    <span class="badge os-soft-neutral" th:if="${transfer.status.name() == 'DRAFT' and !transfer.approved}">Nháp (chờ duyệt)</span>
-                    <span class="badge os-soft-info" th:if="${transfer.status.name() == 'DRAFT' and transfer.approved}">Đã duyệt (chờ xuất kho)</span>
-                    <span class="badge os-soft-warning" th:if="${transfer.status.name() == 'IN_TRANSIT'}">Đang vận chuyển</span>
-                    <span class="badge os-soft-success" th:if="${transfer.status.name() == 'RECEIVED'}">Đã nhận hàng</span>
-                    <span class="badge os-soft-danger" th:if="${transfer.status.name() == 'CANCELLED'}">Đã hủy</span>
+                    <span class="badge os-soft os-soft-neutral" th:if="${transfer.status.name() == 'DRAFT' and !transfer.approved}">Nháp (chờ duyệt)</span>
+                    <span class="badge os-soft os-soft-info" th:if="${transfer.status.name() == 'DRAFT' and transfer.approved}">Đã duyệt (chờ xuất kho)</span>
+                    <span class="badge os-soft os-soft-warning" th:if="${transfer.status.name() == 'IN_TRANSIT'}">Đang vận chuyển</span>
+                    <span class="badge os-soft os-soft-success" th:if="${transfer.status.name() == 'RECEIVED'}">Đã nhận hàng</span>
+                    <span class="badge os-soft os-soft-danger" th:if="${transfer.status.name() == 'CANCELLED'}">Đã hủy</span>
                 </span>
             </div>
             <div class="card-body">
@@ -68,7 +70,7 @@
                 <h2 class="h6 mb-0">Thao tác xử lý</h2>
             </div>
             <div class="card-body d-flex flex-column gap-2">
-                <form th:if="${canApprove}" th:action="@{/warehouse/transfers/{id}/approve(id=${transfer.id})}" method="post">
+                <form th:if="${canApprove}" th:action="@{${transferBase + '/' + transfer.id + '/approve'}}" method="post">
                     <button type="submit" class="btn btn-primary btn-sm w-100">Duyệt phiếu (4 mắt)</button>
                 </form>
                 <div class="small text-secondary" th:if="${isWarehouseManager and transfer.status.name() == 'DRAFT' and !transfer.approved and !canApprove}">
@@ -76,11 +78,11 @@
                 </div>
 
                 <form th:if="${canShip}" th:action="@{${transferBase + '/' + transfer.id + '/ship'}}" method="post">
-                    <button type="submit" class="btn btn-warning btn-sm w-100">Xuất kho (TRANSFER_OUT)</button>
+                    <button type="submit" class="btn btn-warning btn-sm w-100">Xuất kho điều chuyển</button>
                 </form>
 
                 <form th:if="${canReceive}" th:action="@{${transferBase + '/' + transfer.id + '/receive'}}" method="post">
-                    <button type="submit" class="btn btn-success btn-sm w-100">Xác nhận nhận hàng (TRANSFER_IN)</button>
+                    <button type="submit" class="btn btn-success btn-sm w-100">Xác nhận đã nhận hàng</button>
                 </form>
 
                 <form th:if="${canCancel}" th:action="@{${transferBase + '/' + transfer.id + '/cancel'}}" method="post" class="mt-2 border-top pt-2">
@@ -102,8 +104,9 @@
 <section class="card shadow-sm">
     <div class="card-header bg-white py-3">
         <h2 class="h6 mb-0">Danh sách sản phẩm điều chuyển</h2>
+        <p class="small text-secondary mt-2 mb-0">Đối chiếu SKU, số lượng, mã lô và HSD trước khi bàn giao. Lô xuất theo FEFO được giữ nguyên khi nhận.</p>
     </div>
-    <div class="table-responsive">
+    <div class="table-responsive" tabindex="0">
         <table class="table table-hover align-middle os-table mb-0">
             <thead class="table-light">
             <tr>
@@ -122,5 +125,6 @@
         </table>
     </div>
 </section>
+</div>
 </body>
 </html>

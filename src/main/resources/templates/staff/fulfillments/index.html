@@ -1,11 +1,15 @@
 <!DOCTYPE html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <title th:text="${fixedType == null} ? 'Đơn cần xử lý của chi nhánh' : 'Đơn cần xử lý · ' + (${fixedType.name() == 'STORE_PICKUP'} ? 'Nhận tại cửa hàng' : (${fixedExpress == true} ? 'Giao nhanh 2H' : 'Giao tận nơi'))">Đơn cần xử lý của chi nhánh</title>
+    <link rel="stylesheet" th:href="@{/css/area-warehouse.css}">
+    <title th:text="${fixedType == null} ? 'Đơn cần xử lý' : 'Đơn cần xử lý · ' + (${fixedType.name() == 'STORE_PICKUP'} ? 'Nhận tại cửa hàng' : (${fixedExpress == true} ? 'Giao nhanh 2H' : 'Giao tận nơi'))">Đơn cần xử lý</title>
 </head>
 <body>
+<div class="wh-workspace">
 <div class="os-staff-fulfillments">
-    <div th:replace="~{fragments/components :: pageHeader(${fixedType == null ? (basePath == '/staff/orders' ? 'Đơn hàng của chi nhánh' : 'Đơn cần xử lý của chi nhánh') : (fixedType.name() == 'STORE_PICKUP' ? 'Đơn cần xử lý · nhận tại cửa hàng' : (fixedExpress == true ? 'Đơn cần xử lý · giao nhanh 2H' : 'Đơn cần xử lý · giao tận nơi'))}, (${fixedType == null and basePath == '/staff/orders'} ? 'Các phần giao thuộc chi nhánh được phân công. Mở một dòng để xem chi tiết đơn và xử lý bước tiếp theo.' : 'Mỗi dòng là phần hàng chi nhánh của bạn phải chuẩn bị. Đơn nhiều chi nhánh được tách thành từng phần, mỗi chi nhánh chỉ thấy và xử lý phần của mình.'))}"></div>
+    <div th:replace="~{fragments/components :: pageHeader(
+        ${fixedType == null ? 'Đơn cần xử lý' : (fixedType.name() == 'STORE_PICKUP' ? 'Đơn cần xử lý · nhận tại cửa hàng' : (fixedExpress == true ? 'Đơn cần xử lý · giao nhanh 2H' : 'Đơn cần xử lý · giao tận nơi'))},
+        ${storeArea ? 'Chi nhánh chuẩn bị đơn nhận tại cửa hàng và giao nhanh 2H.' : (areaBase == '/warehouse' ? 'Mỗi đơn giao tận nơi xuất từ một kho tổng. Mở đơn để soạn hàng, bàn giao hoặc xử lý hoàn kho.' : 'Mỗi đơn có một điểm xuất. Chọn đơn để xem bước xử lý tiếp theo.')})}"></div>
 
     <form method="get" th:action="@{${basePath}}" id="fulfillment-filter" class="os-filter card mb-4"
           th:classappend="${fixedType == null} ? '' : 'os-filter--fixed'">
@@ -13,9 +17,9 @@
             <div class="os-filter-grid os-filter-grid--compact">
                 <div class="os-filter-field"
                      th:if="${assignedStores != null and assignedStores.size() > 1}">
-                    <label class="form-label" for="f-store">Chi nhánh</label>
+                    <label class="form-label" for="f-store">Điểm xuất</label>
                     <select class="form-select form-select-sm" id="f-store" name="storeId">
-                        <option value="">Tất cả chi nhánh được phân công</option>
+                        <option value="">Tất cả điểm được phân công</option>
                         <option th:each="s : ${assignedStores}" th:value="${s.id}" th:text="${s.name}"
                                 th:selected="${filter.storeId != null and filter.storeId == s.id}"></option>
                     </select>
@@ -28,7 +32,7 @@
                 <div class="os-filter-field">
                     <label class="form-label" for="f-status">Trạng thái phần giao</label>
                     <select class="form-select form-select-sm" id="f-status" name="status">
-                        <option value="">Đang xử lý</option>
+                        <option value="" th:text="${filter.openOnly} ? 'Đang xử lý' : 'Tất cả trạng thái'"></option>
                         <option th:each="st : ${statuses}" th:value="${st}"
                                 th:text="${ {'CONFIRMED':'Chờ chuẩn bị','PREPARING':'Đang chuẩn bị','PACKED':'Đã đóng gói','SHIPPING':'Đang giao hàng','READY_FOR_PICKUP':'Sẵn sàng cho khách nhận','COMPLETED':'Hoàn tất','CANCELLED':'Đã hủy','FAILED':'Không thành công','RETURNING':'Đang hoàn kho (RTS)'}[st.name()] ?: st }"
                                 th:selected="${filter.status != null and filter.status == st}"></option>
@@ -57,7 +61,7 @@
                     <input class="form-control form-control-sm" id="f-to" name="to" type="date" th:value="${filter.to}">
                 </div>
                 <div class="os-filter-field d-flex align-items-end gap-2 pb-1">
-                    <input type="hidden" name="open" value="true" th:if="${filter.openOnly}">
+                    <input type="hidden" name="open" th:value="${filter.openOnly}">
                     <button class="btn btn-primary btn-sm flex-shrink-0" type="submit">Áp dụng</button>
                     <a class="btn btn-outline-secondary btn-sm flex-shrink-0" th:href="@{${basePath}}">Xóa lọc</a>
                 </div>
@@ -66,8 +70,8 @@
     </form>
 
     <div class="os-table-toolbar">
-        <span class="os-muted-text">Tổng số phần giao: <strong id="fulfillment-count" th:text="${queue.totalElements}">0</strong></span>
-        <span class="os-muted-text small" th:if="${filter.openOnly}">Chỉ đang hiện các phần giao chưa hoàn tất; chọn trạng thái cụ thể để xem thêm.</span>
+        <span class="os-muted-text">Tổng số đơn: <strong id="fulfillment-count" th:text="${queue.totalElements}">0</strong></span>
+        <span class="os-muted-text small" th:if="${filter.openOnly}">Chỉ hiển thị đơn đang xử lý; chọn trạng thái cụ thể để xem thêm.</span>
     </div>
 
     <div th:replace="~{staff/fulfillments/fragments :: table(${queue.content})}"></div>
@@ -85,6 +89,7 @@
                 th:href="@{${basePath}(page=${queue.number + 1},storeId=${filter.storeId},status=${filter.status},type=${filter.type},orderId=${filter.orderId},q=${customer},from=${filter.from},to=${filter.to},open=${filter.openOnly})}">Sau</a></li>
         </ul>
     </nav>
+</div>
 </div>
 </body>
 </html>
