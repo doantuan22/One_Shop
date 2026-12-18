@@ -1,7 +1,9 @@
 package com.oneshop.service.notification;
 
 import com.oneshop.entity.Order;
+import com.oneshop.entity.OrderCancelRequestStatus;
 import com.oneshop.entity.OrderFulfillmentStatus;
+import com.oneshop.entity.OrderReturnStatus;
 import com.oneshop.entity.OrderStatus;
 import com.oneshop.entity.User;
 import org.springframework.beans.factory.annotation.Value;
@@ -10,6 +12,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -33,17 +36,58 @@ public class OrderNotificationPublisher {
 
     public void publishOrderStatus(Order order, OrderStatus status) {
         if (status != null) {
-            publish(order, status.name(), OrderNotificationEvent.Kind.ORDER_STATUS);
+            publish(order, status.name(), OrderNotificationEvent.Kind.ORDER_STATUS, null);
         }
     }
 
     public void publishFulfillmentStatus(Order order, OrderFulfillmentStatus status) {
         if (status != null) {
-            publish(order, status.name(), OrderNotificationEvent.Kind.FULFILLMENT);
+            publish(order, status.name(), OrderNotificationEvent.Kind.FULFILLMENT, null);
         }
     }
 
-    private void publish(Order order, String newStatus, OrderNotificationEvent.Kind kind) {
+    /** A return request or decision; the text never carries the internal review note or bank account. */
+    public void publishReturnStatus(Order order, Long returnId, OrderReturnStatus status) {
+        if (status == null || order == null || order.getId() == null) {
+            return;
+        }
+        String text = "Yêu cầu trả hàng #" + returnId + " của đơn hàng #" + order.getId() + " "
+                + returnLabel(status) + ".";
+        publish(order, status.name(), OrderNotificationEvent.Kind.RETURN, text);
+    }
+
+    /** A refund confirmed or fully paid out; the text never carries the bank account or the internal note. */
+    public void publishRefundConfirmed(Order order, Long refundId, BigDecimal amount) {
+        if (order == null || order.getId() == null) {
+            return;
+        }
+        String money = amount == null ? "" : " " + amount.stripTrailingZeros().toPlainString() + " đ";
+        String text = "Khoản hoàn tiền" + money + (refundId == null ? "" : " #" + refundId)
+                + " của đơn hàng #" + order.getId() + " đã được xác nhận.";
+        publish(order, "CONFIRMED", OrderNotificationEvent.Kind.REFUND, text);
+    }
+
+    public void publishFullyRefunded(Order order) {
+        if (order == null || order.getId() == null) {
+            return;
+        }
+        String text = "Đơn hàng #" + order.getId() + " đã được hoàn tiền toàn bộ.";
+        publish(order, "REFUNDED", OrderNotificationEvent.Kind.REFUND, text);
+    }
+
+    /** A cancel request decision; the text never carries the internal decision note. */
+    public void publishCancelRequestDecision(Order order, OrderCancelRequestStatus status) {
+        if (status == null || order == null || order.getId() == null) {
+            return;
+        }
+        String label = status == OrderCancelRequestStatus.APPROVED
+                ? "đã được duyệt" : status == OrderCancelRequestStatus.REJECTED
+                ? "đã bị từ chối" : "đã được ghi nhận";
+        String text = "Yêu cầu hủy đơn hàng #" + order.getId() + " " + label + ".";
+        publish(order, status.name(), OrderNotificationEvent.Kind.CANCEL_REQUEST, text);
+    }
+
+    private void publish(Order order, String newStatus, OrderNotificationEvent.Kind kind, String text) {
         if (!enabled || order == null || order.getId() == null) {
             return;
         }
@@ -56,16 +100,16 @@ public class OrderNotificationPublisher {
             return;
         }
         long orderId = order.getId();
-        if (!firstInTransaction(orderId, newStatus)) {
+        if (!firstInTransaction(orderId, kind, newStatus)) {
             return;
         }
-        String text = "Đơn hàng #" + orderId + " " + statusLabel(newStatus) + ".";
+        String message = text != null ? text : "Đơn hàng #" + orderId + " " + statusLabel(newStatus) + ".";
         events.publishEvent(new OrderNotificationEvent(orderId, email.trim(), user.getFullName(), newStatus, kind,
-                text));
+                message));
     }
 
     /** An Order status and a fulfillment milestone can carry the same name in one transaction; send it once. */
-    private boolean firstInTransaction(long orderId, String newStatus) {
+    private boolean firstInTransaction(long orderId, OrderNotificationEvent.Kind kind, String newStatus) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             return true;
         }
@@ -82,7 +126,22 @@ public class OrderNotificationPublisher {
             });
             seen = fresh;
         }
-        return seen.add(orderId + ":" + newStatus);
+        String key = kind == OrderNotificationEvent.Kind.ORDER_STATUS
+                || kind == OrderNotificationEvent.Kind.FULFILLMENT
+                ? orderId + ":" + newStatus
+                : orderId + ":" + kind + ":" + newStatus;
+        return seen.add(key);
+    }
+
+    private static String returnLabel(OrderReturnStatus status) {
+        return switch (status) {
+            case REQUESTED -> "đã được ghi nhận và đang chờ duyệt";
+            case APPROVED -> "đã được duyệt";
+            case RECEIVED -> "đã được tiếp nhận và đang chờ kiểm tra";
+            case INSPECTED -> "đã được kiểm tra và đang chờ hoàn tiền";
+            case REFUNDED -> "đã được hoàn tiền";
+            case REJECTED -> "đã bị từ chối";
+        };
     }
 
     private static String statusLabel(String newStatus) {

@@ -14,6 +14,9 @@ public record OrderNotificationEvent(
 
     public enum Kind {
         ORDER_STATUS,
-        FULFILLMENT
+        FULFILLMENT,
+        RETURN,
+        REFUND,
+        CANCEL_REQUEST
     }
 }

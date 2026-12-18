@@ -19,8 +19,10 @@ import com.oneshop.repository.OrderItemRepository;
 import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.PaymentRefundRepository;
 import com.oneshop.repository.PaymentRepository;
+import com.oneshop.service.notification.OrderNotificationPublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -80,6 +82,13 @@ public class PartialRefundService {
         this.items = items;
         this.orders = orders;
         this.simulator = simulator;
+    }
+
+    private OrderNotificationPublisher notifications;
+
+    @Autowired(required = false)
+    void setOrderNotificationPublisher(OrderNotificationPublisher notifications) {
+        this.notifications = notifications;
     }
 
     /** What would be refunded if {@code part} were confirmed undeliverable now (for the Admin screen). Read only. */
@@ -170,6 +179,9 @@ public class PartialRefundService {
         if (row.getStatus() == PaymentRefundStatus.SIMULATED_REFUNDED) {
             orderReturn.setStatus(OrderReturnStatus.REFUNDED);
             orderReturn.setCompletedAt(row.getRefundedAt());
+            if (notifications != null) {
+                notifications.publishReturnStatus(lockedOrder, orderReturn.getId(), OrderReturnStatus.REFUNDED);
+            }
         }
         closeWhenFullyRefunded(lockedOrder, payment, reason);
     }
@@ -296,8 +308,12 @@ public class PartialRefundService {
         collected.setRefundedAt(now);
         collected.setRefundReason(OrderStatusWriter.abbreviate(reason));
         payments.saveAndFlush(collected);
+        boolean alreadyRefunded = order.getPaymentStatus() == OrderPaymentStatus.REFUNDED;
         order.setPaymentStatus(OrderPaymentStatus.REFUNDED);
         orders.saveAndFlush(order);
+        if (notifications != null && !alreadyRefunded) {
+            notifications.publishFullyRefunded(order);
+        }
         return true;
     }
 }

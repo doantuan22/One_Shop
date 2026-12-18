@@ -19,7 +19,9 @@ import com.oneshop.repository.OrderCancelRequestRepository;
 import com.oneshop.repository.OrderFulfillmentRepository;
 import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.UserRepository;
+import com.oneshop.service.notification.OrderNotificationPublisher;
 import com.oneshop.service.query.Paging;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -74,6 +76,13 @@ public class OrderCancelRequestService {
         this.cancellation = cancellation;
         this.refunds = refunds;
         this.clock = clock;
+    }
+
+    private OrderNotificationPublisher notifications;
+
+    @Autowired(required = false)
+    void setOrderNotificationPublisher(OrderNotificationPublisher notifications) {
+        this.notifications = notifications;
     }
 
     // ------------------------------------------------------------------ customer
@@ -196,6 +205,9 @@ public class OrderCancelRequestService {
         request.setDecidedAt(now);
         request.setDecisionNote(noteText(note));
         requests.saveAndFlush(request);
+        if (notifications != null) {
+            notifications.publishCancelRequestDecision(order, OrderCancelRequestStatus.APPROVED);
+        }
         return Decision.APPROVED;
     }
 
@@ -206,7 +218,7 @@ public class OrderCancelRequestService {
             throw notFoundRequest();
         }
         Long orderId = requests.findOrderIdById(requestId).orElseThrow(OrderCancelRequestService::notFoundRequest);
-        orders.findByIdForUpdate(orderId).orElseThrow(OrderCancelRequestService::notFoundRequest);
+        Order order = orders.findByIdForUpdate(orderId).orElseThrow(OrderCancelRequestService::notFoundRequest);
         OrderCancelRequest request = requests.findByIdForUpdate(requestId)
                 .orElseThrow(OrderCancelRequestService::notFoundRequest);
         if (request.getStatus() == OrderCancelRequestStatus.REJECTED) {
@@ -222,6 +234,9 @@ public class OrderCancelRequestService {
         request.setDecidedAt(LocalDateTime.now(clock).withNano(0));
         request.setDecisionNote(noteText(note));
         requests.saveAndFlush(request);
+        if (notifications != null) {
+            notifications.publishCancelRequestDecision(order, OrderCancelRequestStatus.REJECTED);
+        }
         return Decision.REJECTED;
     }
 
