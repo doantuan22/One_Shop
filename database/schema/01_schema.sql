@@ -735,11 +735,34 @@ CREATE TABLE IF NOT EXISTS promotion_usages (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 /* ============================================================================
+   18d. P2 (D2): store_product_batches  - Lo hang & han su dung theo StoreProduct (FEFO)
+   Placed before inventory_movements so inventory_movements.batch_id can reference it.
+   ========================================================================== */
+CREATE TABLE IF NOT EXISTS store_product_batches (
+    batch_id         BIGINT      NOT NULL AUTO_INCREMENT,
+    store_product_id BIGINT      NOT NULL,
+    lot_no           VARCHAR(80) NOT NULL,
+    expiry_date      DATE        NOT NULL,
+    qty              INT         NOT NULL DEFAULT 0,
+    batch_condition  VARCHAR(20) NOT NULL DEFAULT 'SEALED',
+    created_at       DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at       DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT PK_store_product_batches PRIMARY KEY (batch_id),
+    CONSTRAINT UQ_spb_sp_lot_condition UNIQUE (store_product_id, lot_no, batch_condition),
+    CONSTRAINT FK_spb_store_product FOREIGN KEY (store_product_id) REFERENCES store_products (store_product_id),
+    CONSTRAINT CK_spb_lot_no    CHECK (CHAR_LENGTH(TRIM(lot_no)) > 0),
+    CONSTRAINT CK_spb_qty       CHECK (qty >= 0),
+    CONSTRAINT CK_spb_condition CHECK (batch_condition IN ('SEALED', 'OPENED', 'DAMAGED')),
+    INDEX IX_spb_fefo (store_product_id, batch_condition, expiry_date, qty)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+/* ============================================================================
    19. inventory_movements  - Audit bien dong ton kho theo StoreProduct
    ========================================================================== */
 CREATE TABLE IF NOT EXISTS inventory_movements (
     movement_id        BIGINT       NOT NULL AUTO_INCREMENT,
     store_product_id   BIGINT       NOT NULL,
+    batch_id           BIGINT       NULL,
     type               VARCHAR(20)  NOT NULL,
     quantity_change    INT          NOT NULL,
     quantity_before    INT          NOT NULL,
@@ -750,6 +773,7 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
     created_at         DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     CONSTRAINT PK_inventory_movements PRIMARY KEY (movement_id),
     CONSTRAINT FK_inventory_movements_store_product FOREIGN KEY (store_product_id)   REFERENCES store_products (store_product_id),
+    CONSTRAINT FK_inventory_movements_batch         FOREIGN KEY (batch_id)           REFERENCES store_product_batches (batch_id),
     CONSTRAINT FK_inventory_movements_order         FOREIGN KEY (reference_order_id) REFERENCES orders (order_id),
     CONSTRAINT FK_inventory_movements_staff         FOREIGN KEY (staff_id)           REFERENCES users (user_id),
     CONSTRAINT CK_inventory_movements_type   CHECK (type IN ('ORDER', 'CANCEL_ORDER', 'STOCK_ADJUST', 'RETURN_ORDER', 'TRANSFER_OUT', 'TRANSFER_IN')),
@@ -763,7 +787,8 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
         (type = 'RETURN_ORDER' AND quantity_change > 0 AND reference_order_id IS NOT NULL AND staff_id IS NOT NULL) OR
         (type = 'TRANSFER_OUT' AND quantity_change < 0 AND reference_order_id IS NULL AND staff_id IS NOT NULL) OR
         (type = 'TRANSFER_IN'  AND quantity_change > 0 AND reference_order_id IS NULL AND staff_id IS NOT NULL)),
-    INDEX IX_inventory_movements_sp_created (store_product_id, created_at)
+    INDEX IX_inventory_movements_sp_created (store_product_id, created_at),
+    INDEX IX_inventory_movements_batch (batch_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 /* ============================================================================
@@ -951,4 +976,173 @@ CREATE TABLE IF NOT EXISTS stock_transfer_items (
     CONSTRAINT FK_sti_store_product FOREIGN KEY (store_product_id) REFERENCES store_products (store_product_id),
     CONSTRAINT CK_stock_transfer_items_quantity CHECK (quantity > 0),
     INDEX IX_stock_transfer_items_transfer (transfer_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+/* ============================================================================
+   P2 SCHEMA FOUNDATION (D2 FEFO batches above in 18d; D8 COD anti-fraud,
+   3PL shipments & webhooks, CS internal notes & fraud flags below)
+   ========================================================================== */
+
+/* ============================================================================
+   25. P2 (D8): cod_blacklist  - Chan COD theo SDT / hash dia chi
+   ========================================================================== */
+CREATE TABLE IF NOT EXISTS cod_blacklist (
+    blacklist_id  BIGINT       NOT NULL AUTO_INCREMENT,
+    phone         VARCHAR(20)  NULL,
+    address_hash  VARCHAR(64)  NULL,
+    reason        VARCHAR(500) NOT NULL,
+    created_by    BIGINT       NOT NULL,
+    created_at    DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    phone_only    VARCHAR(20)  GENERATED ALWAYS AS (CASE WHEN address_hash IS NULL THEN phone ELSE NULL END) VIRTUAL,
+    address_only  VARCHAR(64)  GENERATED ALWAYS AS (CASE WHEN phone IS NULL THEN address_hash ELSE NULL END) VIRTUAL,
+    CONSTRAINT PK_cod_blacklist PRIMARY KEY (blacklist_id),
+    UNIQUE INDEX UX_cod_blacklist_phone_only (phone_only),
+    UNIQUE INDEX UX_cod_blacklist_address_only (address_only),
+    UNIQUE INDEX UX_cod_blacklist_phone_address (phone, address_hash),
+    CONSTRAINT FK_cod_blacklist_created_by FOREIGN KEY (created_by) REFERENCES users (user_id),
+    CONSTRAINT CK_cod_blacklist_target CHECK (phone IS NOT NULL OR address_hash IS NOT NULL),
+    CONSTRAINT CK_cod_blacklist_phone CHECK (phone IS NULL OR CHAR_LENGTH(TRIM(phone)) > 0),
+    CONSTRAINT CK_cod_blacklist_address_hash CHECK (address_hash IS NULL OR CHAR_LENGTH(TRIM(address_hash)) > 0),
+    CONSTRAINT CK_cod_blacklist_reason CHECK (CHAR_LENGTH(TRIM(reason)) > 0),
+    INDEX IX_cod_blacklist_phone (phone),
+    INDEX IX_cod_blacklist_address_hash (address_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+/* ============================================================================
+   26. P2 (D8): order_otp_verifications  - Xac minh OTP cho don COD vuot nguong / lan dau
+   ========================================================================== */
+CREATE TABLE IF NOT EXISTS order_otp_verifications (
+    otp_id       BIGINT       NOT NULL AUTO_INCREMENT,
+    user_id      BIGINT       NULL,
+    order_id     BIGINT       NULL,
+    checkout_id  BIGINT       NULL,
+    checkout_ref VARCHAR(128) NULL,
+    phone        VARCHAR(20)  NOT NULL,
+    code_hash    VARCHAR(100) NOT NULL,
+    expires_at   DATETIME(6)  NOT NULL,
+    attempts     INT          NOT NULL DEFAULT 0,
+    verified_at  DATETIME(6)  NULL,
+    created_at   DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT PK_order_otp_verifications PRIMARY KEY (otp_id),
+    CONSTRAINT FK_order_otp_user     FOREIGN KEY (user_id)     REFERENCES users (user_id),
+    CONSTRAINT FK_order_otp_order    FOREIGN KEY (order_id)    REFERENCES orders (order_id),
+    CONSTRAINT FK_order_otp_checkout FOREIGN KEY (checkout_id) REFERENCES checkout_sessions (checkout_id),
+    CONSTRAINT CK_order_otp_ref CHECK (
+        order_id IS NOT NULL OR checkout_id IS NOT NULL
+        OR (checkout_ref IS NOT NULL AND CHAR_LENGTH(TRIM(checkout_ref)) > 0)),
+    CONSTRAINT CK_order_otp_phone     CHECK (CHAR_LENGTH(TRIM(phone)) > 0),
+    CONSTRAINT CK_order_otp_code_hash CHECK (CHAR_LENGTH(TRIM(code_hash)) > 0),
+    CONSTRAINT CK_order_otp_attempts  CHECK (attempts >= 0),
+    CONSTRAINT CK_order_otp_expiry    CHECK (expires_at > created_at),
+    INDEX IX_order_otp_order (order_id, created_at),
+    INDEX IX_order_otp_checkout (checkout_id, created_at),
+    INDEX IX_order_otp_ref_phone (checkout_ref, phone, created_at),
+    INDEX IX_order_otp_phone (phone, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+/* ============================================================================
+   27. P2 (D4): shipments & shipment_events  - Van don 3PL (GHN/GHTK/MOCK) & webhook idempotency
+   ========================================================================== */
+CREATE TABLE IF NOT EXISTS shipments (
+    shipment_id         BIGINT        NOT NULL AUTO_INCREMENT,
+    order_id            BIGINT        NOT NULL,
+    fulfillment_id      BIGINT        NOT NULL,
+    carrier             VARCHAR(20)   NOT NULL,
+    tracking_code       VARCHAR(80)   NOT NULL,
+    external_order_code VARCHAR(80)   NULL,
+    status              VARCHAR(30)   NOT NULL DEFAULT 'CREATED',
+    shipping_fee        DECIMAL(18,2) NULL,
+    cod_amount          DECIMAL(18,2) NOT NULL DEFAULT 0,
+    label_url           VARCHAR(500)  NULL,
+    last_synced_at      DATETIME(6)   NULL,
+    shipped_at          DATETIME(6)   NULL,
+    delivered_at        DATETIME(6)   NULL,
+    cancelled_at        DATETIME(6)   NULL,
+    created_at          DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at          DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT PK_shipments PRIMARY KEY (shipment_id),
+    UNIQUE INDEX UX_shipments_carrier_tracking (carrier, tracking_code),
+    CONSTRAINT FK_shipments_order       FOREIGN KEY (order_id)       REFERENCES orders (order_id),
+    CONSTRAINT FK_shipments_fulfillment FOREIGN KEY (fulfillment_id) REFERENCES order_fulfillments (fulfillment_id),
+    CONSTRAINT CK_shipments_carrier       CHECK (carrier IN ('GHN', 'GHTK', 'MOCK')),
+    CONSTRAINT CK_shipments_tracking_code CHECK (CHAR_LENGTH(TRIM(tracking_code)) > 0),
+    CONSTRAINT CK_shipments_status        CHECK (status IN (
+        'CREATED', 'PICKING', 'IN_TRANSIT', 'OUT_FOR_DELIVERY',
+        'DELIVERED', 'FAILED', 'RETURNING', 'RETURNED', 'CANCELLED')),
+    CONSTRAINT CK_shipments_shipping_fee  CHECK (shipping_fee IS NULL OR shipping_fee >= 0),
+    CONSTRAINT CK_shipments_cod_amount    CHECK (cod_amount >= 0),
+    INDEX IX_shipments_order (order_id),
+    INDEX IX_shipments_fulfillment (fulfillment_id, created_at),
+    INDEX IX_shipments_status (status, updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS shipment_events (
+    event_id          BIGINT       NOT NULL AUTO_INCREMENT,
+    shipment_id       BIGINT       NULL,
+    carrier           VARCHAR(20)  NOT NULL,
+    external_event_id VARCHAR(128) NOT NULL,
+    tracking_code     VARCHAR(80)  NULL,
+    carrier_status    VARCHAR(50)  NOT NULL,
+    mapped_status     VARCHAR(30)  NULL,
+    payload           LONGTEXT     NULL,
+    occurred_at       DATETIME(6)  NULL,
+    received_at       DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT PK_shipment_events PRIMARY KEY (event_id),
+    CONSTRAINT UQ_shipment_events_carrier_ext_id UNIQUE (carrier, external_event_id),
+    CONSTRAINT FK_shipment_events_shipment FOREIGN KEY (shipment_id) REFERENCES shipments (shipment_id),
+    CONSTRAINT CK_shipment_events_carrier CHECK (carrier IN ('GHN', 'GHTK', 'MOCK')),
+    CONSTRAINT CK_shipment_events_ext_id CHECK (CHAR_LENGTH(TRIM(external_event_id)) > 0),
+    CONSTRAINT CK_shipment_events_mapped_status CHECK (mapped_status IS NULL OR mapped_status IN (
+        'CREATED', 'PICKING', 'IN_TRANSIT', 'OUT_FOR_DELIVERY',
+        'DELIVERED', 'FAILED', 'RETURNING', 'RETURNED', 'CANCELLED')),
+    INDEX IX_shipment_events_shipment (shipment_id, received_at),
+    INDEX IX_shipment_events_tracking (carrier, tracking_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+/* ============================================================================
+   28. P2 (CS): order_internal_notes  - Ghi chu noi bo don hang (CS_AGENT / STAFF / ADMIN)
+   ========================================================================== */
+CREATE TABLE IF NOT EXISTS order_internal_notes (
+    note_id        BIGINT        NOT NULL AUTO_INCREMENT,
+    order_id       BIGINT        NOT NULL,
+    author_user_id BIGINT        NOT NULL,
+    note           VARCHAR(1000) NOT NULL,
+    created_at     DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT PK_order_internal_notes PRIMARY KEY (note_id),
+    CONSTRAINT FK_order_internal_notes_order  FOREIGN KEY (order_id)       REFERENCES orders (order_id),
+    CONSTRAINT FK_order_internal_notes_author FOREIGN KEY (author_user_id) REFERENCES users (user_id),
+    CONSTRAINT CK_order_internal_notes_note CHECK (CHAR_LENGTH(TRIM(note)) > 0),
+    INDEX IX_order_internal_notes_order_created (order_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+/* ============================================================================
+   29. P2 (CS / D8): customer_fraud_flags  - Gan co khach hang co dau hieu gian lan
+   ========================================================================== */
+CREATE TABLE IF NOT EXISTS customer_fraud_flags (
+    flag_id             BIGINT       NOT NULL AUTO_INCREMENT,
+    user_id             BIGINT       NOT NULL,
+    order_id            BIGINT       NULL,
+    flag_type           VARCHAR(30)  NOT NULL,
+    severity            VARCHAR(20)  NOT NULL DEFAULT 'MEDIUM',
+    status              VARCHAR(20)  NOT NULL DEFAULT 'OPEN',
+    note                VARCHAR(500) NOT NULL,
+    flagged_by_user_id  BIGINT       NOT NULL,
+    resolved_by_user_id BIGINT       NULL,
+    resolved_at         DATETIME(6)  NULL,
+    created_at          DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at          DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT PK_customer_fraud_flags PRIMARY KEY (flag_id),
+    CONSTRAINT FK_cff_user        FOREIGN KEY (user_id)             REFERENCES users (user_id),
+    CONSTRAINT FK_cff_order       FOREIGN KEY (order_id)            REFERENCES orders (order_id),
+    CONSTRAINT FK_cff_flagged_by  FOREIGN KEY (flagged_by_user_id)  REFERENCES users (user_id),
+    CONSTRAINT FK_cff_resolved_by FOREIGN KEY (resolved_by_user_id) REFERENCES users (user_id),
+    CONSTRAINT CK_cff_type     CHECK (flag_type IN ('COD_ABUSE', 'RETURN_ABUSE', 'FAKE_ORDER', 'SUSPICIOUS_ACTIVITY', 'OTHER')),
+    CONSTRAINT CK_cff_severity CHECK (severity IN ('LOW', 'MEDIUM', 'HIGH')),
+    CONSTRAINT CK_cff_status   CHECK (status IN ('OPEN', 'REVIEWED', 'RESOLVED', 'DISMISSED')),
+    CONSTRAINT CK_cff_note     CHECK (CHAR_LENGTH(TRIM(note)) > 0),
+    CONSTRAINT CK_cff_resolution CHECK (
+        (status IN ('OPEN', 'REVIEWED') AND resolved_by_user_id IS NULL AND resolved_at IS NULL)
+        OR (status IN ('RESOLVED', 'DISMISSED') AND resolved_by_user_id IS NOT NULL AND resolved_at IS NOT NULL)),
+    INDEX IX_cff_user_status (user_id, status, created_at),
+    INDEX IX_cff_status_created (status, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

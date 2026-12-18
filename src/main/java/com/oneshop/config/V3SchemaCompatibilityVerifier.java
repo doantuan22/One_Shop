@@ -21,19 +21,19 @@ public class V3SchemaCompatibilityVerifier implements SmartInitializingSingleton
     public void afterSingletonsInstantiated() {
         requireCompatible(uniqueKeys("reviews"));
         requireTables("order_returns", "order_return_images", "order_return_items",
-                "promotions", "promotion_usages", "payment_provider_events", "order_cancel_requests");
+                "promotions", "promotion_usages", "payment_provider_events", "order_cancel_requests",
+                "store_product_batches", "cod_blacklist", "order_otp_verifications",
+                "shipments", "shipment_events", "order_internal_notes", "customer_fraud_flags");
         requireColumns("orders", "discount_amount", "promotion_code", "goods_subtotal");
         requireColumns("order_items", "discount_amount");
+        requireColumns("inventory_movements", "batch_id");
         requireColumns("payments", "provider", "provider_order_code", "provider_link_id", "checkout_url",
                 "provider_status", "provider_amount_paid", "provider_reference", "provider_paid_at",
                 "expires_at", "last_synced_at", "collected_by_user_id", "committed_refund_total");
         requireColumns("payment_refunds", "evidence_reference", "processed_by_user_id", "processed_at", "processed_note");
 
         var payments = uniqueKeys("payments");
-        var providerCode = named(payments, "UX_payments_provider_order_code");
-        if (!providerCode.stream().map(KeyColumn::column).toList().equals(List.of("provider", "provider_order_code"))) {
-            throw missing("UX_payments_provider_order_code");
-        }
+        requireCompositeKey(payments, "UX_payments_provider_order_code", "provider", "provider_order_code");
         requireSingleKey(payments, "UX_payments_provider_link", "provider_link_id");
         requireConditionalKey(payments, "UX_payments_one_pending", "order_id", "status='PENDING'");
         var refunds = uniqueKeys("payment_refunds");
@@ -45,6 +45,9 @@ public class V3SchemaCompatibilityVerifier implements SmartInitializingSingleton
         var cancelRequests = uniqueKeys("order_cancel_requests");
         requireConditionalKey(cancelRequests, "UX_order_cancel_requests_pending", "order_id",
                 "status='CANCEL_REQUESTED'");
+        requireBatchCompatible(uniqueKeys("store_product_batches"));
+        requireCodBlacklistCompatible(uniqueKeys("cod_blacklist"));
+        requireShipmentCompatible(uniqueKeys("shipments"), uniqueKeys("shipment_events"));
     }
 
     private void requireTables(String... names) {
@@ -82,9 +85,29 @@ public class V3SchemaCompatibilityVerifier implements SmartInitializingSingleton
         if (parts.size() != 1 || !column.equals(parts.getFirst().column())) throw missing(name);
     }
 
+    private static void requireCompositeKey(List<KeyColumn> keys, String name, String... columns) {
+        var parts = named(keys, name);
+        if (!parts.stream().map(KeyColumn::column).toList().equals(List.of(columns))) throw missing(name);
+    }
+
     private static void requireConditionalKey(List<KeyColumn> keys, String name, String column, String condition) {
         var parts = named(keys, name);
         if (parts.size() != 1 || !generated(parts.getFirst(), column, condition)) throw missing(name);
+    }
+
+    static void requireBatchCompatible(List<KeyColumn> keys) {
+        requireCompositeKey(keys, "UQ_spb_sp_lot_condition", "store_product_id", "lot_no", "batch_condition");
+    }
+
+    static void requireCodBlacklistCompatible(List<KeyColumn> keys) {
+        requireConditionalKey(keys, "UX_cod_blacklist_phone_only", "phone", "address_hash is null");
+        requireConditionalKey(keys, "UX_cod_blacklist_address_only", "address_hash", "phone is null");
+        requireCompositeKey(keys, "UX_cod_blacklist_phone_address", "phone", "address_hash");
+    }
+
+    static void requireShipmentCompatible(List<KeyColumn> shipmentKeys, List<KeyColumn> eventKeys) {
+        requireCompositeKey(shipmentKeys, "UX_shipments_carrier_tracking", "carrier", "tracking_code");
+        requireCompositeKey(eventKeys, "UQ_shipment_events_carrier_ext_id", "carrier", "external_event_id");
     }
 
     static void requireCompatible(List<KeyColumn> keys) {

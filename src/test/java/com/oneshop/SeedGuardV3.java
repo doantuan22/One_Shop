@@ -110,8 +110,15 @@ final class SeedGuardV3 {
             jdbc.update("update orders set created_at = ? where order_id = ?", order.createdAt(), order.id());
         }
         jdbc.update("delete from inventory_movements where movement_id > ?", maxMovement);
+        jdbc.update("delete from store_product_batches where store_product_id > ?", maxStoreProduct);
         jdbc.update("delete from order_status_history where history_id > ?", maxHistory);
         jdbc.update("delete from order_fulfillment_status_history where fulfillment_id > ?", maxFulfillment);
+        jdbc.update("delete from shipment_events where shipment_id in "
+                + "(select shipment_id from shipments where order_id > ?)", maxOrder);
+        jdbc.update("delete from shipments where order_id > ?", maxOrder);
+        jdbc.update("delete from order_internal_notes where order_id > ?", maxOrder);
+        jdbc.update("delete from order_otp_verifications where order_id > ? or checkout_id > ?", maxOrder, maxCheckout);
+        jdbc.update("delete from customer_fraud_flags where order_id > ?", maxOrder);
         jdbc.update("delete from payment_refunds where order_id > ?", maxOrder);
         jdbc.update("delete from order_cancel_requests where order_id > ?", maxOrder);
         // post-delivery returns of the Orders above: ledger rows first (they point at the return), then its children

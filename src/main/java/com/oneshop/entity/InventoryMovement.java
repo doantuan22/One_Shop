@@ -26,6 +26,11 @@ public class InventoryMovement extends CreatedAtEntity {
     @JoinColumn(name = "store_product_id", nullable = false)
     private StoreProduct storeProduct;
 
+    /** Optional FEFO batch affected by this movement (P2 / D2). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "batch_id")
+    private StoreProductBatch batch;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private InventoryMovementType type;
@@ -62,6 +67,14 @@ public class InventoryMovement extends CreatedAtEntity {
 
     public void setStoreProduct(StoreProduct storeProduct) {
         this.storeProduct = storeProduct;
+    }
+
+    public StoreProductBatch getBatch() {
+        return batch;
+    }
+
+    public void setBatch(StoreProductBatch batch) {
+        this.batch = batch;
     }
 
     public InventoryMovementType getType() {

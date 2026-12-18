@@ -4,7 +4,7 @@ MySQL 8+ (`InnoDB`, charset `utf8mb4`, collation `utf8mb4_0900_ai_ci`). Hibernat
 
 ```text
 database/
-├── schema/01_schema.sql             Canonical schema: all 31 tables, constraints, virtual columns, and indexes (runs against an already-selected DB)
+├── schema/01_schema.sql             Canonical schema: all 44 tables, constraints, virtual columns, and indexes (runs against an already-selected DB)
 ├── seed/
 │   ├── 01_reference_data.sql        EVERY environment: the 7 roles CUSTOMER, ADMIN, WAREHOUSE_MANAGER, WAREHOUSE_STAFF, STORE_MANAGER, STORE_STAFF, CS_AGENT (idempotent)
 │   ├── 02_bootstrap_admin.sql       PRODUCTION: the first administrator, from a BCrypt hash (idempotent)
