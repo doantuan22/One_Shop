@@ -65,6 +65,15 @@ public class OrderReturn {
     @Column(name = "refund_amount", nullable = false, precision = 18, scale = 2)
     private BigDecimal refundAmount;
 
+    @Column(name = "refund_bank_name", length = 100)
+    private String refundBankName;
+
+    @Column(name = "refund_account_number", length = 50)
+    private String refundAccountNumber;
+
+    @Column(name = "refund_account_holder", length = 150)
+    private String refundAccountHolder;
+
     @Column(name = "requested_at", nullable = false)
     private LocalDateTime requestedAt;
 
@@ -139,6 +148,30 @@ public class OrderReturn {
 
     public void setRefundAmount(BigDecimal refundAmount) {
         this.refundAmount = refundAmount;
+    }
+
+    public String getRefundBankName() {
+        return refundBankName;
+    }
+
+    public void setRefundBankName(String refundBankName) {
+        this.refundBankName = refundBankName;
+    }
+
+    public String getRefundAccountNumber() {
+        return refundAccountNumber;
+    }
+
+    public void setRefundAccountNumber(String refundAccountNumber) {
+        this.refundAccountNumber = refundAccountNumber;
+    }
+
+    public String getRefundAccountHolder() {
+        return refundAccountHolder;
+    }
+
+    public void setRefundAccountHolder(String refundAccountHolder) {
+        this.refundAccountHolder = refundAccountHolder;
     }
 
     public LocalDateTime getRequestedAt() {

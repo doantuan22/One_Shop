@@ -45,7 +45,8 @@ public class ManualRefundService {
 
     /** One real refund waiting for (or carrying) its evidence, for the Admin screen. */
     public record Line(Long refundId, PaymentRefundComponent component, BigDecimal amount, String reason,
-                       LocalDateTime requestedAt, Long paymentId, Long providerOrderCode) {
+                       LocalDateTime requestedAt, Long paymentId, Long providerOrderCode,
+                       String refundBankName, String refundAccountNumber, String refundAccountHolder) {
     }
 
     private final OrderRepository orders;
@@ -68,7 +69,8 @@ public class ManualRefundService {
     public List<Line> pending(Long orderId) {
         return ledger.findByOrderIdAndStatus(orderId, PaymentRefundStatus.MANUAL_REQUESTED).stream()
                 .map(r -> new Line(r.getId(), r.getComponent(), r.getAmount(), r.getReason(), r.getRequestedAt(),
-                        r.getPayment().getId(), r.getPayment().getProviderOrderCode())).toList();
+                        r.getPayment().getId(), r.getPayment().getProviderOrderCode(), r.getRefundBankName(),
+                        r.getRefundAccountNumber(), r.getRefundAccountHolder())).toList();
     }
 
     @Transactional

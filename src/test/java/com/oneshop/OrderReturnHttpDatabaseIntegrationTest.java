@@ -54,6 +54,12 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
     /** multipart/form-data POST with a CSRF token; {@code photos} files named {@code images}. */
     private HttpResponse<String> multipart(String email, String path, String reason, int photos, boolean csrf, String extraField)
             throws Exception {
+        return multipart(email, path, reason, photos, csrf, extraField, true);
+    }
+
+    /** multipart/form-data POST with a CSRF token; {@code photos} files named {@code images}. */
+    private HttpResponse<String> multipart(String email, String path, String reason, int photos, boolean csrf, String extraField,
+                                            boolean withBank) throws Exception {
         String boundary = "----oneshop" + System.nanoTime();
         String cookie = cookie(email);
         String token = "";
@@ -79,6 +85,11 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         if (extraField != null) {
             body.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"").append(extraField)
                     .append("\"\r\n\r\n999999\r\n");
+        }
+        if (withBank) {
+            body.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"refundBankName\"\r\n\r\nVietcombank\r\n");
+            body.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"refundAccountNumber\"\r\n\r\n0123456789\r\n");
+            body.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"refundAccountHolder\"\r\n\r\nPhạm Thu Hà\r\n");
         }
         if (csrf) {
             body.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"_csrf\"\r\n\r\n")
@@ -205,6 +216,48 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
                 .isEqualTo("PENDING");
         assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = 'RETURN'",
                 Integer.class, order)).isZero();
+    }
+
+    @Test
+    @DisplayName("RETH-4 COD/PayOS manual return: the form collects bank details, stores them on return and refund, and admin lists show the account masked")
+    void manualReturnCapturesAndMasksBankAccount() throws Exception {
+        long order = delivered();
+        var form = getAs(ALICE, "/orders/" + order + "/return");
+        assertThat(form.statusCode()).isEqualTo(200);
+        assertThat(form.body()).contains("name=\"refundBankName\"", "name=\"refundAccountNumber\"",
+                "name=\"refundAccountHolder\"");
+
+        var missing = multipart(ALICE, "/orders/" + order + "/return", "Sản phẩm bị lỗi khi mở hộp", 1, true, null, false);
+        assertThat(location(missing)).endsWith("/return?error=bank");
+        assertThat(jdbc.queryForObject("select count(*) from order_returns where order_id = ?", Integer.class, order)).isZero();
+
+        var made = multipart(ALICE, "/orders/" + order + "/return", "Sản phẩm bị lỗi khi mở hộp", 1, true, null, true);
+        assertThat(location(made)).endsWith("/orders/" + order + "?returned");
+        long id = returnOf(order);
+        var stored = jdbc.queryForMap("select refund_bank_name, refund_account_number, refund_account_holder "
+                + "from order_returns where return_id = ?", id);
+        assertThat(stored.get("refund_bank_name")).isEqualTo("Vietcombank");
+        assertThat(stored.get("refund_account_number")).isEqualTo("0123456789");
+        assertThat(stored.get("refund_account_holder")).isEqualTo("Phạm Thu Hà");
+
+        var queue = getAs(ADMIN, "/admin/returns");
+        assertThat(queue.statusCode()).isEqualTo(200);
+        assertThat(queue.body()).contains("data-return-id=\"" + id + "\"", "****6789", "Vietcombank")
+                .doesNotContain("0123456789");
+        var detail = getAs(ADMIN, "/admin/returns/" + id);
+        assertThat(detail.body()).contains("0123456789", "Vietcombank", "Phạm Thu Hà");
+
+        assertThat(location(postAs(ADMIN, "/admin/returns/" + id + "/approve", "", true))).endsWith("?result=approved");
+        long item = jdbc.queryForObject("select return_item_id from order_return_items where return_id = ?", Long.class, id);
+        assertThat(location(postAs(STAFF_WH, "/staff/returns/items/" + item + "/receive", "", true))).endsWith("result=received");
+        assertThat(location(postAs(STAFF_WH, "/staff/returns/items/" + item + "/inspect", "condition=SEALED", true)))
+                .endsWith("/staff/returns?result=restocked");
+        var refund = jdbc.queryForMap("select refund_bank_name, refund_account_number, refund_account_holder, status "
+                + "from payment_refunds where order_id = ?", order);
+        assertThat(refund.get("status")).isEqualTo("MANUAL_REQUESTED");
+        assertThat(refund.get("refund_bank_name")).isEqualTo("Vietcombank");
+        assertThat(refund.get("refund_account_number")).isEqualTo("0123456789");
+        assertThat(refund.get("refund_account_holder")).isEqualTo("Phạm Thu Hà");
     }
 
     @Test

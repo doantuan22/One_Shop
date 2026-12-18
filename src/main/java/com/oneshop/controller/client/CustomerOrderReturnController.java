@@ -56,6 +56,9 @@ public class CustomerOrderReturnController {
     public String request(@PathVariable Long orderId, Principal principal,
                           @RequestParam(required = false) String reason,
                           @RequestParam(required = false) OrderReturnReason reasonCode,
+                          @RequestParam(required = false) String refundBankName,
+                          @RequestParam(required = false) String refundAccountNumber,
+                          @RequestParam(required = false) String refundAccountHolder,
                           @RequestParam Map<String, String> fields,
                           @RequestParam(name = "images", required = false) List<MultipartFile> images) {
         try {
@@ -65,7 +68,8 @@ public class CustomerOrderReturnController {
                     quantities.put(Long.valueOf(entry.getKey().substring("quantity_".length())), Integer.valueOf(entry.getValue()));
                 }
             }
-            returns.request(principal.getName(), orderId, reason, images, reasonCode, quantities);
+            returns.request(principal.getName(), orderId, reason, images, reasonCode, quantities,
+                    refundBankName, refundAccountNumber, refundAccountHolder);
             return "redirect:/orders/" + orderId + "?returned";
         } catch (NumberFormatException ex) {
             return back(orderId, "items");
@@ -73,7 +77,14 @@ public class CustomerOrderReturnController {
             return back(orderId, "upload");
         } catch (BadRequestException ex) {
             String field = ex.getField();
-            return back(orderId, "reason".equals(field) || "images".equals(field) || "items".equals(field) ? field : "refused");
+            if (field == null) {
+                return back(orderId, "refused");
+            }
+            return back(orderId, switch (field) {
+                case "reason", "images", "items" -> field;
+                case "refundBankName", "refundAccountNumber", "refundAccountHolder" -> "bank";
+                default -> "refused";
+            });
         } catch (DataIntegrityViolationException ex) {
             // a second request for the same Order lost the race against the unique key
             return back(orderId, "refused");

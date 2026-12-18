@@ -116,6 +116,11 @@
                     <span th:replace="~{fragments/components :: price(${r.amount})}"></span> &middot;
                     <span th:text="${r.reason}"></span>
                     <span class="text-secondary" th:if="${r.providerOrderCode != null}" th:text="' · payOS orderCode ' + ${r.providerOrderCode}"></span>
+                    <div class="small" th:if="${r.refundBankName != null}">
+                        TK nhận hoàn: <span th:text="${r.refundBankName}"></span> ·
+                        <span class="font-monospace" th:text="${r.refundAccountNumber}"></span> ·
+                        <span th:text="${r.refundAccountHolder}"></span>
+                    </div>
                 </div>
                 <div class="col-md-5"><input class="form-control" name="evidenceReference" required minlength="4" maxlength="100" placeholder="Mã giao dịch ngân hàng của khoản hoàn"></div>
                 <div class="col-md-4"><input class="form-control" name="note" maxlength="500" placeholder="Ghi chú (tuỳ chọn)"></div>

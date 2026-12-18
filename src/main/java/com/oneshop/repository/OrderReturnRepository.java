@@ -47,4 +47,11 @@ public interface OrderReturnRepository extends JpaRepository<OrderReturn, Long> 
     Page<OrderReturn> search(@Param("status") OrderReturnStatus status, Pageable pageable);
 
     long countByStatus(OrderReturnStatus status);
+
+    /** Return requests of one Customer inside one calendar month (D8). */
+    @Query("select count(r) from OrderReturn r where r.user.id = :userId"
+            + " and r.requestedAt >= :from and r.requestedAt < :to")
+    long countByUserIdAndRequestedAtBetween(@Param("userId") Long userId,
+                                            @Param("from") java.time.LocalDateTime from,
+                                            @Param("to") java.time.LocalDateTime to);
 }

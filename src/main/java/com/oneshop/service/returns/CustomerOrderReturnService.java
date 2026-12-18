@@ -13,6 +13,7 @@ import com.oneshop.entity.OrderReturnReason;
 import com.oneshop.entity.OrderStatus;
 import com.oneshop.entity.Payment;
 import com.oneshop.entity.PaymentStatus;
+import com.oneshop.entity.Promotion;
 import com.oneshop.entity.RoleName;
 import com.oneshop.entity.User;
 import com.oneshop.exception.BadRequestException;
@@ -25,8 +26,10 @@ import com.oneshop.repository.OrderReturnItemRepository;
 import com.oneshop.repository.OrderReturnRepository;
 import com.oneshop.repository.PaymentRefundRepository;
 import com.oneshop.repository.PaymentRepository;
+import com.oneshop.repository.PromotionRepository;
 import com.oneshop.repository.UserRepository;
 import com.oneshop.service.image.ImageTransactionCoordinator;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -79,15 +82,18 @@ public class CustomerOrderReturnService {
     private final OrderReturnRepository returns;
     private final OrderReturnItemRepository returnItems;
     private final OrderReturnImageRepository returnImages;
+    private final PromotionRepository promotions;
     private final ImageTransactionCoordinator imageCoordinator;
     private final Clock clock;
+    private final int maxReturnsPerMonth;
 
     public CustomerOrderReturnService(OrderRepository orders, UserRepository users,
                                       OrderFulfillmentRepository fulfillments, OrderItemRepository orderItems,
                                       PaymentRepository payments, PaymentRefundRepository refunds,
                                       OrderReturnRepository returns, OrderReturnItemRepository returnItems,
-                                      OrderReturnImageRepository returnImages,
-                                      ImageTransactionCoordinator imageCoordinator, Clock clock) {
+                                      OrderReturnImageRepository returnImages, PromotionRepository promotions,
+                                      ImageTransactionCoordinator imageCoordinator, Clock clock,
+                                      @Value("${oneshop.returns.max-per-customer-per-month:3}") int maxReturnsPerMonth) {
         this.orders = orders;
         this.users = users;
         this.fulfillments = fulfillments;
@@ -97,8 +103,10 @@ public class CustomerOrderReturnService {
         this.returns = returns;
         this.returnItems = returnItems;
         this.returnImages = returnImages;
+        this.promotions = promotions;
         this.imageCoordinator = imageCoordinator;
         this.clock = clock;
+        this.maxReturnsPerMonth = maxReturnsPerMonth;
     }
 
     /** The Customer's own return of one Order, if any. Another Customer's Order is "not found". */
@@ -129,7 +137,7 @@ public class CustomerOrderReturnService {
     @Transactional
     @PreAuthorize("hasRole('CUSTOMER') and #email == authentication.name")
     public OrderReturnResponse request(String email, Long orderId, String reason, List<MultipartFile> files) {
-        return request(email, orderId, reason, files, OrderReturnReason.CHANGED_MIND, null);
+        return request(email, orderId, reason, files, OrderReturnReason.CHANGED_MIND, null, null, null, null);
     }
 
     /** A null selection means all delivered units. The web form always supplies explicit quantities. */
@@ -137,6 +145,18 @@ public class CustomerOrderReturnService {
     @PreAuthorize("hasRole('CUSTOMER') and #email == authentication.name")
     public OrderReturnResponse request(String email, Long orderId, String reason, List<MultipartFile> files,
                                        OrderReturnReason reasonCode, Map<Long, Integer> quantities) {
+        return request(email, orderId, reason, files, reasonCode, quantities, null, null, null);
+    }
+
+    /**
+     * D7/D8: the full request. A manual refund (COD or payOS) must carry the bank account the customer wants to be
+     * refunded to; a simulated refund ignores the bank arguments.
+     */
+    @Transactional
+    @PreAuthorize("hasRole('CUSTOMER') and #email == authentication.name")
+    public OrderReturnResponse request(String email, Long orderId, String reason, List<MultipartFile> files,
+                                       OrderReturnReason reasonCode, Map<Long, Integer> quantities,
+                                       String refundBankName, String refundAccountNumber, String refundAccountHolder) {
         User customer = requireCustomer(email);
         String cleanReason = cleanReason(reason);
         List<MultipartFile> photos = photos(files);
@@ -152,6 +172,29 @@ public class CustomerOrderReturnService {
             throw new BadRequestException(plan.eligibility().message());
         }
 
+        String bankName = trimToNull(refundBankName);
+        String accountNumber = trimToNull(refundAccountNumber);
+        accountNumber = accountNumber == null ? null : accountNumber.replaceAll("\\s+", "");
+        String accountHolder = trimToNull(refundAccountHolder);
+        if (plan.eligibility().requiresBankAccount()) {
+            if (bankName == null || bankName.length() < 2 || bankName.length() > 100) {
+                throw new BadRequestException("refundBankName",
+                        "Vui lòng nhập tên ngân hàng nhận hoàn tiền (từ 2 đến 100 ký tự).");
+            }
+            if (accountNumber == null || !accountNumber.matches("[0-9A-Za-z]{4,50}")) {
+                throw new BadRequestException("refundAccountNumber",
+                        "Số tài khoản nhận hoàn tiền phải từ 4 đến 50 chữ số hoặc chữ cái.");
+            }
+            if (accountHolder == null || accountHolder.length() < 2 || accountHolder.length() > 150) {
+                throw new BadRequestException("refundAccountHolder",
+                        "Vui lòng nhập tên chủ tài khoản nhận hoàn tiền (từ 2 đến 150 ký tự).");
+            }
+        } else {
+            bankName = null;
+            accountNumber = null;
+            accountHolder = null;
+        }
+
         OrderReturn request = new OrderReturn();
         request.setOrder(order);
         request.setUser(customer);
@@ -159,6 +202,9 @@ public class CustomerOrderReturnService {
         request.setReasonCode(reasonCode);
         request.setReceivedAt(plan.eligibility().receivedAt());
         request.setRequestedAt(LocalDateTime.now(clock).withNano(0));
+        request.setRefundBankName(bankName);
+        request.setRefundAccountNumber(accountNumber);
+        request.setRefundAccountHolder(accountHolder);
 
         if (quantities != null && !plan.lines().stream().map(OrderItem::getId).toList().containsAll(quantities.keySet())) {
             throw new BadRequestException("items", "Sản phẩm không thuộc đơn hàng đã giao.");
@@ -192,6 +238,9 @@ public class CustomerOrderReturnService {
             item.price(net, items.isEmpty() ? shipping : BigDecimal.ZERO);
             items.add(item);
         }
+        if (reasonCode == OrderReturnReason.CHANGED_MIND) {
+            applyVoucherClawback(order, plan, items);
+        }
         BigDecimal amount = items.stream().map(OrderReturnItem::getNetRefundAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (amount.signum() <= 0 || amount.compareTo(plan.remaining()) > 0) {
             throw new BadRequestException("items", "Vui lòng chọn sản phẩm có giá trị hoàn tiền.");
@@ -215,6 +264,42 @@ public class CustomerOrderReturnService {
     }
 
     // ------------------------------------------------------------------ rules
+
+    /**
+     * D7: when a changed-mind partial return leaves goods below the promotion's {@code min_order_amount}, the voucher
+     * no longer applies to what is kept and the discount still granted on the kept part is taken off the refund.
+     */
+    private void applyVoucherClawback(Order order, Plan plan, List<OrderReturnItem> items) {
+        if (order.getPromotionCode() == null || items.isEmpty()) {
+            return;
+        }
+        Optional<Promotion> promotion = promotions.findByCodeIgnoreCase(order.getPromotionCode());
+        if (promotion.isEmpty() || promotion.get().getMinOrderAmount().signum() <= 0) {
+            return;
+        }
+        BigDecimal deliveredGross = plan.lines().stream().map(OrderItem::getSubtotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal returnedGross = items.stream().map(OrderReturnItem::getSubtotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (deliveredGross.subtract(returnedGross).compareTo(promotion.get().getMinOrderAmount()) >= 0) {
+            return;
+        }
+        BigDecimal deliveredDiscount = plan.lines().stream().map(OrderItem::getDiscountAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal returnedDiscount = items.stream().map(OrderReturnItem::getDiscountAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal clawback = deliveredDiscount.subtract(returnedDiscount);
+        if (clawback.signum() <= 0) {
+            return;
+        }
+        for (int i = items.size() - 1; i >= 0 && clawback.signum() > 0; i--) {
+            OrderReturnItem item = items.get(i);
+            BigDecimal netGoods = item.getNetRefundAmount().subtract(item.getShippingRefund());
+            BigDecimal take = netGoods.min(clawback);
+            item.price(netGoods.subtract(take), item.getShippingRefund());
+            clawback = clawback.subtract(take);
+        }
+    }
 
     private Plan plan(Order order) {
         if (returns.existsByOrderId(order.getId())) {
@@ -240,7 +325,16 @@ public class CustomerOrderReturnService {
             // receivedAt / deadline are kept so the order page can still explain why the window is closed
             return new Plan(new ReturnEligibilityResponse(false, "Đã quá " + RETURN_WINDOW.toDays()
                     + " ngày kể từ khi bạn nhận hàng (hạn trả hàng là " + deadline.format(WHEN) + ").",
-                    receivedAt, deadline, null, List.of()), List.of(), null);
+                    receivedAt, deadline, null, List.of(), false), List.of(), null);
+        }
+        if (maxReturnsPerMonth > 0) {
+            LocalDateTime now = LocalDateTime.now(clock);
+            LocalDateTime monthStart = now.withDayOfMonth(1).toLocalDate().atStartOfDay();
+            long used = returns.countByUserIdAndRequestedAtBetween(order.getUser().getId(), monthStart,
+                    monthStart.plusMonths(1));
+            if (used >= maxReturnsPerMonth) {
+                return blocked("Bạn đã đạt giới hạn " + maxReturnsPerMonth + " yêu cầu trả hàng trong tháng này.");
+            }
         }
         List<OrderItem> lines = orderItems.findByOrderId(order.getId()).stream()
                 .filter(i -> i.getFulfillment() != null && i.getFulfillment().getStatus() == OrderFulfillmentStatus.COMPLETED)
@@ -264,8 +358,16 @@ public class CustomerOrderReturnService {
         }
         var choices = lines.stream().map(i -> new ReturnEligibilityResponse.Line(i.getId(), i.getProductName(),
                 i.getQuantity(), i.getNetSubtotal())).toList();
-        return new Plan(new ReturnEligibilityResponse(true, null, receivedAt, deadline, amount.min(remaining), choices),
-                lines, remaining);
+        return new Plan(new ReturnEligibilityResponse(true, null, receivedAt, deadline, amount.min(remaining), choices,
+                payment.requiresManualRefund()), lines, remaining);
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private static Plan blocked(String message) {

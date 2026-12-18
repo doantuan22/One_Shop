@@ -68,6 +68,10 @@
             <div th:replace="~{fragments/returns :: lines(${orderReturn}, false)}"></div>
             <p class="mb-1">Số tiền yêu cầu: <strong><span th:replace="~{fragments/components :: price(${orderReturn.refundAmount})}"></span></strong>
                 · <span th:text="${orderReturn.reasonCode.label}"></span></p>
+            <p class="mb-1 small" th:if="${orderReturn.refundBankName != null}">
+                TK nhận hoàn: <span th:text="${orderReturn.refundAccountHolder}"></span> ·
+                <span th:text="${orderReturn.refundBankName}"></span> ·
+                <span th:text="${orderReturn.maskedAccountNumber()}"></span></p>
             <div class="alert alert-info small mb-0" th:if="${orderReturn.status.name() == 'REQUESTED'}">
                 Vui lòng chờ duyệt trước khi gửi hàng.</div>
             <div class="alert alert-info small mb-0" th:if="${orderReturn.status.name() == 'APPROVED'}">
