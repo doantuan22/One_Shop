@@ -137,9 +137,9 @@
                             <span class="os-cell-main" th:text="${row.staffName}">Nhân viên Thủ Đức</span>
                             <span class="small text-secondary" th:if="${row.staffId == null}">Tự động từ hệ thống</span>
                         </td>
-                        <td>
+                        <td th:with="fulfillmentsBase=${(areaBase != null ? areaBase : '/staff') + '/fulfillments'}">
                             <a th:if="${row.orderId != null}"
-                               th:href="@{/staff/fulfillments(orderId=${row.orderId},open=false)}"
+                               th:href="@{${fulfillmentsBase}(orderId=${row.orderId},open=false)}"
                                th:text="'Đơn #' + ${row.orderId}">Đơn #101</a>
                             <span class="text-secondary small" th:if="${row.orderId == null}">—</span>
                         </td>
