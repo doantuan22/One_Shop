@@ -110,6 +110,7 @@ final class Phase9IntegrationScenario {
         check(id.find(), "checkout result redirect"); return Long.parseLong(id.group(1));
     }
     Mixed mixed() throws Exception {
+        CodTestFixtures.ensurePriorCod(jdbc, CUSTOMER);
         // A checkout has one receiving/payment choice in V3. Create three independent real checkouts for cross-flow isolation.
         long a=place(List.of(add(1,"SIMPLE-PURIFY-150")),List.of("fulfillmentType=DELIVERY&paymentMethod=COD&receiverName=Fixture&receiverPhone=0912345678&shippingAddress=11+Test+Street+TP+Ho+Chi+Minh"));
         long b=place(List.of(add(2,"VASELINE-LIP-ORIG-48")),List.of("fulfillmentType=STORE_PICKUP&paymentMethod=ONLINE&pickupStoreId=2&receiverName=Fixture&receiverPhone=0912345678"));
@@ -292,6 +293,7 @@ final class Phase9IntegrationScenario {
     }
     void invalidCombination(String type, String method) throws Exception {
         try (var ignored = cleanup()) {
+            CodTestFixtures.ensurePriorCod(jdbc, CUSTOMER);
             long line = add(1, "SIMPLE-PURIFY-150"); var before = snapshot();
             var response = post(account(CUSTOMER), "/checkout", "cartItemIds=" + line + "&" + group(0, 1, type, method));
             check(response.statusCode() == 400 && snapshot().equals(before), "business invalid combination rejected atomically");

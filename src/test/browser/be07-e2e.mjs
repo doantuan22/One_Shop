@@ -45,7 +45,9 @@ try{
     await click(customer,'input[name="paymentMethod"][value="ONLINE"]');await until(()=>evaluate(customer,'location.search.includes("ONLINE")'),'ONLINE preview');await until(()=>has(customer,'#receiverName'),'online fields');
   }
   await field(customer,'#receiverName','Browser E2E Customer');await field(customer,'#receiverPhone','0912345678');
-  if(config.mode!=='PICKUP'){await field(customer,'#shippingAddress','1 Nguyen Trai, TP. Ho Chi Minh');await until(()=>evaluate(customer,`new URL(location.href).searchParams.get('shippingAddress')==='1 Nguyen Trai, TP. Ho Chi Minh'`),'address preview');await until(()=>has(customer,'#place-order'),'refreshed checkout');await pause(300);}
+  await until(()=>evaluate(customer,`new URL(location.href).searchParams.get('receiverPhone')==='0912345678'`),'phone preview');
+  await until(()=>evaluate(customer,`!document.querySelector('#place-order')?.disabled`),'place-order enabled');
+  if(config.mode!=='PICKUP'){await field(customer,'#shippingAddress','1 Nguyen Trai, TP. Ho Chi Minh');await until(()=>evaluate(customer,`new URL(location.href).searchParams.get('shippingAddress')==='1 Nguyen Trai, TP. Ho Chi Minh'`),'address preview');await until(()=>has(customer,'#place-order'),'refreshed checkout');await until(()=>evaluate(customer,`!document.querySelector('#place-order')?.disabled`),'place-order enabled');await pause(300);}
   // Single-source checkout: never renders split consent controls.
   if(await has(customer,'#splitCodConsent'))throw new Error('Unexpected splitCodConsent control in single-source checkout');
   await screenshot(customer,'01-checkout');await submit(customer,'#place-order');

@@ -26,6 +26,7 @@ import com.oneshop.entity.OrderFulfillment;
 import com.oneshop.entity.OrderFulfillmentStatus;
 import com.oneshop.entity.OrderFulfillmentStatusHistory;
 import com.oneshop.entity.OrderItem;
+import com.oneshop.entity.OrderOtpVerification;
 import com.oneshop.entity.OrderPaymentStatus;
 import com.oneshop.entity.OrderStatus;
 import com.oneshop.entity.OrderStatusHistory;
@@ -46,6 +47,7 @@ import com.oneshop.repository.IdempotencyKeyRepository;
 import com.oneshop.repository.OrderFulfillmentRepository;
 import com.oneshop.repository.OrderFulfillmentStatusHistoryRepository;
 import com.oneshop.repository.OrderItemRepository;
+import com.oneshop.repository.OrderOtpVerificationRepository;
 import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.OrderStatusHistoryRepository;
 import com.oneshop.repository.StoreRepository;
@@ -69,6 +71,7 @@ import com.oneshop.service.allocation.LockedAllocation;
 import com.oneshop.service.allocation.ShippingAddressValidator;
 import com.oneshop.service.allocation.ShippingFeeCalculator;
 import com.oneshop.service.allocation.StoreAllocation;
+import com.oneshop.service.cod.CodOtpService;
 import com.oneshop.service.cod.CodPolicyService;
 import com.oneshop.service.promotion.PromotionCalculator;
 import com.oneshop.service.promotion.PromotionService;
@@ -138,6 +141,8 @@ public class CheckoutServiceImpl implements CheckoutService {
     private final CodPolicyService codPolicyService;
     private final ExpressDeliveryPolicy express;
     private static final String EXPRESS_UNAVAILABLE = "Giao nhanh 2 giờ không khả dụng cho đơn hàng này.";
+    private final CodOtpService codOtpService;
+    private final OrderOtpVerificationRepository otpVerifications;
 
     public CheckoutServiceImpl(CartService cartService, StoreAllocationService allocationService,
                                PaymentService paymentService, InventoryService inventoryService,
@@ -153,7 +158,8 @@ public class CheckoutServiceImpl implements CheckoutService {
                                ShippingAddressValidator addressValidator, PromotionService promotionService,
                                StockReservationService reservations, IdempotencyKeyRepository keys,
                                AddressCatalogue catalogue, StoreProductRepository offers,
-                               CodPolicyService codPolicyService, ExpressDeliveryPolicy express) {
+                               CodPolicyService codPolicyService, ExpressDeliveryPolicy express,
+                               CodOtpService codOtpService, OrderOtpVerificationRepository otpVerifications) {
         this.express = express;
         this.catalogue = catalogue;
         this.offers = offers;
@@ -182,6 +188,8 @@ public class CheckoutServiceImpl implements CheckoutService {
         this.deadlines = deadlines;
         this.promotionService = promotionService;
         this.codPolicyService = codPolicyService;
+        this.codOtpService = codOtpService;
+        this.otpVerifications = otpVerifications;
     }
 
     // ------------------------------------------------------------------ checkout page
@@ -198,7 +206,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                                            FulfillmentType fulfillmentType, PaymentMethod paymentMethod,
                                            Long pickupStoreId, String shippingAddress, String promotionCode) {
         return preview(customerEmail, cartItemIds, fulfillmentType, paymentMethod, pickupStoreId,
-                shippingAddress, promotionCode, null);
+                shippingAddress, promotionCode, null, null);
     }
 
     private AddressCodes savedCodes(String email) {
@@ -223,7 +231,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                                            Long pickupStoreId, String shippingAddress, String promotionCode,
                                            AddressCodes selected) {
         return preview(customerEmail, cartItemIds, fulfillmentType, paymentMethod, pickupStoreId,
-                shippingAddress, promotionCode, selected, DeliveryMode.STANDARD);
+                shippingAddress, promotionCode, selected, DeliveryMode.STANDARD, null);
     }
 
     @Override
@@ -232,12 +240,24 @@ public class CheckoutServiceImpl implements CheckoutService {
                                            FulfillmentType fulfillmentType, PaymentMethod paymentMethod,
                                            Long pickupStoreId, String shippingAddress, String promotionCode,
                                            AddressCodes selected, DeliveryMode deliveryMode) {
+        return preview(customerEmail, cartItemIds, fulfillmentType, paymentMethod, pickupStoreId,
+                shippingAddress, promotionCode, selected, deliveryMode, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CheckoutPreviewResponse preview(String customerEmail, Collection<Long> cartItemIds,
+                                           FulfillmentType fulfillmentType, PaymentMethod paymentMethod,
+                                           Long pickupStoreId, String shippingAddress, String promotionCode,
+                                           AddressCodes selected, DeliveryMode deliveryMode,
+                                           String receiverPhoneOverride) {
         CartResponse selection = cartService.getSelection(customerEmail, cartItemIds);
         User user = user(customerEmail);
         var address = addressRepository.findByUserEmailOrderByDefaultAddressDescCreatedAtDesc(customerEmail).stream()
                 .findFirst();
         String receiverName = address.map(a -> a.getReceiverName()).orElse(user.getFullName());
-        String receiverPhone = address.map(a -> a.getReceiverPhone()).orElse(user.getPhone());
+        String receiverPhone = StringUtils.hasText(receiverPhoneOverride) ? receiverPhoneOverride.trim()
+                : address.map(a -> a.getReceiverPhone()).orElse(user.getPhone());
         String suggestedAddress = StringUtils.hasText(shippingAddress) ? shippingAddress.trim()
                 : address.map(a -> a.getAddressLine()).orElse(null);
 
@@ -312,7 +332,10 @@ public class CheckoutServiceImpl implements CheckoutService {
         }
         String previewDestination = type == FulfillmentType.DELIVERY
                 ? previewDestination(suggestedAddress, codes) : null;
-        String codBlockedReason = type == FulfillmentType.DELIVERY
+        CodPolicyService.Decision codDecision = type == FulfillmentType.DELIVERY
+                ? codPolicyService.decide(PaymentMethod.COD, receiverPhone, previewDestination, grandTotal, user.getId())
+                : null;
+        String codBlockedReason = codDecision == CodPolicyService.Decision.BLOCKED
                 ? codPolicyService.blockReason(PaymentMethod.COD, receiverPhone, previewDestination, grandTotal)
                 : null;
         return new CheckoutPreviewResponse(selection, receiverName, receiverPhone, suggestedAddress, type, method,
@@ -320,7 +343,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                 fee, orderCount, grandTotal, paymentProperties.getPendingTimeoutMinutes(), applied,
                 promotionProblem, promotionOptions, discount, codes, quote,
                 channelStock(selection, pickupStoreId, fast, expressAvailable ? expressPlan.stores().getFirst().storeId() : null),
-                suggestion, codBlockedReason, fast ? DeliveryMode.EXPRESS_2H : DeliveryMode.STANDARD,
+                suggestion, codBlockedReason, codDecision, fast ? DeliveryMode.EXPRESS_2H : DeliveryMode.STANDARD,
                 expressAvailable, express.quote().fee(), expressAvailable ? "Giao trong vòng 2 giờ" : null);
     }
 
@@ -532,7 +555,14 @@ public class CheckoutServiceImpl implements CheckoutService {
                                 + "Vui lòng kiểm tra và xác nhận lại.");
             }
         }
-        codPolicyService.requireCodAllowed(method, request.receiverPhone(), destination, sessionTotal);
+        CodPolicyService.Decision codDecision = codPolicyService.decide(method, request.receiverPhone(), destination,
+                sessionTotal, user.getId());
+        if (codDecision == CodPolicyService.Decision.BLOCKED) {
+            throw new BadRequestException("paymentMethod",
+                    codPolicyService.blockReason(method, request.receiverPhone(), destination, sessionTotal));
+        }
+        OrderOtpVerification verifiedCodOtp = codDecision == CodPolicyService.Decision.OTP_REQUIRED
+                ? codOtpService.requireVerified(customerEmail, key, request.receiverPhone()) : null;
 
         CheckoutSession session = new CheckoutSession();
         session.setUser(user);
@@ -549,8 +579,13 @@ public class CheckoutServiceImpl implements CheckoutService {
         if (promotion != null) {
             promotionService.commitUse(promotion, user, session);
         }
-        createOrder(session, user, request, allocation, sessionTotal, quote, codes, destination, lineByProduct, locked,
-                discount, promotion == null ? null : promotion.promotion().getCode());
+        Order createdOrder = createOrder(session, user, request, allocation, sessionTotal, quote, codes, destination,
+                lineByProduct, locked, discount, promotion == null ? null : promotion.promotion().getCode());
+        if (verifiedCodOtp != null) {
+            verifiedCodOtp.setOrder(createdOrder);
+            verifiedCodOtp.setCheckoutSession(session);
+            otpVerifications.save(verifiedCodOtp);
+        }
 
         // 6. Only the lines that were checked out leave the cart.
         cartItemRepository.deleteAll(lines);
@@ -572,10 +607,10 @@ public class CheckoutServiceImpl implements CheckoutService {
         addressRepository.save(address);
     }
 
-    private void createOrder(CheckoutSession session, User user, PlaceOrderRequest request,
-                             StoreAllocation allocation, BigDecimal total, Quote quote, AddressCodes codes, String destination,
-                             Map<Long, CartItem> lineByProduct, LockedAllocation locked, BigDecimal orderDiscount,
-                             String promotionCode) {
+    private Order createOrder(CheckoutSession session, User user, PlaceOrderRequest request,
+                              StoreAllocation allocation, BigDecimal total, Quote quote, AddressCodes codes, String destination,
+                              Map<Long, CartItem> lineByProduct, LockedAllocation locked, BigDecimal orderDiscount,
+                              String promotionCode) {
         PaymentMethod method = request.paymentMethod();
         Store onlyStore = locked.lockedStoreProducts()
                 .get(allocation.lines().get(0).storeProductId()).getStore();
@@ -664,6 +699,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         if (needsGateway) {
             paymentService.initializeOnlineAttempt(order);
         }
+        return order;
     }
 
     // ------------------------------------------------------------------ plan fingerprint

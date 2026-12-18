@@ -63,7 +63,7 @@ class AdminCodBlacklistServiceTest {
 
     @BeforeEach
     void setUp() {
-        codPolicyService = new CodPolicyService(new CodProperties(), blacklistRepository);
+        codPolicyService = new CodPolicyService(new CodProperties(), blacklistRepository, orderRepository);
         service = new AdminCodBlacklistService(blacklistRepository, codPolicyService, orderRepository, userRepository);
 
         admin = new User();

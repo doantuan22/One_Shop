@@ -85,6 +85,8 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
     @BeforeEach
     void onlyOnTheTestDatabase() {
         assumeTrue(new SeedGuardV3(jdbc).isTestDatabase(), "run with DB_NAME=oneshop_test");
+        CodTestFixtures.ensurePriorCod(jdbc, ALICE);
+        CodTestFixtures.ensurePriorCod(jdbc, BOB);
     }
 
     // ------------------------------------------------------------------ helpers

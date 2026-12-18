@@ -51,6 +51,10 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     Optional<Order> findByIdAndUserEmail(Long orderId, String email);
 
+    /** True when the account already has any non-cancelled COD Order (used to detect a first-time COD customer). */
+    boolean existsByUserIdAndPaymentMethodAndOrderStatusNot(Long userId, com.oneshop.entity.PaymentMethod paymentMethod,
+                                                            OrderStatus orderStatus);
+
     @EntityGraph(attributePaths = "store")
     List<Order> findByUserEmailOrderByCreatedAtDescIdDesc(String email);
 

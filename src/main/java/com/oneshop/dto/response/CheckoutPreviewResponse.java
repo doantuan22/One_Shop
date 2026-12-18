@@ -5,6 +5,7 @@ import com.oneshop.entity.DeliveryMode;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.service.allocation.ShippingFeeCalculator.Quote;
 import com.oneshop.entity.PaymentMethod;
+import com.oneshop.service.cod.CodPolicyService;
 import com.oneshop.service.promotion.PromotionService;
 
 import java.math.BigDecimal;
@@ -27,7 +28,8 @@ public record CheckoutPreviewResponse(CartResponse selection, String receiverNam
                                       List<PromotionService.Option> promotions, BigDecimal discountTotal,
                                       AddressCodes codes, Quote shipping,
                                       Map<Long, Stock> stock, PickupStoreOption suggestedPickup,
-                                      String codBlockedReason, DeliveryMode deliveryMode,
+                                      String codBlockedReason, CodPolicyService.Decision codDecision,
+                                      DeliveryMode deliveryMode,
                                       boolean expressAvailable, BigDecimal expressFee, String expressEta) {
 
     public record Stock(int delivery, int pickup) {}
@@ -42,11 +44,12 @@ public record CheckoutPreviewResponse(CartResponse selection, String receiverNam
                                    PromotionService.Applied appliedPromotion, String promotionProblem,
                                    List<PromotionService.Option> promotions, BigDecimal discountTotal,
                                    AddressCodes codes, Quote shipping,
-                                   Map<Long, Stock> stock, PickupStoreOption suggestedPickup) {
+                                   Map<Long, Stock> stock, PickupStoreOption suggestedPickup,
+                                   String codBlockedReason) {
         this(selection, receiverName, receiverPhone, shippingAddress, fulfillmentType, paymentMethod, pickupStoreId,
                 onlineEnabled, deliveryAvailable, deliveryBlockedReason, pickupStores, plan, planProblem,
                 shippingFeePerOrder, orderCount, grandTotal, paymentTimeoutMinutes, appliedPromotion, promotionProblem,
-                promotions, discountTotal, codes, shipping, stock, suggestedPickup, null,
+                promotions, discountTotal, codes, shipping, stock, suggestedPickup, codBlockedReason, null,
                 DeliveryMode.STANDARD, false, null, null);
     }
 
@@ -61,7 +64,7 @@ public record CheckoutPreviewResponse(CartResponse selection, String receiverNam
         this(selection, receiverName, receiverPhone, shippingAddress, fulfillmentType, paymentMethod, pickupStoreId,
                 onlineEnabled, deliveryAvailable, deliveryBlockedReason, pickupStores, plan, planProblem,
                 shippingFeePerOrder, orderCount, grandTotal, paymentTimeoutMinutes, null, null,
-                List.of(), BigDecimal.ZERO, null, null, Map.of(), null);
+                List.of(), BigDecimal.ZERO, null, null, Map.of(), null, null);
     }
 
     public boolean hasDiscount() {

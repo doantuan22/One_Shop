@@ -115,6 +115,8 @@ class CheckoutV3DatabaseIntegrationTest {
     void onlyOnTheTestDatabase() {
         assumeTrue(new SeedGuardV3(jdbc).isTestDatabase(),
                 "BE-03 integration tests write data: run with DB_NAME=oneshop_test");
+        CodTestFixtures.ensurePriorCod(jdbc, ALICE);
+        CodTestFixtures.ensurePriorCod(jdbc, BOB);
     }
 
     // ------------------------------------------------------------------ helpers

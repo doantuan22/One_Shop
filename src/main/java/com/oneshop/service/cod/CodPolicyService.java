@@ -1,9 +1,11 @@
 package com.oneshop.service.cod;
 
 import com.oneshop.config.CodProperties;
+import com.oneshop.entity.OrderStatus;
 import com.oneshop.entity.PaymentMethod;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.repository.CodBlacklistRepository;
+import com.oneshop.repository.OrderRepository;
 import com.oneshop.service.search.TextSearch;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,25 +14,39 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import java.util.HexFormat;
-import java.util.Locale;
 
 /**
  * COD anti-fraud policy core (D8): phone/address canonicalization, SHA-256 address hashing shared with admin UI,
- * blacklist matching (phone-only, address-only, or composite), and order total threshold enforcement.
+ * blacklist matching (phone-only, address-only, or composite), and the COD checkout decision.
  */
 @Service
 @Transactional(readOnly = true)
 public class CodPolicyService {
 
+    private static final String BLACKLIST_REASON =
+            "Số điện thoại hoặc địa chỉ nhận hàng hiện không hỗ trợ thanh toán khi nhận hàng (COD). "
+                    + "Vui lòng chọn thanh toán trực tuyến.";
+
+    /** What checkout does for a COD order. */
+    public enum Decision {
+        /** COD may be placed without extra verification. */
+        ALLOWED,
+        /** COD is over the threshold or the account's first COD: a verified e-mail OTP is required. */
+        OTP_REQUIRED,
+        /** COD is refused outright (blacklisted phone/address). */
+        BLOCKED
+    }
+
     private final CodProperties codProperties;
     private final CodBlacklistRepository blacklistRepository;
+    private final OrderRepository orderRepository;
 
-    public CodPolicyService(CodProperties codProperties, CodBlacklistRepository blacklistRepository) {
+    public CodPolicyService(CodProperties codProperties, CodBlacklistRepository blacklistRepository,
+                            OrderRepository orderRepository) {
         this.codProperties = codProperties;
         this.blacklistRepository = blacklistRepository;
+        this.orderRepository = orderRepository;
     }
 
     /**
@@ -105,37 +121,55 @@ public class CodPolicyService {
     }
 
     /**
-     * Returns the Vietnamese reason COD is blocked for these checkout inputs, or {@code null} when allowed or when
-     * {@code method} is not {@link PaymentMethod#COD}.
+     * True when the account has no prior non-cancelled COD Order; such first-time COD orders need OTP verification.
+     */
+    public boolean isFirstTimeCod(Long userId) {
+        if (userId == null) {
+            return true;
+        }
+        return !orderRepository.existsByUserIdAndPaymentMethodAndOrderStatusNot(userId, PaymentMethod.COD,
+                OrderStatus.CANCELLED);
+    }
+
+    /**
+     * The COD checkout decision: blacklist is always a hard block; a total over the COD threshold or a first-time COD
+     * account requires OTP verification; everything else is allowed. Non-COD methods are always ALLOWED.
+     */
+    public Decision decide(PaymentMethod method, String phone, String address, BigDecimal total, Long userId) {
+        if (method != PaymentMethod.COD) {
+            return Decision.ALLOWED;
+        }
+        if (isBlacklisted(phone, address)) {
+            return Decision.BLOCKED;
+        }
+        if (exceedsThreshold(total) || isFirstTimeCod(userId)) {
+            return Decision.OTP_REQUIRED;
+        }
+        return Decision.ALLOWED;
+    }
+
+    /**
+     * Returns the Vietnamese reason COD is hard-blocked for these checkout inputs, or {@code null} when not blocked or
+     * when {@code method} is not {@link PaymentMethod#COD}. Threshold is no longer a hard block: it needs OTP.
      */
     public String blockReason(PaymentMethod method, String phone, String address, BigDecimal total) {
         if (method != PaymentMethod.COD) {
             return null;
         }
         if (isBlacklisted(phone, address)) {
-            return "Số điện thoại hoặc địa chỉ nhận hàng hiện không hỗ trợ thanh toán khi nhận hàng (COD). "
-                    + "Vui lòng chọn thanh toán trực tuyến.";
-        }
-        if (exceedsThreshold(total)) {
-            return "Đơn hàng vượt hạn mức thanh toán khi nhận hàng (COD) tối đa "
-                    + formatVnd(codProperties.getMaxAmount()) + ". Vui lòng chọn thanh toán trực tuyến.";
+            return BLACKLIST_REASON;
         }
         return null;
     }
 
     /**
-     * Enforces COD eligibility at order placement; throws {@link BadRequestException} on {@code paymentMethod} if
-     * blocked.
+     * Enforces the hard COD block (blacklist) for {@code paymentMethod}; throws {@link BadRequestException} when
+     * blacklisted. Over-threshold COD is not refused here: {@link #decide} marks it OTP_REQUIRED.
      */
     public void requireCodAllowed(PaymentMethod method, String phone, String address, BigDecimal total) {
         String reason = blockReason(method, phone, address, total);
         if (reason != null) {
             throw new BadRequestException("paymentMethod", reason);
         }
-    }
-
-    private static String formatVnd(BigDecimal amount) {
-        DecimalFormat format = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.GERMANY));
-        return format.format(amount) + " ₫";
     }
 }

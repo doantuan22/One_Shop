@@ -8,6 +8,7 @@ import com.oneshop.entity.User;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.repository.CodBlacklistRepository;
 import com.oneshop.repository.OrderOtpVerificationRepository;
+import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.UserRepository;
 import com.oneshop.service.OtpMailSender;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,7 +59,8 @@ class CodOtpServiceTest {
         otps = mock(OrderOtpVerificationRepository.class);
         mailer = mock(OtpMailSender.class);
         properties = new CodProperties();
-        CodPolicyService codPolicy = new CodPolicyService(properties, mock(CodBlacklistRepository.class));
+        CodPolicyService codPolicy = new CodPolicyService(properties, mock(CodBlacklistRepository.class),
+                mock(OrderRepository.class));
         Clock clock = Clock.fixed(NOW.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
         service = new CodOtpService(users, otps, encoder, mailer, properties, codPolicy, clock);
 
