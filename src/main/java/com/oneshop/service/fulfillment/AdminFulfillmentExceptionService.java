@@ -289,7 +289,8 @@ public class AdminFulfillmentExceptionService {
         if (goods == GoodsStatus.RETURNED) {
             // inside this transaction the Fulfillment leaves FAILED right below, so this can run at most once
             inventory.restoreForUndeliverableFulfillment(order, part, OrderStatusWriter.abbreviate(
-                    "Hoàn tồn phần giao #" + part.getId() + " không giao được (hàng đã về chi nhánh) - Order #" + order.getId()));
+                    "Hoàn tồn phần giao #" + part.getId() + " không giao được (hàng đã về chi nhánh) - Order #" + order.getId()),
+                    admin);
             restored = true;
         }
         LocalDateTime now = LocalDateTime.now().withNano(0);

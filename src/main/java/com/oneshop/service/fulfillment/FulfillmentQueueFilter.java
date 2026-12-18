@@ -9,7 +9,7 @@ import java.time.LocalDate;
  * Optional filters of the Staff queue. {@code storeId} narrows the assigned Stores, it never widens them: a Store
  * outside the assignments is refused, not ignored. All fields are optional.
  *
- * @param openOnly only unfinished Fulfillments (CONFIRMED, PREPARING, PACKED, SHIPPING, READY_FOR_PICKUP)
+ * @param openOnly only open work (CONFIRMED, PREPARING, PACKED, SHIPPING, READY_FOR_PICKUP, FAILED, RETURNING)
  */
 public record FulfillmentQueueFilter(Long storeId, OrderFulfillmentStatus status, FulfillmentType type,
                                      Long orderId, LocalDate from, LocalDate to, boolean openOnly) {

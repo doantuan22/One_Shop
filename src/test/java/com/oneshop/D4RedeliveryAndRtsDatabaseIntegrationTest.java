@@ -32,6 +32,12 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static com.oneshop.FulfillmentFixtures.ADDRESS;
 import static com.oneshop.FulfillmentFixtures.ALICE;
@@ -117,6 +123,46 @@ class D4RedeliveryAndRtsDatabaseIntegrationTest {
                 Integer.class, fulfillmentId);
     }
 
+    private long openFulfillments() {
+        return data.asRole("admin@example.com", "ROLE_ADMIN", () -> adminOperations.getChainSummary())
+                .openFulfillments();
+    }
+
+    private long userId(String email) {
+        return jdbc.queryForObject("select user_id from users where email = ?", Long.class, email);
+    }
+
+    private List<Long> cancelRestoreActors(long orderId) {
+        return jdbc.queryForList("select staff_id from inventory_movements where reference_order_id = ? "
+                + "and type = 'CANCEL_ORDER'", Long.class, orderId);
+    }
+
+    private <T> List<Object> race(Callable<T> first, Callable<T> second) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch go = new CountDownLatch(1);
+            Future<Object> fa = pool.submit(() -> attempt(first, ready, go));
+            Future<Object> fb = pool.submit(() -> attempt(second, ready, go));
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            go.countDown();
+            return List.of(fa.get(60, TimeUnit.SECONDS), fb.get(60, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private static <T> Object attempt(Callable<T> action, CountDownLatch ready, CountDownLatch go) throws Exception {
+        ready.countDown();
+        go.await();
+        try {
+            action.call();
+            return "ok";
+        } catch (Exception ex) {
+            return ex;
+        }
+    }
+
     @Test
     @DisplayName("D4-01 SHIP requires non-blank tracking code")
     void shipRequiresTrackingCode() {
@@ -140,6 +186,7 @@ class D4RedeliveryAndRtsDatabaseIntegrationTest {
     @Test
     @DisplayName("D4-02 failed delivery retries up to 3 attempts, then moves to RETURNING (RTS)")
     void retryUpToThreeThenReturning() {
+        long openBefore = openFulfillments();
         long order = data.codDelivery(WH_HCM, SERUM, 1);
         long part = data.onlyFulfillment(order);
         act(STAFF_WH, part, FulfillmentAction.PREPARE, null);
@@ -151,6 +198,7 @@ class D4RedeliveryAndRtsDatabaseIntegrationTest {
         act(STAFF_WH, part, FulfillmentAction.FAIL_DELIVERY, "Khách vắng nhà lần 1");
         assertThat(data.fulfillmentStatus(part)).isEqualTo("FAILED");
         assertThat(data.orderStatus(order)).isEqualTo("NEEDS_ATTENTION");
+        assertThat(openFulfillments()).as("FAILED counts as open work").isEqualTo(openBefore + 1);
 
         act(STAFF_WH, part, FulfillmentAction.REDELIVER, "Hẹn khách giao lại lần 2");
         assertThat(data.fulfillmentStatus(part)).isEqualTo("PACKED");
@@ -179,6 +227,9 @@ class D4RedeliveryAndRtsDatabaseIntegrationTest {
         assertThat(data.fulfillmentStatus(part)).isEqualTo("RETURNING");
         assertThat(data.orderStatus(order)).isEqualTo("NEEDS_ATTENTION");
         assertThat(attempts(part)).isEqualTo(3);
+        assertThat(openFulfillments()).as("RETURNING counts as open work").isEqualTo(openBefore + 1);
+        assertThat(data.asStaff(STAFF_WH, () -> staff.getRecent(List.of(data.storeId(WH_HCM)), 50)))
+                .extracting(FulfillmentQueueItemResponse::fulfillmentId).contains(part);
 
         // Cannot redeliver or ship after reaching max attempts
         assertThatThrownBy(() -> act(STAFF_WH, part, FulfillmentAction.REDELIVER, "Thử giao lần 4"))
@@ -223,6 +274,7 @@ class D4RedeliveryAndRtsDatabaseIntegrationTest {
         assertThat(data.paymentStatus(order)).isEqualTo("UNPAID");
         assertThat(data.quantityAt(SERUM, WH_HCM)).isEqualTo(stockAfterOrder + 2);
         assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertThat(cancelRestoreActors(order)).containsExactly(userId(STAFF_WH));
         assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ?", Integer.class, order))
                 .isZero();
         assertThat(jdbc.queryForObject("select count(*) from order_returns", Long.class)).isEqualTo(rmaBefore);
@@ -307,5 +359,86 @@ class D4RedeliveryAndRtsDatabaseIntegrationTest {
         assertThat(jdbc.queryForObject(
                 "select count(*) from payment_refunds where order_id = ? and status = 'SIMULATED_REFUNDED'",
                 Integer.class, order)).isGreaterThanOrEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("D4-07 RTS inspection OPENED does not restore sellable stock and cancels order")
+    void rtsInspectionOpenedDoesNotRestock() {
+        long order = data.codDelivery(WH_HCM, SERUM, 2);
+        long part = data.onlyFulfillment(order);
+        int stockAfterOrder = data.quantityAt(SERUM, WH_HCM);
+
+        act(STAFF_WH, part, FulfillmentAction.PREPARE, null);
+        act(STAFF_WH, part, FulfillmentAction.PACK, null);
+        act(STAFF_WH, part, FulfillmentAction.SHIP, "TRK-OPENED-1");
+        act(STAFF_WH, part, FulfillmentAction.FAIL_DELIVERY, "Khách trả hàng nguyên kiện");
+        act(STAFF_WH, part, FulfillmentAction.START_RTS, "Chuyển hoàn về kho kiểm tra");
+        assertThat(data.fulfillmentStatus(part)).isEqualTo("RETURNING");
+
+        data.asStaff(STAFF_WH, () -> staff.confirmRtsReturn(part, OrderReturnCondition.OPENED, "Hộp đã bóc seal"));
+
+        assertThat(data.fulfillmentStatus(part)).isEqualTo("CANCELLED");
+        assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
+        assertThat(data.paymentStatus(order)).isEqualTo("UNPAID");
+        assertThat(data.quantityAt(SERUM, WH_HCM)).isEqualTo(stockAfterOrder);
+        assertThat(data.cancelRestores(order)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ?", Integer.class, order))
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("D4-08 concurrent RTS confirmations: only one succeeds, stock restored once")
+    void concurrentRtsInspectionRestoresOnce() throws Exception {
+        long order = data.codDelivery(WH_HCM, SERUM, 2);
+        long part = data.onlyFulfillment(order);
+        int stockAfterOrder = data.quantityAt(SERUM, WH_HCM);
+
+        act(STAFF_WH, part, FulfillmentAction.PREPARE, null);
+        act(STAFF_WH, part, FulfillmentAction.PACK, null);
+        act(STAFF_WH, part, FulfillmentAction.SHIP, "TRK-RACE-1");
+        act(STAFF_WH, part, FulfillmentAction.FAIL_DELIVERY, "Khách từ chối nhận hàng");
+        act(STAFF_WH, part, FulfillmentAction.START_RTS, "Chuyển hoàn về kho");
+        assertThat(data.fulfillmentStatus(part)).isEqualTo("RETURNING");
+
+        List<Object> outcomes = race(
+                () -> {
+                    data.asStaff(STAFF_WH, () -> staff.confirmRtsReturn(part, OrderReturnCondition.SEALED, "Kiểm hàng lần 1"));
+                    return null;
+                },
+                () -> {
+                    data.asStaff(STAFF_WH, () -> staff.confirmRtsReturn(part, OrderReturnCondition.SEALED, "Kiểm hàng lần 2"));
+                    return null;
+                });
+
+        assertThat(outcomes).filteredOn("ok"::equals).hasSize(1);
+        assertThat(outcomes).filteredOn(r -> !"ok".equals(r)).hasSize(1)
+                .allMatch(FulfillmentConflictException.class::isInstance);
+        assertThat(data.fulfillmentStatus(part)).isEqualTo("CANCELLED");
+        assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
+        assertThat(data.quantityAt(SERUM, WH_HCM)).isEqualTo(stockAfterOrder + 2);
+        assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertThat(cancelRestoreActors(order)).containsExactly(userId(STAFF_WH));
+        assertThat(jdbc.queryForObject("select count(*) from order_fulfillment_status_history where fulfillment_id = ? "
+                + "and new_status = 'CANCELLED'", Integer.class, part)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("D4-09 Admin undeliverable RETURNED records the administrator on the CANCEL_ORDER movement")
+    void adminUndeliverableReturnedRecordsAdminActor() {
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
+        long part = data.onlyFulfillment(order);
+        act(STAFF_WH, part, FulfillmentAction.PREPARE, null);
+        act(STAFF_WH, part, FulfillmentAction.PACK, null);
+        act(STAFF_WH, part, FulfillmentAction.SHIP, "TRK-ADMIN-1");
+        act(STAFF_WH, part, FulfillmentAction.FAIL_DELIVERY, "Khách không nhận hàng");
+        assertThat(data.fulfillmentStatus(part)).isEqualTo("FAILED");
+
+        data.asRole("admin@example.com", "ROLE_ADMIN", () -> exceptions.markUndeliverable(order, part,
+                AdminFulfillmentExceptionService.GoodsStatus.RETURNED, "Hàng đã về kho kiểm tra"));
+
+        assertThat(data.fulfillmentStatus(part)).isEqualTo("CANCELLED");
+        assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
+        assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertThat(cancelRestoreActors(order)).containsExactly(userId("admin@example.com"));
     }
 }

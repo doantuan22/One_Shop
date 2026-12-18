@@ -109,18 +109,26 @@ public class InventoryServiceImpl implements InventoryService {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void restoreForCancelledOrder(Order order, String note) {
-        restoreLines(order, orderItemRepository.findByOrderId(order.getId()), note);
+        restoreLines(order, orderItemRepository.findByOrderId(order.getId()), note, null);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void restoreForUndeliverableFulfillment(Order order, com.oneshop.entity.OrderFulfillment fulfillment,
                                                    String note) {
+        restoreForUndeliverableFulfillment(order, fulfillment, note, null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void restoreForUndeliverableFulfillment(Order order, com.oneshop.entity.OrderFulfillment fulfillment,
+                                                   String note, User actor) {
         if (fulfillment == null || fulfillment.getId() == null || fulfillment.getOrder() == null
                 || !fulfillment.getOrder().getId().equals(order.getId())) {
             throw new BadRequestException("Phần giao không thuộc đơn hàng cần hoàn tồn.");
         }
-        restoreLines(order, orderItemRepository.findByFulfillmentIdInOrderByIdAsc(List.of(fulfillment.getId())), note);
+        restoreLines(order, orderItemRepository.findByFulfillmentIdInOrderByIdAsc(List.of(fulfillment.getId())), note,
+                actor);
     }
 
     @Override
@@ -158,7 +166,7 @@ public class InventoryServiceImpl implements InventoryService {
         movementRepository.save(movement);
     }
 
-    private void restoreLines(Order order, List<OrderItem> lines, String note) {
+    private void restoreLines(Order order, List<OrderItem> lines, String note, User actor) {
         if (!StringUtils.hasText(note) || note.length() > 500) {
             throw new BadRequestException("Ghi chú hoàn tồn cần có nội dung và tối đa 500 ký tự.");
         }
@@ -198,7 +206,7 @@ public class InventoryServiceImpl implements InventoryService {
             movement.setQuantityChange(item.getQuantity());
             movement.setQuantityAfter(after);
             movement.setReferenceOrder(order);
-            movement.setStaff(null);
+            movement.setStaff(actor);
             movement.setNote(note);
             movementRepository.save(movement);
         }
