@@ -19,6 +19,8 @@ public class SiteMeshConfig {
 
     public static final String CLIENT_DECORATOR_PATH = "/decorators/client";
     public static final String STAFF_DECORATOR_PATH = "/decorators/staff";
+    public static final String WAREHOUSE_DECORATOR_PATH = "/decorators/warehouse";
+    public static final String STORE_DECORATOR_PATH = "/decorators/store";
     public static final String ADMIN_DECORATOR_PATH = "/decorators/admin";
 
     /** Runs after Spring Security (order -100) so that security redirects and 401/403 are never decorated. */
@@ -45,6 +47,12 @@ public class SiteMeshConfig {
                     .addDecoratorPath("/staff", STAFF_DECORATOR_PATH)
                     .addDecoratorPath("/staff/*", STAFF_DECORATOR_PATH)
                     .addDecoratorPath("/staff/**", STAFF_DECORATOR_PATH)
+                    .addDecoratorPath("/warehouse", WAREHOUSE_DECORATOR_PATH)
+                    .addDecoratorPath("/warehouse/*", WAREHOUSE_DECORATOR_PATH)
+                    .addDecoratorPath("/warehouse/**", WAREHOUSE_DECORATOR_PATH)
+                    .addDecoratorPath("/store", STORE_DECORATOR_PATH)
+                    .addDecoratorPath("/store/*", STORE_DECORATOR_PATH)
+                    .addDecoratorPath("/store/**", STORE_DECORATOR_PATH)
                     .addDecoratorPath("/admin", ADMIN_DECORATOR_PATH)
                     .addDecoratorPath("/admin/*", ADMIN_DECORATOR_PATH)
                     .addDecoratorPath("/admin/**", ADMIN_DECORATOR_PATH)

@@ -644,7 +644,7 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         long part = data.onlyFulfillment(order);
         failDelivery(STAFF_WH, part, "Khách vắng nhà");
 
-        for (String[] who : new String[][] {{STAFF_THUDUC, "ROLE_STAFF"}, {ALICE, "ROLE_CUSTOMER"}}) {
+        for (String[] who : new String[][] {{STAFF_THUDUC, "ROLE_STORE_STAFF"}, {ALICE, "ROLE_CUSTOMER"}}) {
             assertThatThrownBy(() -> data.asRole(who[0], who[1], () -> exceptions.getException(order)))
                     .isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> data.asRole(who[0], who[1], () -> exceptions.redeliver(order, part, true, "Thử với vai trò " + who[1])))

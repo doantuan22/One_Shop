@@ -40,7 +40,7 @@ class LayoutsIntegrationTest extends AbstractIntegrationTest {
 
     @BeforeEach
     void users() {
-        staffToken = tokenFor("staff@oneshop.test", RoleName.STAFF);
+        staffToken = tokenFor("staff@oneshop.test", RoleName.STORE_STAFF);
         adminToken = tokenFor("admin@oneshop.test", RoleName.ADMIN);
         // the Staff of these tests is assigned to one Store (the unassigned case is in AccessControlIntegrationTest)
         when(storeService.getAssignedStores("staff@oneshop.test")).thenReturn(List.of(STORE));

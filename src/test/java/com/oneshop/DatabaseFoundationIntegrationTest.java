@@ -100,7 +100,7 @@ class DatabaseFoundationIntegrationTest {
     @Test
     @Transactional(readOnly = true)
     void seedDataIsReadThroughJpa() {
-        assertThat(roleRepository.count()).isEqualTo(3);
+        assertThat(roleRepository.count()).isEqualTo(7);
         assertThat(storeRepository.count()).isGreaterThanOrEqualTo(3);
         assertThat(storeService.getActiveStores()).isNotEmpty()
                 .allSatisfy(store -> assertThat(store.status()).isEqualTo(ActiveStatus.ACTIVE));

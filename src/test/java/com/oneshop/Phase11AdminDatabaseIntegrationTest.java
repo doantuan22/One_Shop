@@ -146,7 +146,7 @@ class Phase11AdminDatabaseIntegrationTest {
         assertThat(scenario.scope().equals(scope)).isTrue();
     }
     @Test void newAdminServicesEnforceRoleEvenWithoutHttp() {
-        for (String role : List.of("CUSTOMER", "STAFF")) {
+        for (String role : List.of("CUSTOMER", "STORE_STAFF")) {
             assertThatThrownBy(() -> as(CUSTOMER, role, () -> operations.getOrders(null, 0))).isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> as(CUSTOMER, role, () -> users.getUsers(null, 0))).isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> as(CUSTOMER, role, () -> assignments.assign(new StaffAssignmentRequest(user(STAFF), 2L, ActiveStatus.ACTIVE)))).isInstanceOf(AccessDeniedException.class);
@@ -227,6 +227,14 @@ class Phase11AdminDatabaseIntegrationTest {
                     + ")", columns.stream().map(original::get).toArray());
         }
     }
+    @Test void csAgentIsReservedInactiveAndCannotBeCreatedOrSelected() throws Exception {
+        var before = rows("users");
+        String email = "cs." + UUID.randomUUID() + "@example.com";
+        assertThat(post("/admin/users", "email=" + email + "&fullName=CS+Agent&role=CS_AGENT&status=ACTIVE&password=Phase11@123").statusCode()).isEqualTo(200);
+        assertThat(scalar("select count(*) from users where email=?", email)).isZero();
+        assertThat(page("/admin/users/new")).doesNotContain("value=\"CS_AGENT\"").contains("STORE_STAFF", "WAREHOUSE_STAFF");
+        assertThat(rows("users").equals(before)).isTrue();
+    }
     @Test void assignmentsRejectCustomerAdminInactiveStaffAndInactiveStore() throws Exception {
         long staff = user(STAFF);
         for (String body : List.of("userId=" + user(CUSTOMER) + "&storeId=2&status=ACTIVE",
@@ -235,27 +243,27 @@ class Phase11AdminDatabaseIntegrationTest {
             assertThat(post("/admin/staff-assignments", body).statusCode()).isEqualTo(200);
             assertThat(rows("staff_store_assignments").equals(before)).isTrue();
         }
-        assertThat(post("/admin/users/" + staff, userForm(staff, "STAFF", "INACTIVE")).statusCode()).isEqualTo(302);
+        assertThat(post("/admin/users/" + staff, userForm(staff, "STORE_STAFF", "INACTIVE")).statusCode()).isEqualTo(302);
         assertThat(post("/admin/staff-assignments", "userId=" + staff + "&storeId=2&status=ACTIVE").statusCode()).isEqualTo(200);
     }
     @Test void userCreateUsesBcryptAndNeverRendersPasswordOrHash() throws Exception {
         String email = "phase11." + UUID.randomUUID() + "@example.com";
         String password = "Phase11@123";
-        assertThat(post("/admin/users", "email=" + email + "&fullName=Phase11+Staff&phone=0912345678&role=STAFF&status=ACTIVE&password=" + password).statusCode()).isEqualTo(302);
+        assertThat(post("/admin/users", "email=" + email + "&fullName=Phase11+Staff&phone=0912345678&role=STORE_STAFF&status=ACTIVE&password=" + password).statusCode()).isEqualTo(302);
         long id = user(email);
         String hash = jdbc.queryForObject("select password_hash from users where user_id=?", String.class, id);
         assertThat(encoder.matches(password, hash)).isTrue();
         assertThat(page("/admin/users/" + id + "/edit")).contains(email).doesNotContain(password, hash, "name=\"password\"");
-        assertThat(page("/admin/users?role=STAFF")).doesNotContain(hash, password);
+        assertThat(page("/admin/users?role=STORE_STAFF")).doesNotContain(hash, password);
         assertThat(post("/admin/staff-assignments", "userId=" + id + "&storeId=2&status=ACTIVE").statusCode()).isEqualTo(302);
     }
     @Test void invalidUserFormsDuplicateEmailAndInvalidEnumDoNotWriteOrReflectPassword() throws Exception {
         var before = rows("users");
-        assertThat(post("/admin/users", "email=bad&fullName=&role=STAFF&status=ACTIVE&password=secret").statusCode()).isEqualTo(200);
-        var duplicate = post("/admin/users", "email=" + STAFF + "&fullName=Duplicate&role=STAFF&status=ACTIVE&password=Phase11@123");
+        assertThat(post("/admin/users", "email=bad&fullName=&role=STORE_STAFF&status=ACTIVE&password=secret").statusCode()).isEqualTo(200);
+        var duplicate = post("/admin/users", "email=" + STAFF + "&fullName=Duplicate&role=STORE_STAFF&status=ACTIVE&password=Phase11@123");
         assertThat(duplicate.statusCode()).isEqualTo(200); assertThat(duplicate.body()).doesNotContain("Phase11@123");
         assertThat(post("/admin/users", "email=new@example.com&fullName=New&role=ROOT&status=ACTIVE&password=Phase11@123").statusCode()).isEqualTo(200);
-        assertThat(post("/admin/users", "email=new@example.com&fullName=New&role=STAFF&status=ACTIVE&password=x").statusCode()).isEqualTo(200);
+        assertThat(post("/admin/users", "email=new@example.com&fullName=New&role=STORE_STAFF&status=ACTIVE&password=x").statusCode()).isEqualTo(200);
         assertThat(rows("users").equals(before)).isTrue();
     }
     @Test void userRoleStatusChangesRevokeOldJwtAndDoNotRestoreOldAssignments() throws Exception {
@@ -263,11 +271,11 @@ class Phase11AdminDatabaseIntegrationTest {
         assertThat(post("/admin/users/" + staff, userForm(staff, "CUSTOMER", "ACTIVE")).statusCode()).isEqualTo(302);
         assertThat(scenario.get("/staff/orders", staffCookie).statusCode()).isEqualTo(403);
         assertThat(scalar("select count(*) from staff_store_assignments where user_id=? and status='ACTIVE'", staff)).isZero();
-        assertThat(post("/admin/users/" + staff, userForm(staff, "STAFF", "ACTIVE")).statusCode()).isEqualTo(302);
+        assertThat(post("/admin/users/" + staff, userForm(staff, "STORE_STAFF", "ACTIVE")).statusCode()).isEqualTo(302);
         assertThat(scenario.get("/staff/orders", staffCookie).statusCode()).isEqualTo(403);
         assertThat(post("/admin/staff-assignments/" + assignment() + "/status", "status=ACTIVE").statusCode()).isEqualTo(302);
         assertThat(scenario.get("/staff/orders", staffCookie).statusCode()).isEqualTo(200);
-        assertThat(post("/admin/users/" + staff, userForm(staff, "STAFF", "INACTIVE")).statusCode()).isEqualTo(302);
+        assertThat(post("/admin/users/" + staff, userForm(staff, "STORE_STAFF", "INACTIVE")).statusCode()).isEqualTo(302);
         assertThat(scenario.get("/staff/orders", staffCookie).statusCode()).isEqualTo(302);
     }
     @Test void userCannotChangeEmailPasswordOrDisableOwnAdmin() throws Exception {
@@ -323,18 +331,18 @@ class Phase11AdminDatabaseIntegrationTest {
                     + " select ?,?,category_id,brand_id,'ACTIVE' from products order by product_id limit 1", "P11-" + UUID.randomUUID(), "Phase11 pagination " + i);
             jdbc.update("insert into store_products(store_id,product_id,price,quantity,status) values(1,?,1000,7,'ACTIVE')", p);
             jdbc.update("insert into reviews(user_id,product_id,rating,comment,status) values(?,?,5,'Phase11 pagination','ACTIVE')", user(CUSTOMER), p);
-            var u = asAdmin(() -> users.create(new AdminUserRequest("p11." + UUID.randomUUID() + "@example.com", null, "Phase11 Staff", "", RoleName.STAFF, ActiveStatus.ACTIVE, "Phase11@123")));
+            var u = asAdmin(() -> users.create(new AdminUserRequest("p11." + UUID.randomUUID() + "@example.com", null, "Phase11 Staff", "", RoleName.STORE_STAFF, ActiveStatus.ACTIVE, "Phase11@123")));
             asAdmin(() -> assignments.assign(new StaffAssignmentRequest(u.id(), 1L, ActiveStatus.ACTIVE)));
         }
         var ids = orderIds(1L);
         assertThat(ids(page("/admin/orders?storeId=1"), "data-order-id")).containsExactlyElementsOf(ids.stream().limit(20).toList());
         assertThat(ids(page("/admin/orders?storeId=1&page=1"), "data-order-id")).containsExactlyElementsOf(ids.stream().skip(20).limit(20).toList());
         assertThat(page("/admin/orders?storeId=1")).contains("storeId=1", "page=1", "id=\"order-count\">" + ids.size() + "</strong>");
-        for (String path : List.of("/admin/inventory?storeId=1", "/admin/users?role=STAFF", "/admin/staff-assignments?storeId=1", "/admin/reviews")) {
+        for (String path : List.of("/admin/inventory?storeId=1", "/admin/users?role=STORE_STAFF", "/admin/staff-assignments?storeId=1", "/admin/reviews")) {
             assertThat(page(path)).contains("page=1");
             assertThat(page(path + (path.contains("?") ? "&" : "?") + "page=1")).contains("page=0");
         }
-        assertThat(asAdmin(() -> users.getUsers(RoleName.STAFF, 0)).getTotalElements()).isGreaterThan(23);
+        assertThat(asAdmin(() -> users.getUsers(RoleName.STORE_STAFF, 0)).getTotalElements()).isGreaterThan(23);
     }
     @Test void reviewManagementOnlyChangesVisibilityAndEscapesContent() throws Exception {
         long id = scalar("select min(review_id) from reviews");
@@ -363,7 +371,7 @@ class Phase11AdminDatabaseIntegrationTest {
             assertThat(row.lowStockRows()).isEqualTo(scalar("select count(*) from store_products where store_id=? and status='ACTIVE' and quantity between 1 and 5", id));
             assertThat(row.outOfStockRows()).isEqualTo(scalar("select count(*) from store_products where store_id=? and status='ACTIVE' and quantity=0", id));
             assertThat(row.assignedStaff()).isEqualTo(scalar("select count(*) from staff_store_assignments a join users u on u.user_id=a.user_id join roles r on r.role_id=u.role_id"
-                    + " join stores s on s.store_id=a.store_id where a.store_id=? and a.status='ACTIVE' and u.status='ACTIVE' and r.name='STAFF' and s.status='ACTIVE'", id));
+                    + " join stores s on s.store_id=a.store_id where a.store_id=? and a.status='ACTIVE' and u.status='ACTIVE' and r.name IN ('WAREHOUSE_MANAGER','WAREHOUSE_STAFF','STORE_MANAGER','STORE_STAFF') and s.status='ACTIVE'", id));
         }
         assertThat(ids(page("/admin"), "data-overview-store-id")).hasSize(result.size());
         assertThat(ids(page("/admin?storeId=2"), "data-overview-store-id")).containsExactly(2L);

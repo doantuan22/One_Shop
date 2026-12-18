@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org"
       xmlns:sec="http://www.thymeleaf.org/extras/springsecurity6">
 <body>
@@ -642,7 +642,7 @@
                                 </div>
                                 <div class="mt-1">
                                     <span class="badge badge-coral-subtle rounded-pill" sec:authorize="hasRole('CUSTOMER')">Khách hàng</span>
-                                    <span class="badge bg-primary-subtle text-primary rounded-pill" sec:authorize="hasRole('STAFF')">Nhân viên</span>
+                                    <span class="badge bg-primary-subtle text-primary rounded-pill" sec:authorize="hasAnyRole('STORE_STAFF','STORE_MANAGER','WAREHOUSE_STAFF','WAREHOUSE_MANAGER')">Nhân viên</span>
                                     <span class="badge bg-danger-subtle text-danger rounded-pill" sec:authorize="hasRole('ADMIN')">Quản trị viên</span>
                                 </div>
                             </div>
@@ -671,7 +671,7 @@
                         </li>
 
                         <!-- Menu Item: Khu vực nhân viên (Staff) -->
-                        <li sec:authorize="hasRole('STAFF')">
+                        <li sec:authorize="hasAnyRole('STORE_STAFF','STORE_MANAGER','WAREHOUSE_STAFF','WAREHOUSE_MANAGER')">
                             <a class="os-account-menu-item" th:href="@{/staff}">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
@@ -746,7 +746,7 @@
                             <div class="text-muted small text-truncate" th:text="${currentUser != null ? currentUser.email : #authentication.name}">email@example.com</div>
                             <div class="mt-1">
                                 <span class="badge badge-coral-subtle rounded-pill" sec:authorize="hasRole('CUSTOMER')">Khách hàng</span>
-                                <span class="badge bg-primary-subtle text-primary rounded-pill" sec:authorize="hasRole('STAFF')">Nhân viên</span>
+                                <span class="badge bg-primary-subtle text-primary rounded-pill" sec:authorize="hasAnyRole('STORE_STAFF','STORE_MANAGER','WAREHOUSE_STAFF','WAREHOUSE_MANAGER')">Nhân viên</span>
                                 <span class="badge bg-danger-subtle text-danger rounded-pill" sec:authorize="hasRole('ADMIN')">Quản trị viên</span>
                             </div>
                         </div>
@@ -769,7 +769,7 @@
                             <span>Đơn hàng của tôi</span>
                         </a>
                     </li>
-                    <li sec:authorize="hasRole('STAFF')">
+                    <li sec:authorize="hasAnyRole('STORE_STAFF','STORE_MANAGER','WAREHOUSE_STAFF','WAREHOUSE_MANAGER')">
                         <a class="os-account-menu-item" th:href="@{/staff}">
                             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
@@ -865,7 +865,7 @@
                             </svg>
                             <span>Đơn hàng của tôi</span>
                         </a>
-                        <a class="nav-role-badge nav-role-staff justify-content-center" th:href="@{/staff}" sec:authorize="hasRole('STAFF')">
+                        <a class="nav-role-badge nav-role-staff justify-content-center" th:href="@{/staff}" sec:authorize="hasAnyRole('STORE_STAFF','STORE_MANAGER','WAREHOUSE_STAFF','WAREHOUSE_MANAGER')">
                             <span>Khu vực nhân viên</span>
                         </a>
                         <a class="nav-role-badge nav-role-admin justify-content-center" th:href="@{/admin}" sec:authorize="hasRole('ADMIN')">

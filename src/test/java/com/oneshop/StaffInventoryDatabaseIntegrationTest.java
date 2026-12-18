@@ -68,7 +68,7 @@ class StaffInventoryDatabaseIntegrationTest {
     private <T> T as(String email, Supplier<T> action) {
         var previous = SecurityContextHolder.getContext(); var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(email, null,
-                List.of(new SimpleGrantedAuthority("ROLE_STAFF")))); SecurityContextHolder.setContext(context);
+                List.of(new SimpleGrantedAuthority("ROLE_STORE_STAFF")))); SecurityContextHolder.setContext(context);
         try { return action.get(); } finally { SecurityContextHolder.setContext(previous); }
     }
     private long scalar(String sql, Object... args) { return jdbc.queryForObject(sql, Long.class, args); }

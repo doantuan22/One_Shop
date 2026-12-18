@@ -4,11 +4,9 @@ import com.oneshop.dto.request.ReviewRequest;
 import com.oneshop.dto.response.ProductReviewsResponse;
 import com.oneshop.dto.response.ReviewResponse;
 import com.oneshop.dto.response.ReviewableItemResponse;
-import com.oneshop.dto.response.StaffReviewResponse;
-import org.springframework.data.domain.Page;
 import java.util.List;
 
-/** V3-BE-06: one review per received OrderItem; Staff Reply authority follows its verified Fulfillment Store. */
+/** V3-BE-06: one review per received OrderItem. Admin (and CS_AGENT at P2) replies to reviews. */
 public interface ReviewService {
     /** Customer identity comes from authentication. Optional orderId/productId are checked context, never authority. */
     ReviewResponse submit(String email, ReviewRequest request, Long orderId);
@@ -16,8 +14,6 @@ public interface ReviewService {
     boolean canReview(String emailOrNull, Long productId);
     List<ReviewableItemResponse> getProductReviewItems(String emailOrNull, Long productId);
     List<ReviewableItemResponse> getOrderReviewItems(String email, Long orderId);
-    Page<StaffReviewResponse> getStaffReviews(int page);
-    StaffReviewResponse getStaffReview(Long id);
-    /** Staff with a current ACTIVE assignment only. Admin moderates but cannot reply (OPEN-06 decided). */
+    /** P0: ADMIN replies without a Store assignment (CS_AGENT at P2). */
     void reply(Long reviewId, String text);
 }

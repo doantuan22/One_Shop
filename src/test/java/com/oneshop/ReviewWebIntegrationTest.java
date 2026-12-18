@@ -19,6 +19,7 @@ import com.oneshop.entity.PaymentMethod;
 import com.oneshop.entity.Role;
 import com.oneshop.entity.RoleName;
 import com.oneshop.entity.User;
+import com.oneshop.entity.VisibilityStatus;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.security.jwt.JwtService;
 import com.oneshop.security.service.CustomUserDetailsService;
@@ -111,7 +112,7 @@ class ReviewWebIntegrationTest extends AbstractIntegrationTest {
         assertThat(guest.statusCode()).isEqualTo(302);
         assertThat(location(guest)).endsWith("/login");
 
-        for (RoleName role : List.of(RoleName.STAFF, RoleName.ADMIN)) {
+        for (RoleName role : List.of(RoleName.STORE_STAFF, RoleName.ADMIN)) {
             String email = role.name().toLowerCase() + "@oneshop.test";
             assertThat(postReview(cookieOf(email, role), "productId=1&rating=5").statusCode())
                     .as(role.name()).isEqualTo(403);
@@ -253,69 +254,65 @@ class ReviewWebIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void staffWithoutAssignmentIsStoppedBeforeTheReplyController() throws Exception {
-        String jwt = cookieOf(STAFF, RoleName.STAFF);
-        when(storeService.getAssignedStores(STAFF)).thenReturn(List.of());
+    void staffReviewRoutesAreRemoved() throws Exception {
+        String staff = cookieOf(STAFF, RoleName.STORE_STAFF);
+        when(storeService.getAssignedStores(STAFF)).thenReturn(List.of(thuDuc()));
 
-        HttpResponse<String> response = postTo(jwt, "/staff/reviews/9/reply", "reply=Cam+on");
-
-        assertThat(response.statusCode()).isEqualTo(403);
+        assertThat(get("/staff/reviews/9", "Cookie", staff).statusCode()).isEqualTo(404);
+        assertThat(postTo(staff, "/staff/reviews/9/reply", "reply=Cam+on").statusCode()).isEqualTo(404);
         verify(reviewService, never()).reply(any(), any());
     }
 
     @Test
-    void assignedStaffReplyReachesTheServiceWithTheTextOnlyAndIsSentBackToTheList() throws Exception {
-        String jwt = cookieOf(STAFF, RoleName.STAFF);
-        when(storeService.getAssignedStores(STAFF)).thenReturn(List.of(thuDuc()));
+    void adminReplyReachesTheServiceWithTheTextOnlyAndIsSentBackToTheList() throws Exception {
+        String jwt = cookieOf(ADMIN, RoleName.ADMIN);
 
         // the body tries to choose the Store/Order: the controller reads only the text and the page number
-        HttpResponse<String> ok = postTo(jwt, "/staff/reviews/9/reply", "reply=Cam+on&page=2&storeId=77&orderId=5");
+        HttpResponse<String> ok = postTo(jwt, "/admin/reviews/9/reply", "reply=Xin+loi&page=1&storeId=77&orderId=5");
 
         assertThat(ok.statusCode()).isEqualTo(302);
-        assertThat(location(ok)).isEqualTo("/staff/reviews?page=2&replied");
-        verify(reviewService).reply(eq(9L), eq("Cam on"));
+        assertThat(location(ok)).isEqualTo("/admin/reviews?page=1&replied");
+        verify(reviewService).reply(eq(9L), eq("Xin loi"));
 
         org.mockito.Mockito.doThrow(new BadRequestException("reply", "Vui lòng nhập nội dung phản hồi."))
                 .when(reviewService).reply(eq(10L), any());
-        HttpResponse<String> bad = postTo(jwt, "/staff/reviews/10/reply", "reply=+++");
-        assertThat(location(bad)).isEqualTo("/staff/reviews?page=0&replyError=invalid");
+        HttpResponse<String> bad = postTo(jwt, "/admin/reviews/10/reply", "reply=+++");
+        assertThat(location(bad)).isEqualTo("/admin/reviews?page=0&replyError=invalid");
     }
 
     @Test
-    void staffReviewListRendersTheReplyFormAndEscapesContent() throws Exception {
-        String jwt = cookieOf(STAFF, RoleName.STAFF);
-        when(storeService.getAssignedStores(STAFF)).thenReturn(List.of(thuDuc()));
-        when(reviewService.getStaffReviews(0)).thenReturn(new PageImpl<>(List.of(
-                new StaffReviewResponse(9L, "Phạm Thu Hà", 3L, "SIMPLE-PURIFY-150", "Cocoon Serum", 5,
-                        "Tốt <img src=x>", LocalDateTime.now(), 5L, "OneShop Thủ Đức",
-                        "Cảm ơn <script>1</script>", LocalDateTime.now()))));
+    void adminReviewListRendersTheReplyForm() throws Exception {
+        String jwt = cookieOf(ADMIN, RoleName.ADMIN);
+        when(adminReviewService.getReviews(0, null, null, null))
+                .thenReturn(new PageImpl<>(List.of(new com.oneshop.dto.response.AdminReviewResponse(9L, "Phạm Thu Hà",
+                        "khach@oneshop.test", 3L, "SIMPLE-PURIFY-150", "Cocoon Serum", 5, "Tốt <img src=x>",
+                        VisibilityStatus.ACTIVE, LocalDateTime.now(), 5L, "OneShop Thủ Đức", "Cảm ơn <script>1</script>",
+                        LocalDateTime.now(), 5L, null, null))));
+        when(adminReviewService.stats()).thenReturn(new com.oneshop.service.AdminReviewService.AdminReviewStats(1, 0, 0));
 
-        String html = get("/staff/reviews", "Cookie", jwt).body();
+        String html = get("/admin/reviews", "Cookie", jwt).body();
 
-        assertThat(html).contains("data-review-id=\"9\"", "Đơn #5", "action=\"/staff/reviews/9/reply\"",
-                "name=\"_csrf\"", "Cảm ơn &lt;script&gt;1&lt;/script&gt;", "Tốt &lt;img src=x&gt;");
+        assertThat(html).contains("data-review-id=\"9\"", "action=\"/admin/reviews/9/reply\"", "name=\"_csrf\"",
+                "Cảm ơn &lt;script&gt;1&lt;/script&gt;", "Tốt &lt;img src=x&gt;");
         assertThat(html).doesNotContain("<script>1</script>").doesNotContain("<img src=x>");
     }
 
     @Test
-    void customerAndGuestCannotUseTheStaffReviewRoutes() throws Exception {
+    void customerAndGuestCannotReplyOrUseStaffReviewRoutes() throws Exception {
         String customer = cookieOf(CUSTOMER, RoleName.CUSTOMER);
 
         assertThat(get("/staff/reviews", "Cookie", customer).statusCode()).isEqualTo(403);
         assertThat(postTo(customer, "/staff/reviews/9/reply", "reply=hi").statusCode()).isEqualTo(403);
+        assertThat(postTo(customer, "/admin/reviews/9/reply", "reply=hi").statusCode()).isEqualTo(403);
         assertThat(get("/staff/reviews").statusCode()).isEqualTo(302);
         verify(reviewService, never()).reply(any(), any());
     }
 
     @Test
-    void adminReplyUsesTheSameServiceAndIsCsrfProtected() throws Exception {
+    void adminReplyIsCsrfProtected() throws Exception {
         String jwt = cookieOf(ADMIN, RoleName.ADMIN);
 
-        HttpResponse<String> ok = postTo(jwt, "/admin/reviews/9/reply", "reply=Xin+loi&page=1");
-        // OPEN-06: Admin now moderates only; retain this test case's identity for baseline comparison.
-        assertThat(ok.statusCode()).isEqualTo(403);
-        verify(reviewService, never()).reply(any(), any());
-
         assertThat(post("/admin/reviews/9/reply", FORM, "reply=x", "Cookie", jwt).statusCode()).isEqualTo(403);
+        verify(reviewService, never()).reply(any(), any());
     }
 }

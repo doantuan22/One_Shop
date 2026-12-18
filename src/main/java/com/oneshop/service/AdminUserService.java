@@ -80,7 +80,8 @@ public class AdminUserService {
     public AdminUserResponse getUser(Long id) { return response(user(id)); }
 
     public List<AdminUserResponse> getStaffAccounts() {
-        return users.findByRoleNameOrderByFullNameAscIdAsc(RoleName.STAFF).stream().map(AdminUserService::response).toList();
+        return users.findByRoleNameInOrderByFullNameAscIdAsc(RoleName.staffRoles()).stream()
+                .map(AdminUserService::response).toList();
     }
 
     @Transactional
@@ -123,9 +124,10 @@ public class AdminUserService {
                 && (request.role() != RoleName.ADMIN || request.status() != ActiveStatus.ACTIVE)) {
             throw new BadRequestException("Không thể tự tắt tài khoản hoặc bỏ quyền Admin đang sử dụng.");
         }
-        // The same User lock serializes assignment creation and role changes. Leaving STAFF revokes rows;
-        // changing back to STAFF never silently restores an earlier assignment.
-        if (user.getRole().getName() == RoleName.STAFF && request.role() != RoleName.STAFF) {
+        // The same User lock serializes assignment creation and role changes. Leaving a staff role (or moving
+        // between staff roles) revokes rows; changing back never silently restores an earlier assignment.
+        RoleName oldRole = user.getRole().getName();
+        if (oldRole.isStaff() && oldRole != request.role()) {
             assignments.findByUserId(id).forEach(a -> a.setStatus(ActiveStatus.INACTIVE));
         }
         apply(user, request);
@@ -139,6 +141,9 @@ public class AdminUserService {
     }
 
     private void apply(User user, AdminUserRequest request) {
+        if (request.role() == RoleName.CS_AGENT) {
+            throw new BadRequestException("role", "Vai trò CS_AGENT đang được bảo lưu cho giai đoạn P2 và chưa kích hoạt.");
+        }
         user.setFullName(request.fullName().trim());
         user.setPhone(request.phone() == null || request.phone().isBlank() ? null : request.phone().trim());
         user.setRole(roles.findByName(request.role()).orElseThrow(() -> new BadRequestException("Role không tồn tại.")));

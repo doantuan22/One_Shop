@@ -36,7 +36,7 @@ class PickupFulfillmentServiceTest {
         Store store = new Store(); ReflectionTestUtils.setField(store, "id", 1L); order.setStore(store);
         order.setFulfillmentType(FulfillmentType.STORE_PICKUP); order.setPaymentMethod(PaymentMethod.PAY_AT_STORE);
         order.setOrderStatus(OrderStatus.CONFIRMED); order.setTotalAmount(new BigDecimal("175000"));
-        staff = new User(); staff.setEmail("staff"); staff.setRole(new Role(RoleName.STAFF));
+        staff = new User(); staff.setEmail("staff"); staff.setRole(new Role(RoleName.STORE_STAFF));
         when(orders.findByIdForUpdate(10L)).thenReturn(Optional.of(order)); when(users.findByEmail("staff")).thenReturn(Optional.of(staff));
     }
     private void invoke(PickupAction action, String code) {

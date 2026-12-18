@@ -90,8 +90,12 @@ try{
     await screenshot(staff,'04-staff-completed');
     if(config.mode==='REVIEW'){
       await nav(customer,`/orders/${id}`);await field(customer,'form[action="/reviews"] [name="rating"]',5);await field(customer,'form[action="/reviews"] [name="comment"]','BE07 browser review');await submit(customer,'form[action="/reviews"] button');
-      await nav(staff,'/staff/reviews');const reviewPath=await evaluate(staff,`[...document.querySelectorAll('a[href]')].map(a=>a.getAttribute('href')).find(x=>x.startsWith('/staff/reviews/') && Number(x.substring(15))>0)`);if(!reviewPath)throw new Error('Review missing from Staff queue');await nav(staff,reviewPath);await field(staff,'#reply','BE07 browser staff reply');await submit(staff,'form[action$="/reply"] button');await screenshot(staff,'05-staff-reply');
-      const admin=await login('admin@example.com');await nav(admin,'/admin/reviews');const reviewId=Number(reviewPath.split('/').pop());
+      const admin=await login('admin@example.com');await nav(admin,'/admin/reviews');
+      const reviewId=Number(await evaluate(admin,`document.querySelector('[data-review-id]')?.dataset.reviewId||0`));
+      if(!reviewId)throw new Error('Review missing from Admin queue');
+      await field(admin,`tr[data-review-id="${reviewId}"] input[name="reply"]`,'BE07 browser admin reply');
+      await submit(admin,`tr[data-review-id="${reviewId}"] form[action$="/reply"] button`);
+      await nav(admin,'/admin/reviews');await screenshot(admin,'05-admin-reply');
       // Moderation goes through the confirm-with-reason modal: Ẩn opens #osReasonModal, a
       // mandatory reason must be typed, then #osReasonConfirm performs the real POST.
       await click(admin,`tr[data-review-id="${reviewId}"] form[action$="/status"] button`);

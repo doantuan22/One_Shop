@@ -121,42 +121,82 @@ class ReviewV3HttpDatabaseIntegrationTest extends ReviewV3TestSupport {
         assertThat(post(STAFF_THUDUC, "/reviews", body, true).statusCode()).isEqualTo(403);
     }
 
-    @Test void staffReplyAndDetailUseActualSourceAndCrossStoreGets403() throws Exception {
+    @Test void adminRepliesThroughAdminPageAndStaffReviewRoutesAreGone() throws Exception {
         long order = partiallyReceived(false), id = submit(item(order, "OS-THUDUC")).id();
-        assertThat(post(STAFF_GOVAP, "/staff/reviews/" + id + "/reply", "reply=No&storeId=1", true).statusCode()).isEqualTo(403);
-        assertThat(get(STAFF_GOVAP, "/staff/reviews/" + id).statusCode()).isEqualTo(403);
-        var detail = get(STAFF_THUDUC, "/staff/reviews/" + id);
-        assertThat(detail.statusCode()).isEqualTo(200);
-        assertThat(detail.body()).contains("name=\"_csrf\"", "OneShop Thủ Đức");
-        assertThat(post(STAFF_THUDUC, "/staff/reviews/" + id + "/reply", "reply=" + enc("Cảm ơn <b>bạn</b>")
+        assertThat(get(STAFF_THUDUC, "/staff/reviews").statusCode()).isEqualTo(404);
+        assertThat(post(STAFF_THUDUC, "/staff/reviews/" + id + "/reply", "reply=No", true).statusCode()).isEqualTo(404);
+        var page = get(ADMIN, "/admin/reviews");
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).contains("action=\"/admin/reviews/" + id + "/reply\"");
+        assertThat(post(ADMIN, "/admin/reviews/" + id + "/reply", "reply=" + enc("Cảm ơn <b>bạn</b>")
                 + "&rating=1&comment=forged&storeId=2", true).statusCode()).isEqualTo(302);
         assertThat(get(ALICE, "/products/" + data.productId(SERUM)).body()).contains("Cảm ơn &lt;b&gt;bạn&lt;/b&gt;");
         assertThat(jdbc.queryForObject("select rating from reviews where review_id=?", Integer.class, id)).isEqualTo(5);
-        assertThat(post(STAFF_THUDUC, "/staff/reviews/" + id + "/reply", "reply=No", false).statusCode()).isEqualTo(403);
+        assertThat(post(ADMIN, "/admin/reviews/" + id + "/reply", "reply=No", false).statusCode()).isEqualTo(403);
     }
 
-    @Test void revokedAssignmentIsEnforcedWithThePreviouslyIssuedJwt() throws Exception {
+    @Test void adminReplyDoesNotNeedAnyStaffAssignment() throws Exception {
         long order = partiallyReceived(false), id = submit(item(order, "OS-THUDUC")).id();
-        assertThat(get(STAFF_THUDUC, "/staff/reviews/" + id).statusCode()).isEqualTo(200);
         jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=?", userId(STAFF_THUDUC));
-        assertThat(get(STAFF_THUDUC, "/staff/reviews/" + id).statusCode()).isEqualTo(403);
-        assertThat(post(STAFF_THUDUC, "/staff/reviews/" + id + "/reply", "reply=No", true).statusCode()).isEqualTo(403);
+        assertThat(post(ADMIN, "/admin/reviews/" + id + "/reply", "reply=Van+tra+loi", true).statusCode()).isEqualTo(302);
+        assertThat(count("select count(*) from review_replies where review_id=?", id)).isEqualTo(1);
+        assertThat(get(STAFF_GOVAP, "/staff/reviews/" + id).statusCode()).isEqualTo(404);
     }
 
-    @Test void adminModeratesButCannotReplyAndHiddenReviewRetainsItsReply() throws Exception {
+    @Test void adminRepliesModeratesAndHiddenReviewRetainsItsReply() throws Exception {
         long order = partiallyReceived(false), id = submit(item(order, "OS-THUDUC")).id();
-        reply(STAFF_THUDUC, id, "Đã lưu");
-        var page = get(ADMIN, "/admin/reviews");
-        assertThat(page.statusCode()).isEqualTo(200);
-        assertThat(page.body()).contains("data-review-id=\"" + id + "\"", "Đã lưu")
-                .doesNotContain("action=\"/admin/reviews/" + id + "/reply\"");
-        assertThat(post(ADMIN, "/admin/reviews/" + id + "/reply", "reply=No", true).statusCode()).isEqualTo(403);
+        assertThat(post(ADMIN, "/admin/reviews/" + id + "/reply", "reply=" + enc("Đã lưu"), true).statusCode()).isEqualTo(302);
+        assertThat(get(ADMIN, "/admin/reviews").body()).contains("data-review-id=\"" + id + "\"", "Đã lưu",
+                "action=\"/admin/reviews/" + id + "/reply\"");
         assertThat(post(ADMIN, "/admin/reviews/" + id + "/status", "status=HIDDEN", false).statusCode()).isEqualTo(403);
         assertThat(post(ADMIN, "/admin/reviews/" + id + "/status", "status=HIDDEN", true).statusCode()).isEqualTo(302);
-        assertThat(get(STAFF_THUDUC, "/staff/reviews/" + id).statusCode()).isEqualTo(403);
         assertThat(reviews.getProductReviews(data.productId(SERUM)).latest()).noneMatch(r -> r.id().equals(id));
         assertThat(count("select count(*) from review_replies where review_id=?", id)).isEqualTo(1);
         assertThat(post(ALICE, "/admin/reviews/" + id + "/status", "status=ACTIVE", true).statusCode()).isEqualTo(403);
+    }
+
+    @Test void storeStaffUsesCanonicalStorePathsAndWarehouseIsDenied() throws Exception {
+        assertThat(get(STAFF_THUDUC, "/store").statusCode()).isEqualTo(200);
+        assertThat(get(STAFF_THUDUC, "/store/fulfillments/pickup").statusCode()).isEqualTo(200);
+        assertThat(get(STAFF_THUDUC, "/store/stock").statusCode()).isEqualTo(200);
+        assertThat(get(STAFF_THUDUC, "/store/orders").statusCode()).isEqualTo(200);
+        assertThat(get(STAFF_THUDUC, "/warehouse/returns").statusCode()).isEqualTo(403);
+        assertThat(get(STAFF_THUDUC, "/warehouse").statusCode()).isEqualTo(403);
+        assertThat(get(STAFF_THUDUC, "/warehouse/fulfillments").statusCode()).isEqualTo(403);
+        assertThat(get(STAFF_THUDUC, "/warehouse/stock").statusCode()).isEqualTo(403);
+        // store area only handles pickup parts; a delivery part is refused even for the same Store
+        long delivery = jdbc.queryForObject("select min(fulfillment_id) from order_fulfillments where store_id=1 and fulfillment_type='DELIVERY'", Long.class);
+        long pickup = jdbc.queryForObject("select min(fulfillment_id) from order_fulfillments where store_id=1 and fulfillment_type='STORE_PICKUP'", Long.class);
+        assertThat(get(STAFF_THUDUC, "/store/fulfillments/" + delivery).statusCode()).isEqualTo(403);
+        assertThat(get(STAFF_THUDUC, "/store/fulfillments/" + pickup).statusCode()).isEqualTo(200);
+        assertThat(post(STAFF_THUDUC, "/store/fulfillments/" + delivery + "/prepare", "", true).statusCode()).isEqualTo(403);
+        // branch stock view is read-only: no adjust endpoint under /store
+        assertThat(post(STAFF_THUDUC, "/store/stock/1/adjust", "newQuantity=1", true).statusCode()).isIn(404, 405);
+    }
+
+    @Test void warehouseRoleUsesWarehousePathsAndStoreIsDenied() throws Exception {
+        long user = userId(STAFF_THUDUC);
+        String role = jdbc.queryForObject("select role_id from users where user_id=?", String.class, user);
+        try {
+            jdbc.update("update users set role_id=(select role_id from roles where name='WAREHOUSE_STAFF') where user_id=?", user);
+            assertThat(get(STAFF_THUDUC, "/warehouse").statusCode()).isEqualTo(200);
+            assertThat(get(STAFF_THUDUC, "/warehouse/fulfillments").statusCode()).isEqualTo(200);
+            assertThat(get(STAFF_THUDUC, "/warehouse/stock").statusCode()).isEqualTo(200);
+            assertThat(get(STAFF_THUDUC, "/warehouse/inventory-history").statusCode()).isEqualTo(200);
+            assertThat(get(STAFF_THUDUC, "/warehouse/returns").statusCode()).isEqualTo(200);
+            assertThat(get(STAFF_THUDUC, "/store").statusCode()).isEqualTo(403);
+            assertThat(get(STAFF_THUDUC, "/store/stock").statusCode()).isEqualTo(403);
+            assertThat(get(STAFF_THUDUC, "/store/orders").statusCode()).isEqualTo(403);
+            assertThat(get(STAFF_THUDUC, "/store/fulfillments/pickup").statusCode()).isEqualTo(403);
+            // warehouse area only handles delivery parts; a pickup part is refused
+            long delivery = jdbc.queryForObject("select min(fulfillment_id) from order_fulfillments where store_id=1 and fulfillment_type='DELIVERY'", Long.class);
+            long pickup = jdbc.queryForObject("select min(fulfillment_id) from order_fulfillments where store_id=1 and fulfillment_type='STORE_PICKUP'", Long.class);
+            assertThat(get(STAFF_THUDUC, "/warehouse/fulfillments/" + pickup).statusCode()).isEqualTo(403);
+            assertThat(get(STAFF_THUDUC, "/warehouse/fulfillments/" + delivery).statusCode()).isEqualTo(200);
+            assertThat(post(STAFF_THUDUC, "/warehouse/fulfillments/" + pickup + "/prepare", "", true).statusCode()).isEqualTo(403);
+        } finally {
+            jdbc.update("update users set role_id=? where user_id=?", Long.valueOf(role), user);
+        }
     }
 
     @Test void historicalReviewWithoutItemRendersSafelyAndNeverGrantsStaffAuthority() throws Exception {
@@ -165,7 +205,8 @@ class ReviewV3HttpDatabaseIntegrationTest extends ReviewV3TestSupport {
         long id = jdbc.queryForObject("select max(review_id) from reviews", Long.class);
         assertThat(get(ADMIN, "/admin/reviews").body()).contains("BE06 lịch sử chưa xác minh", "Chưa xác minh nguồn chi nhánh");
         assertThat(get(ALICE, "/products/" + data.productId(SERUM)).body()).contains("BE06 lịch sử chưa xác minh");
-        assertThat(get(STAFF_THUDUC, "/staff/reviews").body()).doesNotContain("BE06 lịch sử chưa xác minh");
-        assertThat(post(STAFF_THUDUC, "/staff/reviews/" + id + "/reply", "reply=No", true).statusCode()).isEqualTo(403);
+        assertThat(get(STAFF_THUDUC, "/staff/reviews").statusCode()).isEqualTo(404);
+        assertThat(post(STAFF_THUDUC, "/staff/reviews/" + id + "/reply", "reply=No", true).statusCode()).isEqualTo(404);
+        assertThat(post(ADMIN, "/admin/reviews/" + id + "/reply", "reply=No", true).statusCode()).isEqualTo(403);
     }
 }

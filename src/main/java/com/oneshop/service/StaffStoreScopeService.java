@@ -2,10 +2,12 @@ package com.oneshop.service;
 
 import com.oneshop.dto.response.StoreResponse;
 import com.oneshop.entity.Order;
+import com.oneshop.entity.RoleName;
 import com.oneshop.entity.StoreProduct;
 import com.oneshop.exception.ResourceNotFoundException;
 import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.StoreProductRepository;
+import com.oneshop.repository.StoreRepository;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -25,23 +27,34 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class StaffStoreScopeService {
     private final StoreService stores;
+    private final StoreRepository storeRows;
+    private final StoreTypePolicy storeTypes;
     private final OrderRepository orders;
     private final StoreProductRepository products;
 
-    public StaffStoreScopeService(StoreService stores, OrderRepository orders, StoreProductRepository products) {
+    public StaffStoreScopeService(StoreService stores, StoreRepository storeRows, StoreTypePolicy storeTypes,
+                                  OrderRepository orders, StoreProductRepository products) {
         this.stores = stores;
+        this.storeRows = storeRows;
+        this.storeTypes = storeTypes;
         this.orders = orders;
         this.products = products;
     }
 
-    /** Resolves current ACTIVE STAFF -> ACTIVE assignments -> ACTIVE Stores, afresh for each call. */
+    /** Resolves current ACTIVE staff -> ACTIVE assignments -> ACTIVE Stores, afresh for each call. */
     public List<StoreResponse> getAssignedStores() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated()
-                || auth.getAuthorities().stream().noneMatch(a -> "ROLE_STAFF".equals(a.getAuthority()))) {
+        RoleName role = auth == null || !auth.isAuthenticated() ? null : auth.getAuthorities().stream()
+                .map(a -> RoleName.fromAuthority(a.getAuthority()).orElse(null))
+                .filter(r -> r != null && r.isStaff())
+                .findFirst().orElse(null);
+        if (role == null) {
             throw new AccessDeniedException("Chỉ nhân viên đã đăng nhập được truy cập dữ liệu chi nhánh.");
         }
-        var assigned = stores.getAssignedStores(auth.getName());
+        // Validate RoleName against the Store's store_type (tolerated while store_type is not yet modelled).
+        var assigned = stores.getAssignedStores(auth.getName()).stream()
+                .filter(s -> storeTypes.allows(role, storeRows.findById(s.id()).orElse(null)))
+                .toList();
         if (assigned.isEmpty()) {
             throw new AccessDeniedException("Tài khoản chưa được phân công chi nhánh hoạt động.");
         }

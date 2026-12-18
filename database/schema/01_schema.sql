@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS image_cleanup_tasks (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 /* ============================================================================
-   1. roles  - CUSTOMER / STAFF / ADMIN
+   1. roles  - CUSTOMER / ADMIN / WAREHOUSE_MANAGER / WAREHOUSE_STAFF / STORE_MANAGER / STORE_STAFF / CS_AGENT
+   (CS_AGENT is reserved for P2 and stays inactive; the old STAFF role migrated to STORE_STAFF.)
    ========================================================================== */
 CREATE TABLE IF NOT EXISTS roles (
     role_id     BIGINT       NOT NULL AUTO_INCREMENT,
@@ -31,7 +32,9 @@ CREATE TABLE IF NOT EXISTS roles (
     description VARCHAR(200) NULL,
     CONSTRAINT PK_roles PRIMARY KEY (role_id),
     CONSTRAINT UQ_roles_name UNIQUE (name),
-    CONSTRAINT CK_roles_name CHECK (name IN ('CUSTOMER', 'STAFF', 'ADMIN'))
+    CONSTRAINT CK_roles_name CHECK (name IN (
+        'CUSTOMER', 'ADMIN', 'WAREHOUSE_MANAGER', 'WAREHOUSE_STAFF',
+        'STORE_MANAGER', 'STORE_STAFF', 'CS_AGENT'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 /* ============================================================================

@@ -5,7 +5,7 @@
 </head>
 <body>
 <div class="os-staff-fulfillment-detail" th:with="s=${detail.summary}">
-    <a class="btn btn-outline-secondary mb-3" th:href="@{/staff/fulfillments}">Danh sách phần giao hàng</a>
+    <a class="btn btn-outline-secondary mb-3" th:href="@{${queuePath}}">Danh sách phần giao hàng</a>
 
     <div class="os-page-header">
         <div>
@@ -89,7 +89,7 @@
     <div class="card card-body mt-3 os-fulfillment-card" id="fulfillment-action">
         <form method="post" th:each="a : ${s.actions}"
               th:attrappend="data-confirm=${a.failure} ? 'Đánh dấu phần giao này là không thành công? Hệ thống không tự hoàn kho hay hoàn tiền.'"
-              th:action="@{/staff/fulfillments/{id}/{path}(id=${s.fulfillmentId},path=${a.path})}"
+              th:action="@{${detailBase + '/' + s.fulfillmentId + '/' + a.path}}"
               th:attr="data-action=${a.path}">
             <!--/* only the risky action asks to confirm; routine steps stay one click (and scriptable) */-->
             <div th:if="${a.name() == 'SHIP'}" class="mb-2">

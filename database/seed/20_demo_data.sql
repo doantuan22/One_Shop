@@ -22,7 +22,7 @@ SELECT CASE
 END AS check_seed_password_hash;
 
 SELECT CASE
-    WHEN (SELECT COUNT(*) FROM roles WHERE (role_id = 1 AND name = 'CUSTOMER') OR (role_id = 2 AND name = 'STAFF') OR (role_id = 3 AND name = 'ADMIN')) = 3
+    WHEN (SELECT COUNT(*) FROM roles WHERE (role_id = 1 AND name = 'CUSTOMER') OR (role_id = 2 AND name = 'STORE_STAFF') OR (role_id = 3 AND name = 'ADMIN')) = 3
     THEN 'OK'
     ELSE (SELECT 'Run database/seed/01_reference_data.sql first (roles are missing).' UNION ALL SELECT 'abort')
 END AS check_roles_ready;
@@ -107,6 +107,10 @@ END AS check_empty_users_stores;
 
 START TRANSACTION;
 
+/* Demo staff accounts use role_id 2 = STORE_STAFF (retail branch staff, migrated from STAFF semantics).
+   TODO(store_type): when the store_type column and a WAREHOUSE store exist in this seed, add warehouse demo accounts
+   (roles 4 = WAREHOUSE_MANAGER, 5 = WAREHOUSE_STAFF) and bind them only to the WAREHOUSE store via
+   staff_store_assignments. store_type is owned by another worker and is intentionally not added here. */
 INSERT INTO users (user_id, role_id, email, user_name, password_hash, full_name, phone, status)
 SELECT * FROM (VALUES
     ROW(1,  3, 'admin@example.com',           'admin',           @SeedPasswordHash, 'Nguyễn Hoàng Minh', NULL, 'ACTIVE'),

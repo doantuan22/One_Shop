@@ -41,8 +41,8 @@ class ReviewV3DatabaseIntegrationTest extends ReviewV3TestSupport {
         long a = submit(item(order, "OS-THUDUC")).id();
         receive(order, "OS-GOVAP");
         long b = submit(item(order, "OS-GOVAP")).id();
-        reply(STAFF_THUDUC, a, "Phản hồi A");
-        reply(STAFF_GOVAP, b, "Phản hồi B");
+        reply(ADMIN, a, "Phản hồi A");
+        reply(ADMIN, b, "Phản hồi B");
         assertThatThrownBy(() -> reply(STAFF_THUDUC, b, "Sai nguồn")).isInstanceOf(AccessDeniedException.class);
         assertThat(count("select count(*) from reviews where order_id=?", order)).isEqualTo(2);
         var publicRows = reviews.getProductReviews(data.productId(SERUM)).latest();
@@ -112,62 +112,44 @@ class ReviewV3DatabaseIntegrationTest extends ReviewV3TestSupport {
         assertThatThrownBy(() -> submit(line)).isInstanceOf(AccessDeniedException.class);
     }
 
-    @Test void staffCreatesAndEditsOneDedicatedReplyWithoutEditingTheReview() {
+    @Test void adminCreatesAndEditsOneDedicatedReplyWithoutEditingTheReview() {
         long order = partiallyReceived(false), id = submit(item(order, "OS-THUDUC")).id();
         var before = jdbc.queryForMap("select * from reviews where review_id=?", id);
-        reply(STAFF_THUDUC, id, "  Cảm ơn bạn  ");
+        reply(ADMIN, id, "  Cảm ơn bạn  ");
         var first = jdbc.queryForMap("select * from review_replies where review_id=?", id);
-        reply(STAFF_THUDUC, id, "Đã cập nhật");
+        reply(ADMIN, id, "Đã cập nhật");
         var second = jdbc.queryForMap("select * from review_replies where review_id=?", id);
         assertThat(second.get("reply_id")).isEqualTo(first.get("reply_id"));
         assertThat(second.get("created_at")).isEqualTo(first.get("created_at"));
-        assertThat(second.get("staff_user_id")).isEqualTo(userId(STAFF_THUDUC));
+        assertThat(second.get("staff_user_id")).isEqualTo(userId(ADMIN));
         assertThat(second.get("content")).isEqualTo("Đã cập nhật");
         assertThat(jdbc.queryForMap("select * from reviews where review_id=?", id)).isEqualTo(before);
+        assertThatThrownBy(() -> reply(STAFF_THUDUC, id, "Nhân viên không còn quyền")).isInstanceOf(AccessDeniedException.class);
     }
 
-    @Test void staffQueueAndDetailUseFulfillmentStoreNotOrderStore() {
+    @Test void adminReplyDoesNotDependOnStaffStoreQueue() {
         long order = partiallyReceived(false), id = submit(item(order, "OS-THUDUC")).id();
         assertThat(jdbc.queryForObject("select store_id from orders where order_id=?", Long.class, order)).isNull();
-        assertThat(data.asStaff(STAFF_THUDUC, () -> reviews.getStaffReviews(0)).getContent())
-                .anyMatch(r -> r.id().equals(id));
-        assertThat(data.asStaff(STAFF_GOVAP, () -> reviews.getStaffReviews(0)).getContent())
-                .noneMatch(r -> r.id().equals(id));
-        assertThatThrownBy(() -> data.asStaff(STAFF_GOVAP, () -> reviews.getStaffReview(id)))
-                .isInstanceOf(AccessDeniedException.class);
+        reply(ADMIN, id, "Quản trị viên phản hồi");
+        assertThat(jdbc.queryForObject("select content from review_replies where review_id=?", String.class, id))
+                .isEqualTo("Quản trị viên phản hồi");
     }
 
-    @Test void revokedAssignmentBlocksReplyOnNextRequest() {
-        long order = partiallyReceived(false), id = submit(item(order, "OS-THUDUC")).id();
-        jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=?", userId(STAFF_THUDUC));
-        assertThatThrownBy(() -> reply(STAFF_THUDUC, id, "Không còn quyền")).isInstanceOf(AccessDeniedException.class);
-        assertThat(count("select count(*) from review_replies where review_id=?", id)).isZero();
-    }
-
-    @Test void staffRepliesOnlyForTheStoreTheyCurrentlyWorkAt() {
+    @Test void adminRepliesForAnyStoreAndStaffNeverReplies() {
         long order = partiallyReceived(true), a = submit(item(order, "OS-THUDUC")).id();
         receive(order, "OS-GOVAP");
         long b = submit(item(order, "OS-GOVAP")).id();
-        // works at Quận 7: neither review belongs to that Store
         assertThatThrownBy(() -> reply(STAFF_QUAN7, a, "Chưa được giao")).isInstanceOf(AccessDeniedException.class);
-        // moved to Thủ Đức: only the Thủ Đức review is theirs
-        transfer(STAFF_QUAN7, "OS-THUDUC");
-        reply(STAFF_QUAN7, a, "Nguồn A");
-        assertThatThrownBy(() -> reply(STAFF_QUAN7, b, "Chưa được giao")).isInstanceOf(AccessDeniedException.class);
-        // moved to Gò Vấp: the Gò Vấp review is theirs, the Thủ Đức one is no longer listed
-        transfer(STAFF_QUAN7, "OS-GOVAP");
-        reply(STAFF_QUAN7, b, "Nguồn B");
-        assertThat(data.asStaff(STAFF_QUAN7, () -> reviews.getStaffReviews(0)).getContent())
-                .extracting(r -> r.id()).contains(b).doesNotContain(a);
+        reply(ADMIN, a, "Nguồn A");
+        reply(ADMIN, b, "Nguồn B");
+        assertThat(count("select count(*) from review_replies where review_id in (?,?)", a, b)).isEqualTo(2);
     }
 
-    @Test void inactiveStoreOrStaffAccountCannotReply() {
+    @Test void staffAccountOrInactiveAdminCannotReply() {
         long order = partiallyReceived(false), id = submit(item(order, "OS-THUDUC")).id();
-        jdbc.update("update stores set status='INACTIVE' where code='OS-THUDUC'");
         assertThatThrownBy(() -> reply(STAFF_THUDUC, id, "No")).isInstanceOf(AccessDeniedException.class);
-        jdbc.update("update stores set status='ACTIVE' where code='OS-THUDUC'");
-        jdbc.update("update users set status='INACTIVE' where email=?", STAFF_THUDUC);
-        assertThatThrownBy(() -> reply(STAFF_THUDUC, id, "No")).isInstanceOf(AccessDeniedException.class);
+        jdbc.update("update users set status='INACTIVE' where email=?", ADMIN);
+        assertThatThrownBy(() -> reply(ADMIN, id, "No")).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test void legacyWithoutOrderItemIsVisibleToAdminAndPublicButNotStaff() {
@@ -177,7 +159,7 @@ class ReviewV3DatabaseIntegrationTest extends ReviewV3TestSupport {
         long id = jdbc.queryForObject("select max(review_id) from reviews", Long.class);
         var original = jdbc.queryForMap("select * from reviews where review_id=?", id);
         assertThatThrownBy(() -> reply(STAFF_THUDUC, id, "Không đoán nguồn")).isInstanceOf(AccessDeniedException.class);
-        assertThat(data.asStaff(STAFF_THUDUC, () -> reviews.getStaffReviews(0)).getContent()).noneMatch(r -> r.id().equals(id));
+        assertThatThrownBy(() -> reply(ADMIN, id, "Không đoán nguồn")).isInstanceOf(AccessDeniedException.class);
         assertThat(admin(() -> adminReviews.getReviews(0)).getContent()).filteredOn(r -> r.id().equals(id))
                 .singleElement().satisfies(r -> { assertThat(r.storeName()).isNull(); assertThat(r.reply()).isEqualTo("Phản hồi V2"); });
         assertThat(reviews.getProductReviews(product).latest()).anyMatch(r -> r.id().equals(id) && r.replyStoreName() == null);
@@ -189,7 +171,7 @@ class ReviewV3DatabaseIntegrationTest extends ReviewV3TestSupport {
         long id = submit(line).id();
         jdbc.update("update order_items set fulfillment_id=? where order_item_id=?", data.fulfillmentOf(order, "OS-GOVAP"), line);
         assertThatThrownBy(() -> reply(STAFF_GOVAP, id, "Nguồn giả")).isInstanceOf(AccessDeniedException.class);
-        assertThat(data.asStaff(STAFF_GOVAP, () -> reviews.getStaffReviews(0)).getContent()).noneMatch(r -> r.id().equals(id));
+        assertThatThrownBy(() -> reply(ADMIN, id, "Nguồn giả")).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test void aFulfillmentFromAnotherOrderCannotBeUsedAsThePurchasedSource() {
@@ -201,11 +183,11 @@ class ReviewV3DatabaseIntegrationTest extends ReviewV3TestSupport {
         assertThat(count("select count(*) from reviews where order_item_id=?", line)).isZero();
     }
 
-    @Test void inconsistentHistoricalUserOrProductNeverGrantsStaffScope() {
+    @Test void inconsistentHistoricalUserOrProductNeverGrantsReplyAuthority() {
         long order = partiallyReceived(false), id = submit(item(order, "OS-THUDUC")).id();
         jdbc.update("update reviews set product_id=? where review_id=?", data.productId(SHAMPOO), id);
         assertThatThrownBy(() -> reply(STAFF_THUDUC, id, "Sai Product")).isInstanceOf(AccessDeniedException.class);
-        assertThat(data.asStaff(STAFF_THUDUC, () -> reviews.getStaffReviews(0)).getContent()).noneMatch(r -> r.id().equals(id));
+        assertThatThrownBy(() -> reply(ADMIN, id, "Sai Product")).isInstanceOf(AccessDeniedException.class);
         jdbc.update("update reviews set product_id=?,user_id=? where review_id=?", data.productId(SERUM), userId(BOB), id);
         assertThatThrownBy(() -> reply(STAFF_THUDUC, id, "Sai Customer")).isInstanceOf(AccessDeniedException.class);
     }
@@ -215,7 +197,7 @@ class ReviewV3DatabaseIntegrationTest extends ReviewV3TestSupport {
         jdbc.update("update reviews set reply='Phản hồi lịch sử',replied_by=?,replied_at=CURRENT_TIMESTAMP(6) where review_id=?",
                 userId(STAFF_THUDUC), id);
         var original = jdbc.queryForMap("select * from reviews where review_id=?", id);
-        reply(STAFF_THUDUC, id, "Phản hồi mới");
+        reply(ADMIN, id, "Phản hồi mới");
         assertThat(jdbc.queryForMap("select * from reviews where review_id=?", id)).isEqualTo(original);
         assertThat(admin(() -> adminReviews.getReviews(0)).getContent()).filteredOn(r -> r.id().equals(id))
                 .singleElement().satisfies(r -> {
@@ -226,26 +208,26 @@ class ReviewV3DatabaseIntegrationTest extends ReviewV3TestSupport {
 
     @Test void invalidReplyAndRolledBackReplyEditKeepTheExistingReply() {
         long order = partiallyReceived(false), id = submit(item(order, "OS-THUDUC")).id();
-        reply(STAFF_THUDUC, id, "Đã lưu trước đó");
+        reply(ADMIN, id, "Đã lưu trước đó");
         var original = jdbc.queryForMap("select * from review_replies where review_id=?", id);
         for (String text : new String[]{" ", "x".repeat(1001), "bad\u0000text"}) {
-            assertThatThrownBy(() -> reply(STAFF_THUDUC, id, text)).isInstanceOf(BadRequestException.class);
+            assertThatThrownBy(() -> reply(ADMIN, id, text)).isInstanceOf(BadRequestException.class);
         }
         assertThatThrownBy(() -> tx.execute(status -> {
-            reply(STAFF_THUDUC, id, "Sửa rồi rollback");
+            reply(ADMIN, id, "Sửa rồi rollback");
             throw new IllegalStateException("after update flush");
         })).isInstanceOf(IllegalStateException.class);
         assertThat(jdbc.queryForMap("select * from review_replies where review_id=?", id)).isEqualTo(original);
     }
 
-    @Test void adminModerationPreservesReplyAndCannotReplyEvenThroughService() {
+    @Test void adminRepliesModerationPreservesReplyAndStaffCannotReply() {
         long order = partiallyReceived(false), id = submit(item(order, "OS-THUDUC")).id();
-        reply(STAFF_THUDUC, id, "Phản hồi chính thức");
+        reply(ADMIN, id, "Phản hồi chính thức");
         var before = jdbc.queryForMap("select * from review_replies where review_id=?", id);
         admin(() -> { adminReviews.setStatus(id, VisibilityStatus.HIDDEN); return null; });
         assertThat(reviews.getProductReviews(data.productId(SERUM)).latest()).noneMatch(r -> r.id().equals(id));
-        assertThatThrownBy(() -> reply(STAFF_THUDUC, id, "Không sửa đánh giá ẩn")).isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(() -> admin(() -> { reviews.reply(id, "Admin"); return null; })).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> reply(STAFF_THUDUC, id, "Nhân viên không sửa đánh giá")).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> reply(ADMIN, id, "Đánh giá ẩn không phản hồi")).isInstanceOf(AccessDeniedException.class);
         admin(() -> { adminReviews.setStatus(id, VisibilityStatus.ACTIVE); return null; });
         assertThat(jdbc.queryForMap("select * from review_replies where review_id=?", id)).isEqualTo(before);
     }
@@ -268,7 +250,7 @@ class ReviewV3DatabaseIntegrationTest extends ReviewV3TestSupport {
         assertThat(count("select count(*) from reviews where order_item_id=?", line)).isZero();
         long id = submit(line).id();
         assertThatThrownBy(() -> tx.execute(status -> {
-            reply(STAFF_THUDUC, id, "Sẽ rollback");
+            reply(ADMIN, id, "Sẽ rollback");
             assertThat(count("select count(*) from review_replies where review_id=?", id)).isEqualTo(1);
             throw new IllegalStateException("forced after Reply flush");
         })).isInstanceOf(IllegalStateException.class);
@@ -282,9 +264,9 @@ class ReviewV3DatabaseIntegrationTest extends ReviewV3TestSupport {
                 userId(ALICE), data.productId(SERUM), line)).isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update("insert into reviews(user_id,product_id,order_item_id,rating) values(?,?,?,5)",
                 userId(ALICE), data.productId(SERUM), Long.MAX_VALUE)).isInstanceOf(DataIntegrityViolationException.class);
-        reply(STAFF_THUDUC, id, "Một phản hồi");
+        reply(ADMIN, id, "Một phản hồi");
         assertThatThrownBy(() -> jdbc.update("insert into review_replies(review_id,staff_user_id,content) values(?,?,'Trùng')",
-                id, userId(STAFF_THUDUC))).isInstanceOf(DataIntegrityViolationException.class);
+                id, userId(ADMIN))).isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update("insert into reviews(user_id,product_id,rating) values(?,?,6)",
                 userId(BOB), data.productId(SERUM))).matches(MySqlFixtures::isCheckViolation);
         long unReplied = submit(itemAfterReceivingOtherPart(order)).id();

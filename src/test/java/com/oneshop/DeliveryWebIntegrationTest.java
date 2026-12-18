@@ -73,7 +73,7 @@ class DeliveryWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void everyWriteRequiresCsrfEvenWithBearer() throws Exception {
-        String staff = cookie(RoleName.STAFF);
+        String staff = cookie(RoleName.STORE_STAFF);
         String bearer = "Bearer " + staff.substring("ONESHOP_TOKEN=".length());
         for (var action : DeliveryAction.values()) {
             String path = PATH + "/10/" + action.getPath();
@@ -97,7 +97,7 @@ class DeliveryWebIntegrationTest extends AbstractIntegrationTest {
         }
         assertThat(get(PATH).statusCode()).isEqualTo(302);
         for (var action : DeliveryAction.values()) assertThat(postAs("", "/10/" + action.getPath(), "").statusCode()).isEqualTo(302);
-        String staff = cookie(RoleName.STAFF);
+        String staff = cookie(RoleName.STORE_STAFF);
         when(storeService.getAssignedStores(STAFF)).thenReturn(List.of());
         assertThat(get(PATH, "Cookie", staff).statusCode()).isEqualTo(403);
         for (var action : DeliveryAction.values()) assertThat(postAs(staff, "/10/" + action.getPath(), "").statusCode()).isEqualTo(403);

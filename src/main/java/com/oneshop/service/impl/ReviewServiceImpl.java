@@ -4,7 +4,6 @@ import com.oneshop.dto.request.ReviewRequest;
 import com.oneshop.dto.response.ProductReviewsResponse;
 import com.oneshop.dto.response.ReviewResponse;
 import com.oneshop.dto.response.ReviewableItemResponse;
-import com.oneshop.dto.response.StaffReviewResponse;
 import com.oneshop.entity.OrderItem;
 import com.oneshop.entity.Review;
 import com.oneshop.entity.RoleName;
@@ -17,7 +16,6 @@ import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.ReviewRepository;
 import com.oneshop.repository.UserRepository;
 import com.oneshop.service.ReviewService;
-import com.oneshop.service.StaffStoreScopeService;
 import com.oneshop.service.review.ReviewContent;
 import com.oneshop.service.review.ReviewReadMapper;
 import com.oneshop.service.review.ReviewReplyService;
@@ -42,13 +40,12 @@ public class ReviewServiceImpl implements ReviewService {
     private final OrderItemRepository items;
     private final OrderRepository orders;
     private final UserRepository users;
-    private final StaffStoreScopeService scope;
     private final ReviewReplyService replies;
 
     public ReviewServiceImpl(ReviewRepository reviews, OrderItemRepository items, OrderRepository orders,
-                              UserRepository users, StaffStoreScopeService scope, ReviewReplyService replies) {
+                              UserRepository users, ReviewReplyService replies) {
         this.reviews = reviews; this.items = items; this.orders = orders;
-        this.users = users; this.scope = scope; this.replies = replies;
+        this.users = users; this.replies = replies;
     }
 
     @Override
@@ -144,23 +141,7 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     @Override
-    @PreAuthorize("hasRole('STAFF')")
-    public Page<StaffReviewResponse> getStaffReviews(int page) {
-        return reviews.findByOrderStoreIds(scope.getAssignedStoreIds(), VisibilityStatus.ACTIVE,
-                com.oneshop.service.query.Paging.page(page, PAGE_SIZE)).map(ReviewReadMapper::staffReview);
-    }
-
-    @Override
-    @PreAuthorize("hasRole('STAFF')")
-    public StaffReviewResponse getStaffReview(Long id) {
-        Review review = id == null ? null : reviews.findById(id).orElse(null);
-        if (review == null) throw notFound();
-        ReviewReplyService.requireScope(review, scope);
-        return ReviewReadMapper.staffReview(review);
-    }
-
-    @Override
-    @PreAuthorize("hasRole('STAFF')")
+    @PreAuthorize("hasRole('ADMIN')")
     @Transactional
     public void reply(Long reviewId, String text) {
         replies.reply(reviewId, text);

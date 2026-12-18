@@ -336,7 +336,7 @@ public class StaffFulfillmentService {
     private User currentStaff() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return users.findByEmail(auth.getName())
-                .filter(u -> u.isActive() && u.getRole().getName() == RoleName.STAFF)
+                .filter(u -> u.isActive() && u.getRole().getName() != null && u.getRole().getName().isStaff())
                 .orElseThrow(() -> new AccessDeniedException("Tài khoản nhân viên không hợp lệ."));
     }
 

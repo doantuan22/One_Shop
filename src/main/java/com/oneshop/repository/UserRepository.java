@@ -26,6 +26,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     List<User> findByRoleNameOrderByFullNameAscIdAsc(RoleName role);
 
+    List<User> findByRoleNameInOrderByFullNameAscIdAsc(java.util.Collection<RoleName> roles);
+
     @Query("select u from User u where (:role is null or u.role.name = :role) order by u.id")
     Page<User> searchAdmin(@Param("role") RoleName role, Pageable pageable);
 

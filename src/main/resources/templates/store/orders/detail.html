@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Chi tiết đơn cũ</title>
+</head>
+<body>
+<div class="os-staff-order-detail" th:with="o=${orderDetail.detail.order}">
+    <a class="btn btn-outline-secondary mb-3" th:href="@{/store/orders}">Danh sách đơn cũ</a>
+    <div class="os-page-header mb-3">
+        <div>
+            <h1 class="h3 mb-1" th:text="'Đơn #' + ${o.orderId}">Đơn #1</h1>
+            <p class="text-secondary mb-0" th:text="${o.storeName} + ' · chỉ xem'">OneShop Thủ Đức · chỉ xem</p>
+        </div>
+    </div>
+    <dl class="row">
+        <dt class="col-sm-4">Khách hàng</dt><dd class="col-sm-8" th:text="${orderDetail.customerName}">Khách hàng</dd>
+        <dt class="col-sm-4">Người nhận</dt><dd class="col-sm-8" th:text="${o.receiverName}">Người nhận</dd>
+        <dt class="col-sm-4">Điện thoại</dt><dd class="col-sm-8" th:text="${o.receiverPhone}">0912345678</dd>
+        <dt class="col-sm-4" th:if="${o.shippingAddress != null}">Địa chỉ giao hàng</dt>
+        <dd class="col-sm-8" th:if="${o.shippingAddress != null}" th:text="${o.shippingAddress}"></dd>
+        <dt class="col-sm-4">Hình thức</dt>
+        <dd class="col-sm-8"><span th:replace="~{fragments/components :: fulfillmentType(${o.fulfillmentType})}"></span></dd>
+        <dt class="col-sm-4">Thanh toán</dt>
+        <dd class="col-sm-8"><span th:text="${o.paymentMethod} + ' · ' + ${o.paymentStatus}">COD · UNPAID</span></dd>
+        <dt class="col-sm-4">Trạng thái đơn</dt><dd class="col-sm-8" th:text="${o.orderStatus}">COMPLETED</dd>
+        <dt class="col-sm-4">Tổng tiền</dt>
+        <dd class="col-sm-8"><span th:replace="~{fragments/components :: price(${o.totalAmount})}"></span></dd>
+        <dt class="col-sm-4">Tạo lúc</dt>
+        <dd class="col-sm-8" th:text="${#temporals.format(o.createdAt, 'dd/MM/yyyy HH:mm:ss')}">01/10/2026 09:00:00</dd>
+    </dl>
+    <h2 class="h5">Sản phẩm</h2>
+    <div class="table-responsive">
+        <table class="table">
+            <thead><tr><th scope="col">Sản phẩm</th><th scope="col">Đơn giá</th><th scope="col">Số lượng</th><th scope="col">Thành tiền</th></tr></thead>
+            <tbody>
+            <tr th:each="item : ${orderDetail.detail.items}">
+                <td th:text="${item.productName}"></td>
+                <td><span th:replace="~{fragments/components :: price(${item.unitPrice})}"></span></td>
+                <td th:text="${item.quantity}"></td>
+                <td><span th:replace="~{fragments/components :: price(${item.subtotal})}"></span></td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+</body>
+</html>

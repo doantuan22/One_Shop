@@ -142,8 +142,13 @@ abstract class ReviewV3TestSupport {
         return customer(email, () -> reviews.submit(email, new ReviewRequest(null, rating, text, item), orderId));
     }
 
+    /** P0: only ADMIN may reply; a staff e-mail is still attempted to prove the authority is refused. */
     void reply(String email, long review, String text) {
-        data.asStaff(email, () -> { reviews.reply(review, text); return null; });
+        if (ADMIN.equals(email)) {
+            admin(() -> { reviews.reply(review, text); return null; });
+        } else {
+            data.asStaff(email, () -> { reviews.reply(review, text); return null; });
+        }
     }
 
     /**

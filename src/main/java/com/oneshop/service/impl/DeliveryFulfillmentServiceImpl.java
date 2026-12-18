@@ -113,7 +113,7 @@ public class DeliveryFulfillmentServiceImpl implements DeliveryFulfillmentServic
         refuseWhenFulfillmentsExist(order.getId());
         stores.requireAssignedStore(staffEmail, order.getStore().getId());
         User actor = users.findByEmail(staffEmail)
-                .filter(user -> user.isActive() && user.getRole().getName() == RoleName.STAFF)
+                .filter(user -> user.isActive() && user.getRole().getName() != null && user.getRole().getName().isStaff())
                 .orElseThrow(() -> new AccessDeniedException("Tài khoản nhân viên không hợp lệ."));
         if (order.getFulfillmentType() != FulfillmentType.DELIVERY) {
             throw new BadRequestException("Thao tác này chỉ dành cho đơn giao tận nơi.");

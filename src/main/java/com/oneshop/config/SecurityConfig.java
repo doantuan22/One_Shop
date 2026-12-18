@@ -80,25 +80,22 @@ public class SecurityConfig {
                                                    CustomUserDetailsService userDetailsService) throws Exception {
         PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
         RequestMatcher paymentForms = paths.matcher("/orders/**");
-        RequestMatcher deliveryForms = paths.matcher("/staff/orders/delivery/**");
-        RequestMatcher pickupForms = paths.matcher("/staff/orders/pickup/**");
-        RequestMatcher staffOrderForms = paths.matcher("/staff/orders/**");
-        RequestMatcher staffFulfillmentForms = paths.matcher("/staff/fulfillments/**");
+        RequestMatcher warehouseForms = paths.matcher("/warehouse/**");
+        RequestMatcher storeForms = paths.matcher("/store/**");
+        RequestMatcher staffForms = paths.matcher("/staff/**");
         RequestMatcher adminPaymentForms = paths.matcher("/admin/payments/**");
-        RequestMatcher staffStockForms = paths.matcher("/staff/stock/**");
-        RequestMatcher staffReviewForms = paths.matcher("/staff/reviews/**");
         RequestMatcher customerReviewForms = paths.matcher("/reviews/**");
         RequestMatcher adminReviewForms = paths.matcher("/admin/reviews/**");
         RequestMatcher adminOrderForms = paths.matcher("/admin/orders/**");
-        // Bearer API requests need no CSRF token. Payment and Staff fulfillment forms always require it.
+        // Bearer API requests need no CSRF token. Payment, warehouse, store and legacy staff form workflows require it.
         RequestMatcher bearerRequest = request -> {
             String header = request.getHeader(HttpHeaders.AUTHORIZATION);
             // Protected form workflows require CSRF even if a Bearer header is also supplied.
             // Match parsed paths like Spring MVC, including percent-encoded segment characters.
             return header != null && header.startsWith("Bearer ") && !paymentForms.matches(request)
-                    && !deliveryForms.matches(request) && !pickupForms.matches(request) && !staffOrderForms.matches(request)
-                    && !staffFulfillmentForms.matches(request) && !adminPaymentForms.matches(request) && !staffStockForms.matches(request) && !staffReviewForms.matches(request)
-                    && !customerReviewForms.matches(request) && !adminReviewForms.matches(request) && !adminOrderForms.matches(request);
+                    && !warehouseForms.matches(request) && !storeForms.matches(request) && !staffForms.matches(request)
+                    && !adminPaymentForms.matches(request) && !customerReviewForms.matches(request)
+                    && !adminReviewForms.matches(request) && !adminOrderForms.matches(request);
         };
 
         http
@@ -131,9 +128,17 @@ public class SecurityConfig {
                         .requestMatchers("/decorators/**").denyAll()
                         // Admin: chain-wide management
                         .requestMatchers("/admin/**", "/api/admin/**").hasRole("ADMIN")
-                        // Staff: STAFF only, because every page is scoped to the Store(s) the account is assigned
-                        // to (StaffStoreScopeInterceptor). Admin works chain-wide in /admin instead.
-                        .requestMatchers("/staff/**", "/api/staff/**").hasRole("STAFF")
+                        // Warehouse: WAREHOUSE_MANAGER / WAREHOUSE_STAFF (delivery fulfillments, returns, stock)
+                        .requestMatchers("/warehouse/**", "/api/warehouse/**")
+                        .hasAnyRole("WAREHOUSE_MANAGER", "WAREHOUSE_STAFF")
+                        // Store: STORE_MANAGER / STORE_STAFF (pickup fulfillments, branch stock view, legacy orders)
+                        .requestMatchers("/store/**", "/api/store/**")
+                        .hasAnyRole("STORE_MANAGER", "STORE_STAFF")
+                        // Legacy /staff/** forward-compatibility alias: any of the four branch staff roles
+                        .requestMatchers("/staff/**", "/api/staff/**")
+                        .hasAnyRole("WAREHOUSE_MANAGER", "WAREHOUSE_STAFF", "STORE_MANAGER", "STORE_STAFF")
+                        // Reserved for P2: CS_AGENT stays inactive (no accounts exist yet)
+                        .requestMatchers("/cs/**", "/api/cs/**").hasRole("CS_AGENT")
                         .requestMatchers("/account/**").authenticated()
                         // Client: the cart belongs to a customer account (USER 1--1 CART), and only a customer
                         // can turn it into orders or review what was delivered

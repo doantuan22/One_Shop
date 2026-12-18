@@ -134,7 +134,7 @@ public class DemoTransactionSeed implements CommandLineRunner {
                 Long fulfillmentId = ((Number) parts.get(p).get("fulfillment_id")).longValue();
                 Long supplyingStore = ((Number) parts.get(p).get("store_id")).longValue();
                 String staffEmail = jdbc.queryForObject("SELECT u.email FROM users u JOIN staff_store_assignments a ON a.user_id=u.user_id WHERE a.store_id=? AND a.status='ACTIVE'", String.class, supplyingStore);
-                as(staffEmail, "STAFF");
+                as(staffEmail, "STORE_STAFF");
                 int steps = switch (n) {
                     case 1 -> 0; case 2 -> 1; case 3 -> 2; case 4 -> 3; case 5 -> 2;
                     case 12 -> p == 0 ? 4 : 3; default -> 4;
@@ -159,9 +159,8 @@ public class DemoTransactionSeed implements CommandLineRunner {
             reviews.submit(email, new ReviewRequest(null, n == 6 ? 4 : 5,
                     "[Dữ liệu mô phỏng] Đơn kiểm thử đã nhận hàng, bao bì đúng sản phẩm.", itemId), orderId);
             Long reviewId = jdbc.queryForObject("SELECT review_id FROM reviews WHERE order_item_id=?", Long.class, itemId);
-            String staffEmail = jdbc.queryForObject("SELECT u.email FROM order_items i JOIN store_products sp ON sp.store_product_id=i.store_product_id JOIN staff_store_assignments a ON a.store_id=sp.store_id AND a.status='ACTIVE' JOIN users u ON u.user_id=a.user_id WHERE i.order_item_id=?", String.class, itemId);
-            as(staffEmail, "STAFF");
-            replies.reply(reviewId, "[Dữ liệu mô phỏng] OneShop xác nhận phản hồi của chi nhánh cung cấp hàng.");
+            as("admin@example.com", "ADMIN");
+            replies.reply(reviewId, "[Dữ liệu mô phỏng] OneShop xác nhận phản hồi từ quản trị viên.");
         }
         log.info("Demo scenario {}/14: Order {} created and transitioned through services.", n + 1, orderId);
     }

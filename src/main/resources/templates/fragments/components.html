@@ -18,7 +18,7 @@
 
 <!--/* Sidebar / navbar link. `current` is the path of the page being shown (model attribute currentPath). */-->
 <li th:fragment="navItem(href, label, current, enabled)" class="nav-item"
-    th:with="active=${current == href or (href != '/admin' and href != '/staff' and current != null and #strings.startsWith(current, href + '/'))}">
+    th:with="active=${current == href or (href != '/admin' and href != '/staff' and href != '/warehouse' and href != '/store' and current != null and #strings.startsWith(current, href + '/'))}">
     <a th:if="${enabled}" class="nav-link os-nav-link" th:classappend="${active} ? 'active'"
        th:href="@{${href}}" th:attr="aria-current=${active} ? 'page'" th:text="${label}">Mục</a>
     <span th:unless="${enabled}" class="nav-link os-nav-link disabled d-flex justify-content-between align-items-center"
@@ -50,8 +50,16 @@
 
 <!--/* Account role (RoleName enum) in Vietnamese: badge ("roleBadge") and plain label ("roleLabel"). */-->
 <span th:fragment="roleBadge(role)" class="badge" th:with="name=${role.name()}"
-      th:classappend="${name == 'ADMIN'} ? 'os-soft-danger' : (${name == 'STAFF'} ? 'os-soft-coral' : 'os-soft-neutral')"
-      th:text="${name == 'ADMIN'} ? 'Quản trị viên' : (${name == 'STAFF'} ? 'Nhân viên' : 'Khách hàng')">Vai trò</span>
+      th:classappend="${name == 'ADMIN'} ? 'os-soft-danger' : (${name == 'STORE_STAFF' or name == 'STORE_MANAGER' or name == 'WAREHOUSE_STAFF' or name == 'WAREHOUSE_MANAGER'} ? 'os-soft-coral' : 'os-soft-neutral')"
+      th:switch="${name}">
+    <span th:case="'ADMIN'">Quản trị viên</span>
+    <span th:case="'WAREHOUSE_MANAGER'">Quản lý kho tổng</span>
+    <span th:case="'WAREHOUSE_STAFF'">Nhân viên kho tổng</span>
+    <span th:case="'STORE_MANAGER'">Quản lý cửa hàng</span>
+    <span th:case="'STORE_STAFF'">Nhân viên cửa hàng</span>
+    <span th:case="'CS_AGENT'">CSKH (chưa kích hoạt)</span>
+    <span th:case="*">Khách hàng</span>
+</span>
 
 <!--/* One Staff-Store assignment row (ACTIVE / INACTIVE) in plain Vietnamese. */-->
 <span th:fragment="assignmentStatusBadge(status)" class="badge" th:with="name=${status.name()}"

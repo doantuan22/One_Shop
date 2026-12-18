@@ -207,7 +207,7 @@ class CatalogWebIntegrationTest extends AbstractIntegrationTest {
     @Test
     void adminCatalogPagesNeedTheAdminRole() throws Exception {
         String customer = cookieOf("customer@oneshop.test", RoleName.CUSTOMER);
-        String staff = cookieOf("staff@oneshop.test", RoleName.STAFF);
+        String staff = cookieOf("staff@oneshop.test", RoleName.STORE_STAFF);
         String admin = cookieOf("admin@oneshop.test", RoleName.ADMIN);
 
         for (String path : List.of("/admin/categories", "/admin/brands", "/admin/products", "/admin/products/new",

@@ -31,9 +31,13 @@ START TRANSACTION;
    1. roles
    ========================================================================== */
 INSERT INTO roles (role_id, name, description) VALUES
- (1, 'CUSTOMER', 'Khách hàng mua sắm'),
- (2, 'STAFF',    'Nhân viên chi nhánh cửa hàng'),
- (3, 'ADMIN',    'Quản trị viên hệ thống toàn chuỗi');
+ (1, 'CUSTOMER',          'Khách hàng mua sắm'),
+ (2, 'STORE_STAFF',       'Nhân viên chi nhánh cửa hàng (tiếp nhận đơn nhận tại cửa hàng)'),
+ (3, 'ADMIN',             'Quản trị viên hệ thống toàn chuỗi'),
+ (4, 'WAREHOUSE_MANAGER', 'Quản lý kho tổng'),
+ (5, 'WAREHOUSE_STAFF',   'Nhân viên kho tổng'),
+ (6, 'STORE_MANAGER',     'Quản lý chi nhánh cửa hàng'),
+ (7, 'CS_AGENT',          'Chăm sóc khách hàng (dự kiến P2, chưa kích hoạt)');
 
 /* ============================================================================
    2. users (Mat khau mac dinh cho tat ca tai khoan: OneShop@123)

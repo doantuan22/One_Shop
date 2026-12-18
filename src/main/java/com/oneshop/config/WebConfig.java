@@ -27,11 +27,13 @@ public class WebConfig implements WebMvcConfigurer {
         // Client pages (and the error page, which uses the Client header): Store being browsed, if any.
         registry.addInterceptor(selectedStoreInterceptor)
                 .addPathPatterns("/**")
-                .excludePathPatterns("/admin", "/admin/**", "/staff", "/staff/**", "/api/**", "/decorators/**",
+                .excludePathPatterns("/admin", "/admin/**", "/staff", "/staff/**",
+                        "/warehouse", "/warehouse/**", "/store", "/store/**", "/api/**", "/decorators/**",
                         "/health", "/css/**", "/js/**", "/images/**", "/vendor/**");
-        // Runs after Spring Security has authenticated the request and checked the STAFF role.
+        // Runs after Spring Security has authenticated the request and checked the staff-area role.
         registry.addInterceptor(staffStoreScopeInterceptor)
-                .addPathPatterns("/staff", "/staff/**", "/api/staff/**");
+                .addPathPatterns("/staff", "/staff/**", "/warehouse", "/warehouse/**",
+                        "/store", "/store/**", "/api/staff/**", "/api/warehouse/**", "/api/store/**");
     }
 
     @Override

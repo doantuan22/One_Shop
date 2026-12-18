@@ -132,7 +132,7 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("queue and detail use the Staff layout, the Fulfillment's own lines and escape snapshot text")
     void queueAndDetailUseStaffLayoutAndSafeHtml() throws Exception {
-        String staff = cookie(RoleName.STAFF);
+        String staff = cookie(RoleName.STORE_STAFF);
         FulfillmentQueueItemResponse row = row(FulfillmentType.DELIVERY, OrderFulfillmentStatus.CONFIRMED,
                 List.of(FulfillmentAction.PREPARE), null);
         when(staffFulfillmentService.getQueue(any(), anyInt())).thenReturn(new PageImpl<>(List.of(row)));
@@ -164,7 +164,7 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
         when(staffFulfillmentService.getFulfillment(10L)).thenReturn(detail(row(type, action.getFrom(), offered, null),
                 action.getFrom() == OrderFulfillmentStatus.READY_FOR_PICKUP));
 
-        HttpResponse<String> page = get(ROOT + "/10", "Cookie", cookie(RoleName.STAFF));
+        HttpResponse<String> page = get(ROOT + "/10", "Cookie", cookie(RoleName.STORE_STAFF));
 
         assertThat(page.statusCode()).isEqualTo(200);
         assertThat(page.body()).contains(ROOT + "/10/" + action.getPath(), action.getLabel(), "name=\"_csrf\"");
@@ -190,7 +190,7 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
         when(staffFulfillmentService.getFulfillment(10L))
                 .thenReturn(detail(row(FulfillmentType.DELIVERY, status, List.of(), null), false));
 
-        HttpResponse<String> page = get(ROOT + "/10", "Cookie", cookie(RoleName.STAFF));
+        HttpResponse<String> page = get(ROOT + "/10", "Cookie", cookie(RoleName.STORE_STAFF));
 
         assertThat(page.statusCode()).isEqualTo(200);
         for (FulfillmentAction action : FulfillmentAction.values()) {
@@ -210,7 +210,7 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
                 List.of(), base.blockedReason());
         when(staffFulfillmentService.getFulfillment(10L)).thenReturn(detail(summary, false));
 
-        HttpResponse<String> page = get(ROOT + "/10", "Cookie", cookie(RoleName.STAFF));
+        HttpResponse<String> page = get(ROOT + "/10", "Cookie", cookie(RoleName.STORE_STAFF));
 
         assertThat(page.statusCode()).isEqualTo(200);
         assertThat(page.body()).contains("id=\"fulfillment-blocked\"", "chưa thể chuẩn bị hàng");
@@ -226,7 +226,7 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
                 actionsFor(FulfillmentType.STORE_PICKUP, OrderFulfillmentStatus.READY_FOR_PICKUP), null);
         when(staffFulfillmentService.getFulfillment(10L)).thenReturn(detail(row, true));
 
-        HttpResponse<String> page = get(ROOT + "/10", "Cookie", cookie(RoleName.STAFF));
+        HttpResponse<String> page = get(ROOT + "/10", "Cookie", cookie(RoleName.STORE_STAFF));
 
         assertThat(page.statusCode()).isEqualTo(200);
         assertThat(page.body()).contains("Đã tạo", "name=\"pickupCode\"").doesNotContain("id=\"pickup-code\"");
@@ -235,7 +235,7 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("fixed POSTs use the principal; only tracking code, pickup code and reason are read")
     void fixedPostsBindOnlyThreeInputs() throws Exception {
-        String staff = cookie(RoleName.STAFF);
+        String staff = cookie(RoleName.STORE_STAFF);
         String body = FORGED + "&trackingCode=TRK-1&pickupCode=ABCD2345&reason=" + java.net.URLEncoder.encode(
                 "Khách không nghe máy", java.nio.charset.StandardCharsets.UTF_8);
         for (FulfillmentAction action : FulfillmentAction.values()) {
@@ -256,7 +256,7 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("the generic handover URL is a fixed POST that passes only the pickup code")
     void handoverBindsOnlyPickupCode() throws Exception {
-        assertThat(postAs(cookie(RoleName.STAFF), ROOT + "/10/handover", FORGED + "&pickupCode=ABCD2345")
+        assertThat(postAs(cookie(RoleName.STORE_STAFF), ROOT + "/10/handover", FORGED + "&pickupCode=ABCD2345")
                 .statusCode()).isEqualTo(302);
 
         verify(staffFulfillmentService).handover(10L, "ABCD2345");
@@ -265,7 +265,7 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("every write requires CSRF, even with a Bearer header and percent-encoded path segments")
     void everyWriteRequiresCsrfEvenWithBearer() throws Exception {
-        String staff = cookie(RoleName.STAFF);
+        String staff = cookie(RoleName.STORE_STAFF);
         String bearer = "Bearer " + staff.substring("ONESHOP_TOKEN=".length());
         for (FulfillmentAction action : FulfillmentAction.values()) {
             String path = ROOT + "/10/" + action.getPath();
@@ -294,7 +294,7 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
         }
         assertThat(get(ROOT).statusCode()).isEqualTo(302);
         assertThat(postAs("", ROOT + "/10/prepare", "").statusCode()).isEqualTo(302);
-        String staff = cookie(RoleName.STAFF);
+        String staff = cookie(RoleName.STORE_STAFF);
         when(storeService.getAssignedStores(STAFF)).thenReturn(List.of());
         assertThat(get(ROOT, "Cookie", staff).statusCode()).isEqualTo(403);
         assertThat(postAs(staff, ROOT + "/10/prepare", "").statusCode()).isEqualTo(403);
@@ -304,7 +304,7 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("GET cannot mutate, an unknown action does not exist and there is no generic status endpoint")
     void getCannotMutateAndNoGenericTransition() throws Exception {
-        String staff = cookie(RoleName.STAFF);
+        String staff = cookie(RoleName.STORE_STAFF);
         for (FulfillmentAction action : FulfillmentAction.values()) {
             assertThat(get(ROOT + "/10/" + action.getPath(), "Cookie", staff).statusCode()).isEqualTo(405);
         }
@@ -317,7 +317,7 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("errors are friendly: 404, 403, 409 (with the business message), 400 and no SQL or code in the page")
     void friendlyErrorsWithoutLeaks() throws Exception {
-        String staff = cookie(RoleName.STAFF);
+        String staff = cookie(RoleName.STORE_STAFF);
         when(staffFulfillmentService.getFulfillment(10L))
                 .thenThrow(new ResourceNotFoundException("Không tìm thấy phần giao hàng."));
         assertThat(get(ROOT + "/10", "Cookie", staff).statusCode()).isEqualTo(404);
@@ -354,7 +354,7 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("V2 order URLs are read-only redirects to the Fulfillment queue")
     void legacyUrlsRedirect() throws Exception {
-        String staff = cookie(RoleName.STAFF);
+        String staff = cookie(RoleName.STORE_STAFF);
         HttpResponse<String> order = get("/staff/orders/77", "Cookie", staff);
         assertThat(order.statusCode()).isEqualTo(302);
         assertThat(order.headers().firstValue("Location").orElse("")).contains("/staff/fulfillments?orderId=77");
@@ -369,7 +369,7 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("the sidebar has the Fulfillment links and marks exactly one entry current")
     void sidebarMarksOneCurrentEntry() throws Exception {
-        String staff = cookie(RoleName.STAFF);
+        String staff = cookie(RoleName.STORE_STAFF);
         for (String path : List.of(ROOT, ROOT + "/delivery", ROOT + "/pickup")) {
             HttpResponse<String> page = get(path, "Cookie", staff);
             assertThat(page.statusCode()).isEqualTo(200);

@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 public class AdminUserController {
     private final AdminUserService users;
     public AdminUserController(AdminUserService users) { this.users = users; }
-    @ModelAttribute("roles") public RoleName[] roles() { return RoleName.values(); }
+    @ModelAttribute("roles") public java.util.List<RoleName> roles() { return RoleName.selectable(); }
     @ModelAttribute("statuses") public ActiveStatus[] statuses() { return ActiveStatus.values(); }
     /** Full name and e-mail for the search-box suggestions (os-suggest.js shows "sku" first). */
     @GetMapping("/suggest")
@@ -37,7 +37,7 @@ public class AdminUserController {
     }
     @GetMapping("/new")
     public String createForm(Model model) {
-        model.addAttribute("form", new AdminUserRequest("", "", "", "", RoleName.STAFF, ActiveStatus.ACTIVE, ""));
+        model.addAttribute("form", new AdminUserRequest("", "", "", "", RoleName.STORE_STAFF, ActiveStatus.ACTIVE, ""));
         model.addAttribute("current", null); return "admin/user-form";
     }
     @GetMapping("/{id}/edit")
