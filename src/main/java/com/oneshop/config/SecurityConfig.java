@@ -89,6 +89,7 @@ public class SecurityConfig {
         RequestMatcher customerReviewForms = paths.matcher("/reviews/**");
         RequestMatcher adminReviewForms = paths.matcher("/admin/reviews/**");
         RequestMatcher adminOrderForms = paths.matcher("/admin/orders/**");
+        RequestMatcher shippingWebhook = paths.matcher(HttpMethod.POST, "/api/shipping/{carrier}/webhook");
         // Bearer API requests need no CSRF token; protected form workflows require it.
         RequestMatcher bearerRequest = request -> {
             String header = request.getHeader(HttpHeaders.AUTHORIZATION);
@@ -109,7 +110,7 @@ public class SecurityConfig {
                         // The token is still required and checked on every write, and cleared on logout.
                         .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
                         .ignoringRequestMatchers(bearerRequest, paths.matcher("/api/auth/**"),
-                                paths.matcher("/api/payments/payos/webhook")))
+                                paths.matcher("/api/payments/payos/webhook"), shippingWebhook))
                 .headers(headers -> headers
                         .contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY))
                         .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
@@ -126,6 +127,7 @@ public class SecurityConfig {
                         // SiteMesh forwards to the decorator internally; the original request was already authorized
                         .dispatcherTypeMatchers(DispatcherType.FORWARD).permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
+                        .requestMatchers(shippingWebhook).permitAll()
                         // ...but nobody may request the decorator directly
                         .requestMatchers("/decorators/**").denyAll()
                         // Admin: chain-wide management

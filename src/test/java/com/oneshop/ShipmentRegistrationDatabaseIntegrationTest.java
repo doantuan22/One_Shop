@@ -30,6 +30,9 @@ class ShipmentRegistrationDatabaseIntegrationTest extends V3RegressionTestSuppor
         act(id, FulfillmentAction.REDELIVER);
         assertThatThrownBy(() -> act(id, FulfillmentAction.SHIP, "TRK-" + id))
                 .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> data.asStaff(staffForOrder(id),
+                () -> staff.perform(part(id), FulfillmentAction.SHIP, "TRK-" + id, null)))
+                .isInstanceOf(BadRequestException.class);
         assertThat(data.fulfillmentStatus(part(id))).isEqualTo("PACKED");
         act(id, FulfillmentAction.SHIP, "RETRY-" + id);
         assertThat(count("select count(*) from shipments where fulfillment_id=?", part(id))).isEqualTo(2);
