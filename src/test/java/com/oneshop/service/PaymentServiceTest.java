@@ -62,7 +62,8 @@ class PaymentServiceTest {
         assertThat(created.paidAt()).isNull();
         // V3: a backend-made mock reference exists from the start; the browser never supplies it
         assertThat(created.transactionCode()).startsWith("MOCK-");
-        when(payments.findFirstByOrderIdAndStatusOrderByIdAsc(10L, PaymentStatus.PENDING)).thenReturn(Optional.of(payment));
+        payment.setProvider(PaymentProvider.MOCK);
+        when(payments.findForLockedOrder(10L)).thenReturn(java.util.List.of(payment));
         assertThat(service.createOnlinePaymentAttempt("alice@test", 10L).paymentId()).isEqualTo(20L);
         verify(payments, times(1)).saveAndFlush(any());
     }
@@ -113,7 +114,8 @@ class PaymentServiceTest {
 
     @Test
     void inconsistentAmountOrMethodDoesNotChangeState() {
-        when(payments.findFirstByOrderIdAndStatusOrderByIdAsc(10L, PaymentStatus.PENDING)).thenReturn(Optional.of(payment));
+        payment.setProvider(PaymentProvider.MOCK);
+        when(payments.findForLockedOrder(10L)).thenReturn(java.util.List.of(payment));
         payment.setAmount(BigDecimal.ONE);
         assertThatThrownBy(() -> service.createOnlinePaymentAttempt("alice@test", 10L)).isInstanceOf(BadRequestException.class);
         payment.setAmount(order.getTotalAmount());

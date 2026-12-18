@@ -30,9 +30,12 @@ public class V3SchemaCompatibilityVerifier implements SmartInitializingSingleton
         requireColumns("payment_refunds", "evidence_reference", "processed_by_user_id", "processed_at", "processed_note");
 
         var payments = uniqueKeys("payments");
-        requireSingleKey(payments, "UX_payments_provider_order_code", "provider_order_code");
+        var providerCode = named(payments, "UX_payments_provider_order_code");
+        if (!providerCode.stream().map(KeyColumn::column).toList().equals(List.of("provider", "provider_order_code"))) {
+            throw missing("UX_payments_provider_order_code");
+        }
         requireSingleKey(payments, "UX_payments_provider_link", "provider_link_id");
-        requireConditionalKey(payments, "UX_payments_one_pending_payos", "order_id", "provider='PAYOS' and status='PENDING'");
+        requireConditionalKey(payments, "UX_payments_one_pending", "order_id", "status='PENDING'");
         var refunds = uniqueKeys("payment_refunds");
         requireSingleKey(refunds, "UX_payment_refunds_evidence", "evidence_reference");
         requireConditionalKey(refunds, "UX_payment_refunds_goods", "fulfillment_id", "component='GOODS'");

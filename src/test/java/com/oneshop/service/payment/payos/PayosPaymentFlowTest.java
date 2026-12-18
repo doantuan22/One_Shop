@@ -72,8 +72,8 @@ class PayosPaymentFlowTest {
         when(payments.findForLockedOrder(7L)).thenAnswer(i -> new ArrayList<>(table));
         when(payments.findByOrderIdOrderByIdAsc(7L)).thenAnswer(i -> new ArrayList<>(table));
         when(payments.findOrderIdById(anyLong())).thenReturn(Optional.of(7L));
-        when(payments.existsByProviderOrderCode(anyLong())).thenAnswer(i -> table.stream()
-                .anyMatch(p -> i.getArgument(0).equals(p.getProviderOrderCode())));
+        when(payments.existsByProviderAndProviderOrderCode(eq(com.oneshop.entity.PaymentProvider.PAYOS), anyLong()))
+                .thenAnswer(i -> table.stream().anyMatch(p -> i.getArgument(1).equals(p.getProviderOrderCode())));
         when(payments.findById(anyLong())).thenAnswer(i -> table.stream()
                 .filter(p -> i.getArgument(0).equals(p.getId())).findFirst());
         when(payments.saveAndFlush(any())).thenAnswer(i -> {

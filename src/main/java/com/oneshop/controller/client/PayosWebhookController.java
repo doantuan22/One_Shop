@@ -21,7 +21,7 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/payments/payos")
-@ConditionalOnProperty(name = "oneshop.payment.provider", havingValue = "PAYOS")
+@ConditionalOnProperty(name = "oneshop.payos.enabled", havingValue = "true")
 public class PayosWebhookController {
 
     private static final Logger log = LoggerFactory.getLogger(PayosWebhookController.class);

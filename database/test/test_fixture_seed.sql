@@ -427,6 +427,9 @@ INSERT INTO payments (payment_id, order_id, method, amount, status, transaction_
  (7, 7, 'ONLINE',       388000,  'SUCCESS', 'MOCK-SEED-0007', CURRENT_TIMESTAMP(6) - INTERVAL 1 DAY,  'SIMULATED_REFUNDED', 388000, CURRENT_TIMESTAMP(6) - INTERVAL 20 HOUR, CURRENT_TIMESTAMP(6) - INTERVAL 20 HOUR, 'Khách hàng hủy đơn hợp lệ trước chuẩn bị (hoàn tiền mô phỏng)', CURRENT_TIMESTAMP(6) - INTERVAL 1 DAY),
  (8, 8, 'ONLINE',       400000,  'PENDING', NULL,             NULL,                                   'NONE', NULL, NULL, NULL, NULL, CURRENT_TIMESTAMP(6) - INTERVAL 2 HOUR);
 
+UPDATE payments SET provider = 'MOCK', provider_order_code = payment_id
+WHERE payment_id BETWEEN 1 AND 8 AND method = 'ONLINE';
+
 /* ============================================================================
    19. inventory_movements
    ========================================================================== */

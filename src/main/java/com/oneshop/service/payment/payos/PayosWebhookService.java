@@ -37,7 +37,7 @@ import java.util.HexFormat;
  * nothing. Every verified delivery is acknowledged with 2xx unless processing itself failed, so payOS retries those.
  */
 @Service
-@ConditionalOnProperty(name = "oneshop.payment.provider", havingValue = "PAYOS")
+@ConditionalOnProperty(name = "oneshop.payos.enabled", havingValue = "true")
 public class PayosWebhookService {
 
     private static final Logger log = LoggerFactory.getLogger(PayosWebhookService.class);
@@ -120,7 +120,7 @@ public class PayosWebhookService {
         journal.setTransactionAt(PayosMath.bankTime(event.transactionDateTime(), properties.bankZoneId(),
                 clock.getZone()));
 
-        Long orderId = event.orderCode() == null ? null : payments.findOrderIdByProviderOrderCode(event.orderCode())
+        Long orderId = event.orderCode() == null ? null : payments.findOrderIdByProviderAndProviderOrderCode(PaymentProvider.PAYOS, event.orderCode())
                 .orElse(null);
         if (orderId == null) {
             journal.setOutcome(PaymentProviderEvent.Outcome.UNKNOWN_ORDER); // e.g. payOS's own sample on URL confirm
@@ -128,7 +128,7 @@ public class PayosWebhookService {
             return new Processed(false, null, false);
         }
         Order order = orders.findByIdForUpdate(orderId).orElseThrow();
-        Payment row = payments.findByProviderOrderCode(event.orderCode()).orElseThrow(); // read after the lock
+        Payment row = payments.findByProviderAndProviderOrderCode(PaymentProvider.PAYOS, event.orderCode()).orElseThrow();
         journal.setPaymentId(row.getId());
         boolean linkMismatch = row.getProviderLinkId() != null && event.paymentLinkId() != null
                 && !row.getProviderLinkId().equals(event.paymentLinkId());

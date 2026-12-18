@@ -23,7 +23,7 @@ import java.security.Principal;
  */
 @Controller
 @RequestMapping("/orders/{orderId}/payments/payos")
-@ConditionalOnProperty(name = "oneshop.payment.provider", havingValue = "PAYOS")
+@ConditionalOnProperty(name = "oneshop.payos.enabled", havingValue = "true")
 public class PayosReturnController {
 
     private static final Logger log = LoggerFactory.getLogger(PayosReturnController.class);

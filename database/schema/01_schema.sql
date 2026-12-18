@@ -426,7 +426,7 @@ CREATE TABLE IF NOT EXISTS payments (
     created_at          DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     /* payment gateway (V009): NULL for COD / PAY_AT_STORE; MOCK = simulated; PAYOS = real payOS hosted checkout */
     provider             VARCHAR(20)  NULL,
-    provider_order_code  BIGINT       NULL,   -- payOS orderCode (unique, <= 2^53-1), made by the backend
+    provider_order_code  BIGINT       NULL,   -- backend-generated, unique within each provider
     provider_link_id     VARCHAR(64)  NULL,   -- payOS paymentLinkId
     checkout_url         VARCHAR(500) NULL,
     provider_status      VARCHAR(20)  NULL,   -- last payOS evidence: PENDING/PROCESSING/PAID/UNDERPAID/CANCELLED/EXPIRED/FAILED
@@ -435,13 +435,13 @@ CREATE TABLE IF NOT EXISTS payments (
     provider_paid_at     DATETIME(6)  NULL,   -- when the BANK recorded the payment (not when the webhook arrived)
     expires_at           DATETIME(6)  NULL,   -- payment link expiry (= the Order payment deadline)
     last_synced_at       DATETIME(6)  NULL,
-    pending_payos_order_id BIGINT GENERATED ALWAYS AS (
-        CASE WHEN provider = 'PAYOS' AND status = 'PENDING' THEN order_id ELSE NULL END
+    pending_order_id BIGINT GENERATED ALWAYS AS (
+        CASE WHEN status = 'PENDING' THEN order_id ELSE NULL END
     ) VIRTUAL,
     CONSTRAINT PK_payments PRIMARY KEY (payment_id),
-    UNIQUE INDEX UX_payments_provider_order_code (provider_order_code),
+    UNIQUE INDEX UX_payments_provider_order_code (provider, provider_order_code),
     UNIQUE INDEX UX_payments_provider_link (provider_link_id),
-    UNIQUE INDEX UX_payments_one_pending_payos (pending_payos_order_id),
+    UNIQUE INDEX UX_payments_one_pending (pending_order_id),
     CONSTRAINT FK_payments_order FOREIGN KEY (order_id) REFERENCES orders (order_id),
     CONSTRAINT CK_payments_method CHECK (method IN ('ONLINE', 'COD', 'PAY_AT_STORE')),
     CONSTRAINT CK_payments_status CHECK (status IN ('PENDING', 'SUCCESS', 'FAILED')),
@@ -450,8 +450,8 @@ CREATE TABLE IF NOT EXISTS payments (
     CONSTRAINT CK_payments_paid_at CHECK (status <> 'SUCCESS' OR paid_at IS NOT NULL),
     CONSTRAINT CK_payments_refund_status CHECK (refund_status IN (
         'NONE', 'PENDING_SIMULATION', 'SIMULATED_REFUNDED', 'SIMULATION_FAILED', 'MANUAL_REQUESTED', 'REFUNDED')),
-    CONSTRAINT CK_payments_provider CHECK (provider IS NULL OR provider IN ('MOCK', 'PAYOS')),
-    CONSTRAINT CK_payments_payos_order_code CHECK (provider IS NULL OR provider <> 'PAYOS'
+    CONSTRAINT CK_payments_provider CHECK (provider IS NULL OR provider IN ('MOCK', 'PAYOS', 'MOMO_MOCK', 'VNPAY_MOCK')),
+    CONSTRAINT CK_payments_provider_order_code CHECK (provider IS NULL
         OR (provider_order_code IS NOT NULL AND provider_order_code BETWEEN 1 AND 9007199254740991)),
     CONSTRAINT CK_payments_provider_status CHECK (provider_status IS NULL OR provider_status IN (
         'PENDING', 'PROCESSING', 'PAID', 'UNDERPAID', 'CANCELLED', 'EXPIRED', 'FAILED'))

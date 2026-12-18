@@ -11,8 +11,10 @@ import com.oneshop.entity.OrderPaymentStatus;
 import com.oneshop.entity.OrderStatus;
 import com.oneshop.entity.Payment;
 import com.oneshop.entity.PaymentMethod;
+import com.oneshop.entity.PaymentProvider;
 import com.oneshop.entity.PaymentStatus;
 import com.oneshop.exception.BadRequestException;
+import com.oneshop.exception.PaymentConflictException;
 import com.oneshop.exception.ResourceNotFoundException;
 import com.oneshop.repository.OrderFulfillmentRepository;
 import com.oneshop.repository.OrderRepository;
@@ -21,7 +23,7 @@ import com.oneshop.service.PaymentDeadlinePolicy;
 import com.oneshop.service.PaymentService;
 import com.oneshop.service.payment.LedgerState;
 import com.oneshop.service.payment.MockLedger;
-import com.oneshop.service.payment.PaymentGateway;
+import com.oneshop.service.payment.PaymentGatewayRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,12 +54,11 @@ public class PaymentServiceImpl implements PaymentService {
         this.deadlines = deadlines;
     }
 
-    private PaymentGateway gateway;
+    private PaymentGatewayRegistry gateways;
 
-    /** The mock gateway, for the ledger state shown on the payment page. */
-    @Autowired(required = false)
-    void setGateway(PaymentGateway gateway) {
-        this.gateway = gateway;
+    @Autowired
+    void setGateways(PaymentGatewayRegistry gateways) {
+        this.gateways = gateways;
     }
 
     @Override
@@ -66,6 +67,9 @@ public class PaymentServiceImpl implements PaymentService {
         Order order = orderRepository.findByIdAndUserEmail(orderId, customerEmail)
                 .orElseThrow(PaymentServiceImpl::orderNotFound);
         List<Payment> rows = paymentRepository.findByOrderIdOrderByIdAsc(orderId);
+        boolean real = gateways != null && gateways.available(PaymentProvider.PAYOS)
+                && (rows.isEmpty() || rows.getFirst().isRealMoneyGateway());
+        boolean simulation = gateways != null && gateways.simulationAvailable(rows);
         String ledger = null;
         boolean reconciling = false;
         if (order.getPaymentMethod() == PaymentMethod.ONLINE) {
@@ -75,9 +79,9 @@ public class PaymentServiceImpl implements PaymentService {
             ledger = state == null ? null : state.name();
             reconciling = state == LedgerState.IN_DOUBT && order.getOrderStatus() == OrderStatus.PENDING_PAYMENT
                     && deadlines.isExpired(order);
-            if (realGateway() && gateway != null) {
+            if (real) {
                 // real money: "reconciling" means payOS reported money in flight / not exactly the amount
-                var verification = gateway.verify(order, rows);
+                var verification = gateways.verify(order, rows);
                 reconciling = verification.result() == com.oneshop.service.payment.GatewayVerification.Result.UNKNOWN
                         && order.getOrderStatus() == OrderStatus.PENDING_PAYMENT;
             }
@@ -86,32 +90,27 @@ public class PaymentServiceImpl implements PaymentService {
                 order.getTotalAmount(), order.getPaymentMethod(), order.getPaymentStatus(), order.getOrderStatus(),
                 rows.stream().map(PaymentServiceImpl::response).toList(),
                 deadlines.paymentDeadline(order), deadlines.isExpired(order),
-                gateway != null && gateway.enabled(), ledger, reconciling, realGateway() && gateway.onlineAvailable());
-    }
-
-    /** True while payOS (real money) is the gateway: the simulated attempt/ledger paths do not apply. */
-    private boolean realGateway() {
-        return gateway != null && gateway.provider() == com.oneshop.entity.PaymentProvider.PAYOS;
+                simulation, ledger, reconciling, real);
     }
 
     @Override
     public PaymentResponse createOnlinePaymentAttempt(String customerEmail, Long orderId) {
-        if (realGateway()) {
-            throw new BadRequestException("Thanh toán trực tuyến dùng payOS; không có lần thử mô phỏng.");
+        return createOnlinePaymentAttempt(customerEmail, orderId, PaymentProvider.MOCK);
+    }
+
+    @Override
+    public PaymentResponse createOnlinePaymentAttempt(String customerEmail, Long orderId, PaymentProvider provider) {
+        if (provider == null || provider == PaymentProvider.PAYOS || (gateways != null && !gateways.available(provider))) {
+            throw new PaymentConflictException(PaymentConflictException.GATEWAY_DISABLED, "Cổng mô phỏng chưa bật.");
         }
         Order order = ownLockedOrder(customerEmail, orderId);
         requirePayable(order);
-        Payment payment = paymentRepository.findFirstByOrderIdAndStatusOrderByIdAsc(orderId, PaymentStatus.PENDING)
-                .orElseGet(() -> {
-                    Payment attempt = new Payment();
-                    attempt.setOrder(order);
-                    attempt.setMethod(order.getPaymentMethod());
-                    attempt.setAmount(order.getTotalAmount());
-                    attempt.setStatus(PaymentStatus.PENDING);
-                    attempt.setProvider(com.oneshop.entity.PaymentProvider.MOCK);
-                    attempt.setTransactionCode(mockReference());
-                    return paymentRepository.saveAndFlush(attempt);
-                });
+        List<Payment> attempts = paymentRepository.findForLockedOrder(orderId);
+        if (attempts.stream().anyMatch(p -> p.getProvider() != provider || p.getStatus() != PaymentStatus.PENDING)) {
+            throw new PaymentConflictException(PaymentConflictException.PAYMENT_NOT_PAYABLE,
+                    "Đơn hàng đã có giao dịch khác.");
+        }
+        Payment payment = attempts.isEmpty() ? newMockAttempt(order, provider) : attempts.getFirst();
         requireConsistent(payment, order);
         return response(payment);
     }
@@ -205,18 +204,24 @@ public class PaymentServiceImpl implements PaymentService {
         if (!paymentRepository.findByOrderIdOrderByIdAsc(order.getId()).isEmpty()) {
             throw new BadRequestException("Đơn hàng đã có lần thanh toán; không khởi tạo thêm.");
         }
-        if (realGateway()) {
-            // payOS: the payment link (and its unique orderCode) is made when the customer presses "pay", never here
+        if (gateways != null && gateways.hasProviderChoice()) {
+            // Defer creation until the customer chooses; only one pending attempt is permitted.
             return null;
         }
+        return response(newMockAttempt(order, PaymentProvider.MOCK));
+    }
+
+    private Payment newMockAttempt(Order order, PaymentProvider provider) {
         Payment attempt = new Payment();
         attempt.setOrder(order);
         attempt.setMethod(PaymentMethod.ONLINE);
         attempt.setAmount(order.getTotalAmount()); // the whole Order, never a Fulfillment or a Store
         attempt.setStatus(PaymentStatus.PENDING);
-        attempt.setProvider(com.oneshop.entity.PaymentProvider.MOCK);
+        attempt.setProvider(provider);
+        attempt.setProviderOrderCode(java.util.concurrent.ThreadLocalRandom.current().nextLong(1, 1L << 53));
+        attempt.setExpiresAt(deadlines.paymentDeadline(order));
         attempt.setTransactionCode(mockReference());
-        return response(paymentRepository.saveAndFlush(attempt));
+        return paymentRepository.saveAndFlush(attempt);
     }
 
     @Override
@@ -293,6 +298,6 @@ public class PaymentServiceImpl implements PaymentService {
         // the in-doubt marker is an internal ledger detail, never shown as part of the reference
         return new PaymentResponse(payment.getId(), payment.getOrder().getId(), payment.getMethod(), payment.getAmount(),
                 payment.getStatus(), MockLedger.reference(payment.getTransactionCode()), payment.getPaidAt(),
-                payment.getCreatedAt());
+                payment.getCreatedAt(), payment.getProvider(), payment.getProviderOrderCode(), payment.getExpiresAt());
     }
 }

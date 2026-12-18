@@ -2,6 +2,8 @@ package com.oneshop.service.payment;
 
 import com.oneshop.config.PaymentProperties;
 import com.oneshop.repository.OrderRepository;
+import com.oneshop.repository.PaymentRepository;
+import com.oneshop.entity.PaymentProvider;
 import com.oneshop.repository.StockReservationRepository;
 import com.oneshop.service.PaymentDeadlinePolicy;
 import org.slf4j.Logger;
@@ -32,6 +34,7 @@ public class PaymentTimeoutService {
     }
 
     private final OrderRepository orders;
+    private final PaymentRepository payments;
     private final PaymentReconciliationService reconciliation;
     private final PaymentProperties properties;
     private final PaymentDeadlinePolicy deadlines;
@@ -39,7 +42,8 @@ public class PaymentTimeoutService {
 
     public PaymentTimeoutService(OrderRepository orders, PaymentReconciliationService reconciliation,
                                  PaymentProperties properties, PaymentDeadlinePolicy deadlines,
-                                 StockReservationRepository reservations) {
+                                 StockReservationRepository reservations, PaymentRepository payments) {
+        this.payments = payments;
         this.reservations = reservations;
         this.orders = orders;
         this.reconciliation = reconciliation;
@@ -75,7 +79,8 @@ public class PaymentTimeoutService {
             for (Long id : ids) {
                 examined++;
                 try {
-                    if (refresher != null && !refresher.refresh(id)) {
+                    if (refresher != null && payments.existsByOrderIdAndProvider(id, PaymentProvider.PAYOS)
+                            && !refresher.refresh(id)) {
                         reconciliation.expireStock(id);
                         failed++; // the provider could not answer: never cancel on stale evidence, retry next scan
                         afterId = id;

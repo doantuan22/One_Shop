@@ -7,15 +7,13 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Gateway abstraction (DEC-21). The only implementation is the server-side mock; there is no bank integration. The
- * callers hold the Order write lock for every mutation, and no method calls an external system.
+ * Provider-specific interpretation of durable evidence. Callers hold the Order write lock for every mutation,
+ * and no method calls an external system.
  */
 public interface PaymentGateway {
 
     /** Which provider this gateway speaks for: the {@code payments.provider} it writes and reads. */
-    default com.oneshop.entity.PaymentProvider provider() {
-        return com.oneshop.entity.PaymentProvider.MOCK;
-    }
+    com.oneshop.entity.PaymentProvider provider();
 
     /** True while ONLINE checkout can really be settled by this gateway (configured and permitted). */
     default boolean onlineAvailable() {

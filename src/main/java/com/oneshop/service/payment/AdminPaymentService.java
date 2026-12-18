@@ -63,7 +63,7 @@ public class AdminPaymentService {
     private final PaymentRepository payments;
     private final OrderFulfillmentRepository fulfillments;
     private final UserRepository users;
-    private final PaymentGateway gateway;
+    private final PaymentGatewayRegistry gateways;
     private final PaymentReconciliationService reconciliation;
     private final RefundService refunds;
     private final PartialRefundService partialRefunds;
@@ -73,7 +73,7 @@ public class AdminPaymentService {
     private final OrderViewService views;
 
     public AdminPaymentService(OrderRepository orders, PaymentRepository payments,
-                               OrderFulfillmentRepository fulfillments, UserRepository users, PaymentGateway gateway,
+                               OrderFulfillmentRepository fulfillments, UserRepository users, PaymentGatewayRegistry gateways,
                                PaymentReconciliationService reconciliation, RefundService refunds,
                                OrderStatusWriter writer, PaymentDeadlinePolicy deadlines, OrderViewService views,
                                PartialRefundService partialRefunds, PaymentRefundRepository refundLedger) {
@@ -83,7 +83,7 @@ public class AdminPaymentService {
         this.payments = payments;
         this.fulfillments = fulfillments;
         this.users = users;
-        this.gateway = gateway;
+        this.gateways = gateways;
         this.reconciliation = reconciliation;
         this.refunds = refunds;
         this.writer = writer;
@@ -207,9 +207,10 @@ public class AdminPaymentService {
         boolean partRefundOpen = !refundLedger.findByOrderIdAndStatus(orderId, PaymentRefundStatus.SIMULATION_FAILED).isEmpty()
                 && refundLedger.findByOrderIdAndStatus(orderId, PaymentRefundStatus.SIMULATION_FAILED).stream()
                 .anyMatch(r -> r.getComponent() != com.oneshop.entity.PaymentRefundComponent.WHOLE_ORDER);
+        boolean simulation = gateways.simulationAvailable(rows);
         return new AdminPaymentCaseDetailResponse(summary(order), views.detail(order, false, null), attempts, parts,
-                open, gateway.enabled() && inDoubt && status != OrderStatus.CANCELLED,
-                (refundOpen && status == OrderStatus.CANCELLED) || partRefundOpen, gateway.enabled());
+                open, simulation && inDoubt && status != OrderStatus.CANCELLED,
+                (refundOpen && status == OrderStatus.CANCELLED) || partRefundOpen, simulation);
     }
 
     // ------------------------------------------------------------------ actions (all under the Order lock)
@@ -230,10 +231,6 @@ public class AdminPaymentService {
      */
     @Transactional
     public PaymentOutcome settleGateway(Long orderId, boolean collected) {
-        if (!gateway.enabled()) {
-            throw new PaymentConflictException(PaymentConflictException.GATEWAY_DISABLED,
-                    "Cổng thanh toán không được bật trong môi trường này.");
-        }
         User admin = currentAdmin();
         Order order = lockOnline(orderId);
         if (order.getOrderStatus() == OrderStatus.CANCELLED) {
@@ -245,6 +242,11 @@ public class AdminPaymentService {
                 .findFirst().orElseThrow(() -> new PaymentConflictException(
                         PaymentConflictException.NOT_A_PAYMENT_CASE,
                         "Không có lần thanh toán nào ở trạng thái chưa xác định."));
+        PaymentGateway gateway = gateways.forAttempt(doubtful);
+        if (!gateway.enabled()) {
+            throw new PaymentConflictException(PaymentConflictException.GATEWAY_DISABLED,
+                    "Cổng thanh toán không được bật trong môi trường này.");
+        }
         gateway.settleInDoubt(doubtful, collected);
         payments.saveAndFlush(doubtful);
         PaymentOutcome outcome = reconciliation.reconcileLocked(order,
@@ -325,7 +327,7 @@ public class AdminPaymentService {
         List<Payment> rows = payments.findByOrderIdOrderByIdAsc(order.getId());
         GatewayVerification verification;
         try {
-            verification = gateway.verify(order, rows);
+            verification = gateways.verify(order, rows);
         } catch (RuntimeException ex) {
             verification = GatewayVerification.unknown(null);
         }

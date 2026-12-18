@@ -26,9 +26,9 @@ class PayosConfigurationTest {
     }
 
     @Test
-    void productionStaysOnTheClosedMockProviderUntilPayosIsChosenExplicitly() throws IOException {
+    void productionKeepsPayosClosedUntilEnabledExplicitly() throws IOException {
         var resolver = prod(Map.of());
-        assertThat(resolver.getProperty("oneshop.payment.provider")).isEqualTo("MOCK");
+        assertThat(resolver.getProperty("oneshop.payos.enabled")).isEqualTo("false");
         assertThat(resolver.getProperty("oneshop.payment.mock-gateway-enabled")).isEqualTo("false");
         assertThat(resolver.getProperty("oneshop.checkout.online-enabled")).isEqualTo("false");
         assertThat(resolver.getProperty("oneshop.payment.timeout-worker-enabled")).isEqualTo("true");
@@ -39,9 +39,9 @@ class PayosConfigurationTest {
 
     @Test
     void payosKeysComeOnlyFromTheEnvironment() throws IOException {
-        var resolver = prod(Map.of("ONESHOP_PAYMENT_PROVIDER", "PAYOS", "PAYOS_CLIENT_ID", "cid",
+        var resolver = prod(Map.of("ONESHOP_PAYOS_ENABLED", "true", "PAYOS_CLIENT_ID", "cid",
                 "PAYOS_API_KEY", "key", "PAYOS_CHECKSUM_KEY", "sum", "ONESHOP_PUBLIC_BASE_URL", "https://shop.example.com"));
-        assertThat(resolver.getProperty("oneshop.payment.provider")).isEqualTo("PAYOS");
+        assertThat(resolver.getProperty("oneshop.payos.enabled")).isEqualTo("true");
         assertThat(resolver.getProperty("oneshop.payos.api-key")).isEqualTo("key");
         assertThat(resolver.getProperty("oneshop.payos.public-base-url")).isEqualTo("https://shop.example.com");
     }
@@ -87,7 +87,8 @@ class PayosConfigurationTest {
     }
 
     @Test
-    void providerEnumHasExactlyTheTwoSupportedValues() {
-        assertThat(PaymentProvider.values()).containsExactly(PaymentProvider.MOCK, PaymentProvider.PAYOS);
+    void onlyWalletSimulatorsUseDemoQr() {
+        assertThat(PaymentProvider.values()).filteredOn(PaymentProvider::isQrMock)
+                .containsExactly(PaymentProvider.MOMO_MOCK, PaymentProvider.VNPAY_MOCK);
     }
 }
