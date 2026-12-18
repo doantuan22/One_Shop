@@ -34,6 +34,40 @@ public class OtpMailSender {
 
     /** The code is only ever in the message body: it is never logged. */
     public void sendOtp(String to, String fullName, String otp, int validMinutes) {
+        String name = displayName(fullName);
+        send(to, "Mã OTP đặt lại mật khẩu OneShop",
+                "Xin chào " + name + ",\n\n"
+                        + "Mã OTP đặt lại mật khẩu OneShop của bạn là:\n\n"
+                        + "    " + otp + "\n\n"
+                        + "Mã có hiệu lực trong " + validMinutes + " phút và chỉ dùng được một lần.\n"
+                        + "Không chia sẻ mã này cho bất kỳ ai, kể cả nhân viên OneShop.\n\n"
+                        + "Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này; mật khẩu của bạn không thay đổi.\n\n"
+                        + "OneShop");
+    }
+
+    /**
+     * The code for a COD order that needs extra verification. It goes to the account's own e-mail address: that
+     * proves the account, not that the receiver phone belongs to the customer. A real SMS provider for phone
+     * ownership is future work. The code is only ever in the message body: it is never logged.
+     */
+    public void sendCodOtp(String to, String fullName, String otp, int validMinutes) {
+        String name = displayName(fullName);
+        send(to, "Mã OTP xác minh đơn hàng COD OneShop",
+                "Xin chào " + name + ",\n\n"
+                        + "Mã OTP xác minh đơn hàng thanh toán khi nhận hàng (COD) OneShop của bạn là:\n\n"
+                        + "    " + otp + "\n\n"
+                        + "Mã có hiệu lực trong " + validMinutes + " phút và chỉ dùng được một lần.\n"
+                        + "Không chia sẻ mã này cho bất kỳ ai, kể cả nhân viên OneShop.\n\n"
+                        + "Nếu bạn không yêu cầu xác minh đơn hàng COD, hãy bỏ qua email này; không có đơn hàng nào "
+                        + "được tạo từ email này.\n\n"
+                        + "OneShop");
+    }
+
+    private static String displayName(String fullName) {
+        return fullName == null || fullName.isBlank() ? "bạn" : fullName.trim();
+    }
+
+    private void send(String to, String subject, String body) {
         JavaMailSender sender = mailSender.getIfAvailable();
         if (!isConfigured() || sender == null) {
             throw new MailUnavailableException("Hệ thống chưa cấu hình gửi email.", null);
@@ -43,15 +77,8 @@ public class OtpMailSender {
             MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
             helper.setFrom(from, "OneShop");
             helper.setTo(to);
-            helper.setSubject("Mã OTP đặt lại mật khẩu OneShop");
-            String name = fullName == null || fullName.isBlank() ? "bạn" : fullName.trim();
-            helper.setText("Xin chào " + name + ",\n\n"
-                    + "Mã OTP đặt lại mật khẩu OneShop của bạn là:\n\n"
-                    + "    " + otp + "\n\n"
-                    + "Mã có hiệu lực trong " + validMinutes + " phút và chỉ dùng được một lần.\n"
-                    + "Không chia sẻ mã này cho bất kỳ ai, kể cả nhân viên OneShop.\n\n"
-                    + "Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này; mật khẩu của bạn không thay đổi.\n\n"
-                    + "OneShop");
+            helper.setSubject(subject);
+            helper.setText(body);
             sender.send(message);
         } catch (Exception ex) {
             // the cause is kept for the operator; the customer only learns that the mail could not be sent
