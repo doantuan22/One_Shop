@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><title>Phí giao hàng theo vùng</title></head>
+<body>
+<h1 class="h3">Phí giao hàng theo vùng</h1>
+<p>Miễn phí khi tiền hàng trước khuyến mãi đạt ngưỡng. Đặt ngưỡng bằng 0 để luôn miễn phí.</p>
+<p class="alert alert-success" th:if="${param.updated != null}">Đã lưu bảng phí.</p>
+<p class="alert alert-danger" th:if="${rateError != null}" th:text="${rateError}"></p>
+<form class="card mb-3 p-3" method="post" th:each="region : ${regions}"
+      th:action="@{/admin/shipping-regions/{code}(code=${region.code})}">
+    <h2 class="h5" th:text="${region.code == 'NORTH' ? 'Miền Bắc' : region.code == 'CENTRAL' ? 'Miền Trung và Tây Nguyên' : 'Miền Nam'}"></h2>
+    <div class="row align-items-end g-3">
+        <label class="col-md-5">Phí giao hàng (₫)
+            <input class="form-control" name="fee" type="number" min="0" max="999999999999" required
+                   th:value="${region.fee.longValue()}">
+        </label>
+        <label class="col-md-5">Ngưỡng miễn phí (₫)
+            <input class="form-control" name="freeShippingThreshold" type="number" min="0" max="999999999999"
+                   required th:value="${region.threshold.longValue()}">
+        </label>
+        <div class="col-md-2"><button class="btn btn-primary" type="submit">Lưu phí</button></div>
+    </div>
+</form>
+</body>
+</html>

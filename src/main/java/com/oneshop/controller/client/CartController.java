@@ -4,6 +4,7 @@ import com.oneshop.dto.request.AddCartItemRequest;
 import com.oneshop.dto.request.UpdateCartItemRequest;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.service.CartService;
+import com.oneshop.service.CheckoutService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.stereotype.Controller;
@@ -30,8 +31,10 @@ public class CartController {
     private static final String INVALID_QUANTITY = "Số lượng không hợp lệ. Số lượng tối thiểu là 1.";
 
     private final CartService cartService;
+    private final CheckoutService checkoutService;
 
-    public CartController(CartService cartService) {
+    public CartController(CartService cartService, CheckoutService checkoutService) {
+        this.checkoutService = checkoutService;
         this.cartService = cartService;
     }
 
@@ -81,7 +84,9 @@ public class CartController {
     }
 
     private String cartPage(Principal principal, Model model, String error) {
-        model.addAttribute("cart", cartService.getCart(principal.getName()));
+        var cart = cartService.getCart(principal.getName());
+        model.addAttribute("cart", cart);
+        model.addAttribute("shipping", checkoutService.cartShipping(principal.getName(), cart.total()));
         model.addAttribute("cartError", error);
         return VIEW;
     }

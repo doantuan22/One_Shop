@@ -1,11 +1,14 @@
 package com.oneshop.dto.response;
 
+import com.oneshop.entity.AddressCodes;
 import com.oneshop.entity.FulfillmentType;
+import com.oneshop.service.allocation.ShippingFeeCalculator.Quote;
 import com.oneshop.entity.PaymentMethod;
 import com.oneshop.service.promotion.PromotionService;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 /**
  * What the checkout page shows before the customer confirms. Everything is recalculated, and compared with
@@ -20,7 +23,11 @@ public record CheckoutPreviewResponse(CartResponse selection, String receiverNam
                                       String planProblem, BigDecimal shippingFeePerOrder, int orderCount,
                                       BigDecimal grandTotal, int paymentTimeoutMinutes,
                                       PromotionService.Applied appliedPromotion, String promotionProblem,
-                                      List<PromotionService.Option> promotions, BigDecimal discountTotal) {
+                                      List<PromotionService.Option> promotions, BigDecimal discountTotal,
+                                      AddressCodes codes, Quote shipping,
+                                      Map<Long, Stock> stock, PickupStoreOption suggestedPickup) {
+
+    public record Stock(int delivery, int pickup) {}
 
     /** The shape without promotions (no code applied, none offered). */
     public CheckoutPreviewResponse(CartResponse selection, String receiverName, String receiverPhone,
@@ -33,7 +40,7 @@ public record CheckoutPreviewResponse(CartResponse selection, String receiverNam
         this(selection, receiverName, receiverPhone, shippingAddress, fulfillmentType, paymentMethod, pickupStoreId,
                 onlineEnabled, deliveryAvailable, deliveryBlockedReason, pickupStores, plan, planProblem,
                 shippingFeePerOrder, orderCount, grandTotal, paymentTimeoutMinutes, null, null,
-                List.of(), BigDecimal.ZERO);
+                List.of(), BigDecimal.ZERO, null, null, Map.of(), null);
     }
 
     public boolean hasDiscount() {

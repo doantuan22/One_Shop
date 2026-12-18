@@ -6,11 +6,7 @@ import org.springframework.stereotype.Component;
 /**
  * Structural validation of a delivery address typed by the customer.
  *
- * <p>The customer address is one free-text line ({@code customer_addresses.address_line},
- * {@code orders.shipping_address}); there is no province/ward column and no geographic reference data, and none may
- * be added. So this checks that the text <em>looks like an address a courier could use</em>, not that it exists, and
- * it cannot prove that the address is in Vietnam. All Stores are in Vietnam and the shop delivers inside Vietnam only;
- * that stays a business statement shown to the customer, not something this class verifies.
+ * <p>Checks the street line; {@link AddressCatalogue} validates the administrative units.
  *
  * <p>Rules: 10 to 500 characters after trimming; at least three words (separated by space, comma, dot or slash);
  * at least two words containing a letter (Vietnamese letters included); no control characters or angle brackets.

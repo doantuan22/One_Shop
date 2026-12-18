@@ -74,17 +74,17 @@ class JpaV3ReadIntegrityTest {
     private ReviewReplyRepository reviewReplyRepository;
 
     @Test
-    @DisplayName("V3 Metamodel and Repositories count must be exactly 31")
+    @DisplayName("V3 Metamodel and Repositories count must be exactly 33")
     @Transactional(readOnly = true)
     void all23EntitiesAndRepositoriesExist() {
         assertThat(entityManager.getMetamodel().getEntities())
-                .as("All 31 mapped V3 tables must be registered in JPA metamodel")
-                .hasSize(31);
+                .as("All mapped V3 tables must be registered in JPA metamodel")
+                .hasSize(33);
 
         Map<String, JpaRepository> repositories = beanFactory.getBeansOfType(JpaRepository.class);
         assertThat(repositories)
-                .as("All 31 mapped tables must have corresponding Spring Data JPA repositories")
-                .hasSize(31);
+                .as("All mapped tables must have corresponding Spring Data JPA repositories")
+                .hasSize(33);
 
         repositories.forEach((name, repo) -> {
             List<?> all = repo.findAll();

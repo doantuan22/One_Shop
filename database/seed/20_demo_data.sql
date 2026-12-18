@@ -431,8 +431,8 @@ SELECT store_product_id, 'STOCK_ADJUST', quantity, 0, quantity, 1, '[Dữ liệu
 FROM store_products
 WHERE quantity > 0 AND @already_loaded = 0;
 
-INSERT INTO customer_addresses (address_id, user_id, receiver_name, receiver_phone, address_line, is_default)
-SELECT * FROM (VALUES
+INSERT INTO customer_addresses (address_id, user_id, receiver_name, receiver_phone, address_line, is_default, province_code, district_code, ward_code)
+SELECT src.*, '79', '769', '26815' FROM (VALUES
     ROW(1,  7,  'Nguyễn Thị Lan Anh', '0900000001', 'Khu giao nhận mô phỏng OneShop, Phường Thủ Đức, TP. Hồ Chí Minh, Việt Nam', 1),
     ROW(2,  8,  'Trần Minh Khôi',     '0900000002', 'Khu giao nhận mô phỏng OneShop, Phường Thủ Đức, TP. Hồ Chí Minh, Việt Nam', 1),
     ROW(3,  9,  'Lê Phương Thảo',     '0900000003', 'Khu giao nhận mô phỏng OneShop, Phường Thủ Đức, TP. Hồ Chí Minh, Việt Nam', 1),

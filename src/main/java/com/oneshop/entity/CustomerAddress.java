@@ -32,6 +32,12 @@ public class CustomerAddress extends CreatedAtEntity {
     @Column(name = "address_line", nullable = false, length = 500)
     private String addressLine;
 
+    @jakarta.persistence.Embedded
+    private AddressCodes codes;
+
+    public AddressCodes getCodes() { return codes; }
+    public void setCodes(AddressCodes codes) { this.codes = codes; }
+
     @Column(name = "is_default", nullable = false)
     private boolean defaultAddress;
 

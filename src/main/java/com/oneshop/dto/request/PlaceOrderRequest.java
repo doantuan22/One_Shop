@@ -1,5 +1,6 @@
 package com.oneshop.dto.request;
 
+import com.oneshop.entity.AddressCodes;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.PaymentMethod;
 import jakarta.validation.constraints.NotBlank;
@@ -36,7 +37,26 @@ public record PlaceOrderRequest(
         Long pickupStoreId,
         String planSignature,
         BigDecimal expectedTotal,
-        @Size(max = 50, message = "Mã khuyến mãi tối đa 50 ký tự") String promotionCode) {
+        @Size(max = 50, message = "Mã khuyến mãi tối đa 50 ký tự") String promotionCode,
+        String provinceCode, String districtCode, String wardCode, String idempotencyKey, Boolean saveAddress) {
+
+    public PlaceOrderRequest(List<Long> cartItemIds, FulfillmentType fulfillmentType, PaymentMethod paymentMethod,
+                             String receiverName, String receiverPhone, String shippingAddress, Long pickupStoreId,
+                             String planSignature, BigDecimal expectedTotal, String promotionCode) {
+        this(cartItemIds, fulfillmentType, paymentMethod, receiverName, receiverPhone, shippingAddress, pickupStoreId,
+                planSignature, expectedTotal, promotionCode, null, null, null, null, null);
+    }
+
+    public PlaceOrderRequest withKey(String key) {
+        return new PlaceOrderRequest(cartItemIds, fulfillmentType, paymentMethod, receiverName, receiverPhone,
+                shippingAddress, pickupStoreId, planSignature, expectedTotal, promotionCode,
+                provinceCode, districtCode, wardCode, key, saveAddress);
+    }
+
+    public AddressCodes codes() {
+        return provinceCode == null && districtCode == null && wardCode == null ? null
+                : new AddressCodes(provinceCode, districtCode, wardCode);
+    }
 
     /**
      * 8 to 20 characters of digits and spaces, with an optional leading {@code +}, and at least 8 digits (so a value

@@ -10,6 +10,9 @@ import com.oneshop.entity.PaymentMethod;
 import com.oneshop.entity.Store;
 import com.oneshop.service.allocation.DeliveryServiceAreaPolicy;
 import com.oneshop.service.allocation.ShippingFeeCalculator;
+import com.oneshop.entity.ShippingRegion;
+import com.oneshop.repository.ShippingRegionRepository;
+import java.math.BigDecimal;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -108,7 +111,10 @@ class PaymentDeadlinePolicyTest {
     void approvedDeliveryPolicyIsTheDefault() {
         CheckoutProperties properties = new CheckoutProperties();
         DeliveryServiceAreaPolicy area = new DeliveryServiceAreaPolicy(properties);
-        ShippingFeeCalculator fees = new ShippingFeeCalculator(properties);
+        var regions = org.mockito.Mockito.mock(ShippingRegionRepository.class);
+        org.mockito.Mockito.when(regions.rate("SOUTH")).thenReturn(java.util.Optional.of(
+                new ShippingRegion("SOUTH", new BigDecimal("30000"), new BigDecimal("500000"))));
+        ShippingFeeCalculator fees = new ShippingFeeCalculator(properties, regions);
         Store store = new Store();
         store.setStoreType(com.oneshop.entity.StoreType.WAREHOUSE);
         store.setPickupEnabled(false);
@@ -126,10 +132,10 @@ class PaymentDeadlinePolicyTest {
         store.setStatus(com.oneshop.entity.ActiveStatus.INACTIVE);
         assertThat(area.canServe(store, "12 Lê Lợi, Quận 1, TP. Hồ Chí Minh")).isFalse();
 
-        assertThat(fees.feePerOrder(FulfillmentType.DELIVERY)).hasValueSatisfying(fee ->
-                assertThat(fee).isEqualByComparingTo("30000"));
-        assertThat(fees.feePerOrder(FulfillmentType.STORE_PICKUP)).hasValueSatisfying(fee ->
-                assertThat(fee.signum()).isZero());
+        assertThat(fees.quote(FulfillmentType.DELIVERY, "SOUTH", new BigDecimal("499999")).orElseThrow().fee())
+                .isEqualByComparingTo("30000");
+        assertThat(fees.quote(FulfillmentType.DELIVERY, "SOUTH", new BigDecimal("500000")).orElseThrow().fee()).isZero();
+        assertThat(fees.quote(FulfillmentType.STORE_PICKUP, "SOUTH", BigDecimal.ZERO).orElseThrow().fee()).isZero();
         // ONLINE is open by default now that BE-05 exists (the prod profile closes it: no payment gateway there)
         assertThat(properties.isOnlineEnabled()).isTrue();
     }
@@ -139,7 +145,7 @@ class PaymentDeadlinePolicyTest {
     void killSwitchesCloseDelivery() {
         CheckoutProperties properties = new CheckoutProperties();
         DeliveryServiceAreaPolicy area = new DeliveryServiceAreaPolicy(properties);
-        ShippingFeeCalculator fees = new ShippingFeeCalculator(properties);
+        ShippingFeeCalculator fees = new ShippingFeeCalculator(properties, org.mockito.Mockito.mock(ShippingRegionRepository.class));
         Store store = new Store();
         store.setDeliveryEnabled(true);
 
@@ -148,16 +154,15 @@ class PaymentDeadlinePolicyTest {
         assertThat(area.canServe(store, "any address")).isFalse();
 
         properties.setShippingFeePolicy(CheckoutProperties.ShippingFeePolicy.UNDECIDED);
-        assertThat(fees.feePerOrder(FulfillmentType.DELIVERY)).isEmpty();
-        assertThat(fees.feePerOrder(FulfillmentType.STORE_PICKUP)).isPresent();
+        assertThat(fees.quote(FulfillmentType.DELIVERY, "SOUTH", BigDecimal.ZERO)).isEmpty();
+        assertThat(fees.quote(FulfillmentType.STORE_PICKUP, "SOUTH", BigDecimal.ZERO)).isPresent();
     }
 
     @Test
     @DisplayName("The delivery fee is configured per Order and cannot be negative")
     void feeAmountIsConfigurable() {
-        CheckoutProperties properties = new CheckoutProperties();
-        assertThat(properties.getShippingFeePerOrder()).isEqualByComparingTo("30000");
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> properties.setShippingFeePerOrder(new java.math.BigDecimal("-1")))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                new ShippingRegion("SOUTH", new BigDecimal("-1"), BigDecimal.ZERO))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

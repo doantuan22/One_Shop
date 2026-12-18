@@ -1,0 +1,10 @@
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="bar"
+     th:if="${shipping != null and shipping.threshold != null}" class="mb-3 small text-success">
+    <span id="freeship-message" aria-live="polite"
+          th:text="${shipping.remaining.signum() == 0 ? 'Đã đủ điều kiện miễn phí giao hàng'
+          : 'Mua thêm ' + #numbers.formatInteger(shipping.remaining, 1, 'POINT') + ' ₫ để miễn phí giao hàng'}"></span>
+    <progress id="freeship-progress" class="w-100" aria-label="Tiến độ miễn phí giao hàng"
+              th:max="${shipping.threshold.signum() == 0 ? 1 : shipping.threshold}"
+              th:value="${shipping.threshold.signum() == 0 ? 1 : shipping.threshold - shipping.remaining}"
+              th:attr="data-threshold=${shipping.alwaysFree ? 0 : shipping.threshold}"></progress>
+</div>
