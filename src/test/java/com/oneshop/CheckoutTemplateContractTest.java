@@ -59,4 +59,12 @@ class CheckoutTemplateContractTest {
         assertThat(checkout).contains("Thanh toán trực tuyến");
         assertThat(result).contains("Tiến hành thanh toán trực tuyến");
     }
+
+    @Test
+    void expressOptionShowsWhenAvailableWithFeeEtaAndDeliveryModeHiddenField() throws Exception {
+        String checkout = Files.readString(CHECKOUT_TEMPLATE, StandardCharsets.UTF_8);
+
+        assertThat(checkout).contains("name=\"deliveryMode\"", "id=\"express-delivery-options\"",
+                "value=\"EXPRESS_2H\"", "preview.expressAvailable", "preview.expressFee", "preview.expressEta");
+    }
 }

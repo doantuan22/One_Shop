@@ -40,6 +40,7 @@
             <td><span class="os-cell-main" th:text="${row.customerName}">Nguyễn Khách</span></td>
             <td>
                 <span th:replace="~{staff/delivery/fragments :: method(${row.paymentMethod})}"></span>
+                <span th:if="${row.express()}" class="badge os-soft os-soft-warning ms-1" data-delivery-mode="EXPRESS_2H">Giao nhanh 2H</span>
                 <span class="small text-secondary os-fulfillment-compact-only"><span th:replace="~{staff/delivery/fragments :: payment(${row.paymentStatus})}"></span></span>
             </td>
             <td class="os-fulfillment-extra-column"><span th:replace="~{staff/delivery/fragments :: payment(${row.paymentStatus})}"></span></td>

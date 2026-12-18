@@ -303,9 +303,12 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
         assertThat(status("/store/stock", as(WAREHOUSE_STAFF))).isEqualTo(403);
         assertThat(status("/store/transfers", as(WAREHOUSE_STAFF))).isEqualTo(403);
         assertThat(status("/store/fulfillments/pickup", as(WAREHOUSE_STAFF))).isEqualTo(403);
+        assertThat(status("/store/fulfillments/express", as(WAREHOUSE_STAFF))).isEqualTo(403);
 
         assertThat(status("/store", as(STAFF))).isEqualTo(200);
+        assertThat(status("/store/fulfillments", as(STAFF))).isEqualTo(200);
         assertThat(status("/store/fulfillments/pickup", as(STAFF))).isEqualTo(200);
+        assertThat(status("/store/fulfillments/express", as(STAFF))).isEqualTo(200);
         assertThat(status("/store/stock", as(STAFF))).isEqualTo(200);
         assertThat(status("/store/transfers", as(STAFF))).isEqualTo(200);
         assertThat(status("/store/orders", as(STAFF))).isEqualTo(200);
@@ -315,12 +318,14 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
         assertThat(status("/warehouse/transfers", as(STAFF))).isEqualTo(403);
 
         assertThat(status("/store", as(STORE_MANAGER))).isEqualTo(200);
+        assertThat(status("/store/fulfillments/express", as(STORE_MANAGER))).isEqualTo(200);
         assertThat(status("/store/transfers", as(STORE_MANAGER))).isEqualTo(200);
         assertThat(status("/warehouse", as(WAREHOUSE_MANAGER))).isEqualTo(200);
         assertThat(status("/warehouse/transfers", as(WAREHOUSE_MANAGER))).isEqualTo(200);
         assertThat(status("/warehouse", as(STORE_MANAGER))).isEqualTo(403);
         assertThat(status("/warehouse/transfers", as(STORE_MANAGER))).isEqualTo(403);
         assertThat(status("/store", as(WAREHOUSE_MANAGER))).isEqualTo(403);
+        assertThat(status("/store/fulfillments/express", as(WAREHOUSE_MANAGER))).isEqualTo(403);
         assertThat(status("/store/transfers", as(WAREHOUSE_MANAGER))).isEqualTo(403);
 
         // legacy /staff alias remains available to the four staff roles
@@ -436,6 +441,11 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
         assertThat(status("/store/fulfillments/pickup", as(STAFF))).isEqualTo(200);
         assertThat(status("/store/stock", as(STAFF))).isEqualTo(200);
         assertThat(status("/store/orders", as(STAFF))).isEqualTo(200);
+    }
+
+    @Test
+    void unassignedStaffIsDeniedExpressQueue() throws Exception {
+        assertThat(status("/store/fulfillments/express", as(UNASSIGNED_STAFF))).isEqualTo(403);
     }
 
     @Test

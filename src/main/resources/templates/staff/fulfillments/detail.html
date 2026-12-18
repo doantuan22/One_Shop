@@ -9,7 +9,11 @@
 
     <div class="os-page-header">
         <div>
-        <h1 class="h3 mb-1" th:text="'Phần giao #' + ${s.fulfillmentId} + ' thuộc đơn #' + ${s.orderId}"></h1>
+        <h1 class="h3 mb-1">
+            <span th:text="'Phần giao #' + ${s.fulfillmentId} + ' thuộc đơn #' + ${s.orderId}"></span>
+            <span class="badge os-soft os-soft-warning ms-2 align-middle" th:if="${s.express()}"
+                  data-delivery-mode="EXPRESS_2H">Giao nhanh 2H</span>
+        </h1>
         <p class="text-secondary" th:text="${s.storeName} + ' · Chỉ gồm hàng của chi nhánh này'"></p>
         </div>
     </div>
@@ -40,7 +44,8 @@
             <span th:replace="~{staff/delivery/fragments :: state(${s.orderStatus})}"></span>
         </dd>
         <dt class="col-sm-4">Hình thức nhận</dt>
-        <dd class="col-sm-8" th:text="${s.fulfillmentType.name() == 'STORE_PICKUP'} ? 'Nhận tại cửa hàng' : 'Giao tận nơi'"></dd>
+        <dd class="col-sm-8" id="fulfillment-delivery-mode"
+            th:text="${s.fulfillmentType.name() == 'STORE_PICKUP'} ? 'Nhận tại cửa hàng' : (${s.express()} ? 'Giao tận nơi · Giao nhanh 2H' : 'Giao tận nơi')"></dd>
         <dt class="col-sm-4" th:if="${s.fulfillmentType.name() == 'DELIVERY'}">Số lần giao hàng</dt>
         <dd class="col-sm-8" th:if="${s.fulfillmentType.name() == 'DELIVERY'}" id="delivery-attempts"
             th:text="${s.deliveryAttempts} + ' / ' + ${s.maxDeliveryAttempts}"></dd>

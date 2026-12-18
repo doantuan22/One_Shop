@@ -549,6 +549,7 @@
         <input type="hidden" name="idempotencyKey" th:value="${idempotencyKey}" />
         <input type="hidden" name="planSignature" th:if="${preview.plan != null}" th:value="${preview.plan.signature}" />
         <input type="hidden" name="expectedTotal" th:if="${preview.grandTotal != null}" th:value="${preview.grandTotal}" />
+        <input type="hidden" name="deliveryMode" th:value="${preview.deliveryMode != null ? preview.deliveryMode.name() : 'STANDARD'}" id="delivery-mode" />
 
         <div class="row g-4">
             <div class="col-12 col-lg-8">
@@ -644,6 +645,43 @@
                                     <button type="button" id="switch-pickup" class="btn btn-link p-0"
                                             th:attr="data-store=${preview.suggestedPickup.storeId}"
                                             th:text="${preview.suggestedPickup.name}"></button>
+                                </div>
+
+                                <div class="mt-3 pt-3 border-top" id="express-delivery-options"
+                                     th:if="${preview.fulfillmentType.name() == 'DELIVERY' and preview.expressAvailable}">
+                                    <div class="config-section-title">Tốc độ giao hàng</div>
+                                    <label class="selection-tile">
+                                        <input type="radio" name="deliveryModeChoice" value="STANDARD"
+                                               class="form-check-input os-refresh os-checkout-delivery-mode"
+                                               th:checked="${preview.deliveryMode == null or preview.deliveryMode.name() == 'STANDARD'}" />
+                                        <span class="selection-tile-content">
+                                            <span class="selection-tile-label">Giao hàng tiêu chuẩn</span>
+                                            <span class="small text-secondary">Điều phối từ kho tổng theo khu vực</span>
+                                        </span>
+                                    </label>
+                                    <label class="selection-tile" id="express-option">
+                                        <input type="radio" name="deliveryModeChoice" value="EXPRESS_2H"
+                                               class="form-check-input os-refresh os-checkout-delivery-mode"
+                                               th:checked="${preview.deliveryMode != null and preview.deliveryMode.name() == 'EXPRESS_2H'}" />
+                                        <span class="selection-tile-content">
+                                            <span class="selection-tile-label">
+                                                <span>Giao nhanh 2H</span>
+                                                <span class="badge bg-warning-subtle text-warning-emphasis ms-1"
+                                                      th:if="${preview.expressEta != null}" th:text="${preview.expressEta}">Giao trong vòng 2 giờ</span>
+                                            </span>
+                                            <span class="small text-secondary">
+                                                Phí vận chuyển:
+                                                <strong class="text-dark" th:if="${preview.expressFee != null}">
+                                                    <span th:replace="~{fragments/components :: price(${preview.expressFee})}">45.000 ₫</span>
+                                                </strong>
+                                            </span>
+                                        </span>
+                                    </label>
+                                </div>
+                                <div class="alert alert-warning small mt-3 mb-0" id="express-unavailable-notice"
+                                     th:if="${preview.fulfillmentType.name() == 'DELIVERY' and !preview.expressAvailable and preview.deliveryMode != null and preview.deliveryMode.name() == 'EXPRESS_2H'}">
+                                    Giao nhanh 2H hiện không khả dụng cho địa chỉ hoặc giỏ hàng này.
+                                    <button type="button" id="switch-standard" class="btn btn-link btn-sm p-0 align-baseline">Chuyển về giao tiêu chuẩn</button>
                                 </div>
                             </fieldset>
 
@@ -888,6 +926,11 @@
                             &minus;<span th:replace="~{fragments/components :: price(${preview.discountTotal})}"></span>
                         </span>
                     </div>
+                    <div class="summary-metric-row" th:if="${preview.deliveryMode != null and preview.deliveryMode.name() == 'EXPRESS_2H'}">
+                        <span>Tốc độ giao hàng</span>
+                        <span class="fw-bold text-warning-emphasis" id="summary-delivery-mode"
+                              th:text="${preview.expressEta != null ? 'Giao nhanh 2H (' + preview.expressEta + ')' : 'Giao nhanh 2H'}">Giao nhanh 2H</span>
+                    </div>
                     <div class="summary-metric-row" th:if="${preview.shippingFeePerOrder != null}">
                         <span>Phí giao hàng</span>
                         <span class="fw-bold text-dark" id="shipping-fee">
@@ -954,7 +997,15 @@
           var swap = el("switch-pickup");
           if (swap) swap.addEventListener("click", function () {
             form.querySelector('[value="STORE_PICKUP"]').checked = true;
+            var modeField = el("delivery-mode");
+            if (modeField) modeField.value = "STANDARD";
             refreshPreview(swap.dataset.store);
+          });
+          var switchStd = el("switch-standard");
+          if (switchStd) switchStd.addEventListener("click", function () {
+            var modeField = el("delivery-mode");
+            if (modeField) modeField.value = "STANDARD";
+            refreshPreview();
           });
           syncSubmitAvailability();
         }
@@ -967,8 +1018,13 @@
           var store = form.querySelector('input[name="pickupStoreId"]:checked');
           var addr = form.querySelector('input[name="shippingAddress"]');
           var promo = form.querySelector('input[name="promotionCode"]:checked');
+          var modeChoice = form.querySelector('input[name="deliveryModeChoice"]:checked');
+          var modeField = form.querySelector('input[name="deliveryMode"]');
+          var modeVal = modeChoice ? modeChoice.value : (modeField ? modeField.value : "STANDARD");
           if (promo && promo.value) params.set("promotionCode", promo.value);
           if (type) params.set("fulfillmentType", type.value);
+          if (type && type.value === "STORE_PICKUP") modeVal = "STANDARD";
+          if (modeVal === "EXPRESS_2H") params.set("deliveryMode", "EXPRESS_2H");
           if (pay && (pay.value === "ONLINE" || (pay.value === "COD") === (type?.value === "DELIVERY")))
             params.set("paymentMethod", pay.value);
           if (type?.value === "STORE_PICKUP" && (store || suggestedStore))
@@ -1017,6 +1073,14 @@
         }
 
         form.addEventListener("change", function (event) {
+          if (event.target.matches(".os-checkout-delivery-mode")) {
+            var modeField = el("delivery-mode");
+            if (modeField) modeField.value = event.target.value;
+          }
+          if (event.target.name === "fulfillmentType" && event.target.value === "STORE_PICKUP") {
+            var modeField = el("delivery-mode");
+            if (modeField) modeField.value = "STANDARD";
+          }
           if (event.target.name === "provinceCode") form.elements.districtCode.value = "";
           if (["provinceCode", "districtCode"].includes(event.target.name)) form.elements.wardCode.value = "";
           if (event.target.matches(".os-refresh")) refreshPreview();

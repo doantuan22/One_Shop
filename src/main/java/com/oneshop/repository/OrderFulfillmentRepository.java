@@ -65,6 +65,9 @@ public interface OrderFulfillmentRepository extends JpaRepository<OrderFulfillme
     @Query(value = "select f from OrderFulfillment f where f.store.id in :storeIds and f.status in :statuses"
             + " and f.fulfillmentType in :types and (:orderId = 0 or f.order.id = :orderId)"
             + " and f.assignedAt >= :fromAt and (:toAt is null or f.assignedAt < :toAt)"
+            + " and (:deliveryMode is null or f.deliveryMode = :deliveryMode)"
+            + " and (:storeArea = false or f.fulfillmentType = com.oneshop.entity.FulfillmentType.STORE_PICKUP"
+            + " or f.deliveryMode = com.oneshop.entity.DeliveryMode.EXPRESS_2H)"
             + " order by case when f.status in (com.oneshop.entity.OrderFulfillmentStatus.CONFIRMED,"
             + " com.oneshop.entity.OrderFulfillmentStatus.PREPARING, com.oneshop.entity.OrderFulfillmentStatus.PACKED,"
             + " com.oneshop.entity.OrderFulfillmentStatus.SHIPPING, com.oneshop.entity.OrderFulfillmentStatus.READY_FOR_PICKUP,"
@@ -72,13 +75,27 @@ public interface OrderFulfillmentRepository extends JpaRepository<OrderFulfillme
             + " then 0 else 1 end asc, f.assignedAt asc, f.id asc",
             countQuery = "select count(f) from OrderFulfillment f where f.store.id in :storeIds and f.status in :statuses"
             + " and f.fulfillmentType in :types and (:orderId = 0 or f.order.id = :orderId)"
-            + " and f.assignedAt >= :fromAt and (:toAt is null or f.assignedAt < :toAt)")
+            + " and f.assignedAt >= :fromAt and (:toAt is null or f.assignedAt < :toAt)"
+            + " and (:deliveryMode is null or f.deliveryMode = :deliveryMode)"
+            + " and (:storeArea = false or f.fulfillmentType = com.oneshop.entity.FulfillmentType.STORE_PICKUP"
+            + " or f.deliveryMode = com.oneshop.entity.DeliveryMode.EXPRESS_2H)")
     Page<OrderFulfillment> searchForStaff(@Param("storeIds") Collection<Long> storeIds,
                                           @Param("statuses") Collection<OrderFulfillmentStatus> statuses,
                                           @Param("types") Collection<com.oneshop.entity.FulfillmentType> types,
                                           @Param("orderId") long orderId,
                                           @Param("fromAt") LocalDateTime fromAt, @Param("toAt") LocalDateTime toAt,
+                                          @Param("deliveryMode") com.oneshop.entity.DeliveryMode deliveryMode,
+                                          @Param("storeArea") boolean storeArea,
                                           Pageable pageable);
+
+    default Page<OrderFulfillment> searchForStaff(Collection<Long> storeIds,
+                                                  Collection<OrderFulfillmentStatus> statuses,
+                                                  Collection<com.oneshop.entity.FulfillmentType> types,
+                                                  long orderId,
+                                                  LocalDateTime fromAt, LocalDateTime toAt,
+                                                  Pageable pageable) {
+        return searchForStaff(storeIds, statuses, types, orderId, fromAt, toAt, null, false, pageable);
+    }
 
     /**
      * The same Staff queue narrowed by an optional customer keyword: an empty {@code pattern} keeps the result
@@ -89,6 +106,9 @@ public interface OrderFulfillmentRepository extends JpaRepository<OrderFulfillme
     @Query(value = "select f from OrderFulfillment f where f.store.id in :storeIds and f.status in :statuses"
             + " and f.fulfillmentType in :types and (:orderId = 0 or f.order.id = :orderId)"
             + " and f.assignedAt >= :fromAt and (:toAt is null or f.assignedAt < :toAt)"
+            + " and (:deliveryMode is null or f.deliveryMode = :deliveryMode)"
+            + " and (:storeArea = false or f.fulfillmentType = com.oneshop.entity.FulfillmentType.STORE_PICKUP"
+            + " or f.deliveryMode = com.oneshop.entity.DeliveryMode.EXPRESS_2H)"
             + " and (:pattern = '' or lower(f.order.user.fullName) like :pattern escape '!'"
             + " or lower(f.order.user.email) like :pattern escape '!'"
             + " or lower(f.order.receiverName) like :pattern escape '!'"
@@ -101,6 +121,9 @@ public interface OrderFulfillmentRepository extends JpaRepository<OrderFulfillme
             countQuery = "select count(f) from OrderFulfillment f where f.store.id in :storeIds and f.status in :statuses"
             + " and f.fulfillmentType in :types and (:orderId = 0 or f.order.id = :orderId)"
             + " and f.assignedAt >= :fromAt and (:toAt is null or f.assignedAt < :toAt)"
+            + " and (:deliveryMode is null or f.deliveryMode = :deliveryMode)"
+            + " and (:storeArea = false or f.fulfillmentType = com.oneshop.entity.FulfillmentType.STORE_PICKUP"
+            + " or f.deliveryMode = com.oneshop.entity.DeliveryMode.EXPRESS_2H)"
             + " and (:pattern = '' or lower(f.order.user.fullName) like :pattern escape '!'"
             + " or lower(f.order.user.email) like :pattern escape '!'"
             + " or lower(f.order.receiverName) like :pattern escape '!'"
@@ -110,6 +133,8 @@ public interface OrderFulfillmentRepository extends JpaRepository<OrderFulfillme
                                           @Param("types") Collection<com.oneshop.entity.FulfillmentType> types,
                                           @Param("orderId") long orderId,
                                           @Param("fromAt") LocalDateTime fromAt, @Param("toAt") LocalDateTime toAt,
+                                          @Param("deliveryMode") com.oneshop.entity.DeliveryMode deliveryMode,
+                                          @Param("storeArea") boolean storeArea,
                                           @Param("pattern") String pattern, Pageable pageable);
 
     /** Detail read, scoped to the assigned Stores in SQL. */

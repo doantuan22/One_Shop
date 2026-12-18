@@ -1,5 +1,6 @@
 package com.oneshop.dto.response;
 
+import com.oneshop.entity.DeliveryMode;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.OrderFulfillmentStatus;
 import com.oneshop.entity.OrderPaymentStatus;
@@ -24,7 +25,20 @@ public record FulfillmentQueueItemResponse(Long fulfillmentId, Long orderId, Lon
                                            OrderPaymentStatus paymentStatus, String customerName,
                                            String receiverName, int itemCount, int totalQuantity,
                                            LocalDateTime assignedAt, List<FulfillmentAction> actions,
-                                           String blockedReason, int deliveryAttempts, int maxDeliveryAttempts) {
+                                           String blockedReason, int deliveryAttempts, int maxDeliveryAttempts,
+                                           DeliveryMode deliveryMode) {
+
+    public FulfillmentQueueItemResponse(Long fulfillmentId, Long orderId, Long storeId, String storeName,
+                                        FulfillmentType fulfillmentType, OrderFulfillmentStatus status,
+                                        OrderStatus orderStatus, PaymentMethod paymentMethod,
+                                        OrderPaymentStatus paymentStatus, String customerName,
+                                        String receiverName, int itemCount, int totalQuantity,
+                                        LocalDateTime assignedAt, List<FulfillmentAction> actions,
+                                        String blockedReason, int deliveryAttempts, int maxDeliveryAttempts) {
+        this(fulfillmentId, orderId, storeId, storeName, fulfillmentType, status, orderStatus, paymentMethod,
+                paymentStatus, customerName, receiverName, itemCount, totalQuantity, assignedAt, actions,
+                blockedReason, deliveryAttempts, maxDeliveryAttempts, DeliveryMode.STANDARD);
+    }
 
     public FulfillmentQueueItemResponse(Long fulfillmentId, Long orderId, Long storeId, String storeName,
                                         FulfillmentType fulfillmentType, OrderFulfillmentStatus status,
@@ -35,7 +49,11 @@ public record FulfillmentQueueItemResponse(Long fulfillmentId, Long orderId, Lon
                                         String blockedReason) {
         this(fulfillmentId, orderId, storeId, storeName, fulfillmentType, status, orderStatus, paymentMethod,
                 paymentStatus, customerName, receiverName, itemCount, totalQuantity, assignedAt, actions,
-                blockedReason, 0, 3);
+                blockedReason, 0, 3, DeliveryMode.STANDARD);
+    }
+
+    public boolean express() {
+        return deliveryMode == DeliveryMode.EXPRESS_2H;
     }
 
     public FulfillmentAction nextAction() {

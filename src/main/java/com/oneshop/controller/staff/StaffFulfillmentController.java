@@ -1,5 +1,7 @@
 package com.oneshop.controller.staff;
 
+import com.oneshop.dto.response.FulfillmentQueueItemResponse;
+import com.oneshop.entity.DeliveryMode;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.OrderFulfillmentStatus;
 import com.oneshop.entity.OrderReturnCondition;
@@ -53,12 +55,18 @@ public class StaffFulfillmentController {
                         @RequestParam(defaultValue = "0") int page, HttpServletRequest request, Model model) {
         String area = areaOf(request);
         String base = request.getRequestURI();
-        // warehouse handles delivery Fulfillments only; store handles pickup Fulfillments only; /staff keeps both
-        FulfillmentType fixed = "/warehouse".equals(area) ? FulfillmentType.DELIVERY
-                : "/store".equals(area) ? FulfillmentType.STORE_PICKUP : null;
         String detailBase = area + "/fulfillments";
-        return show(storeId, status, fixed != null ? fixed : type, orderId, q, from, to, open && status == null, page,
-                fixed, base, detailBase, model);
+        if ("/warehouse".equals(area)) {
+            return show(storeId, status, FulfillmentType.DELIVERY, DeliveryMode.STANDARD, false, orderId, q, from, to,
+                    open && status == null, page, FulfillmentType.DELIVERY, false, false, base, detailBase, model);
+        }
+        if ("/store".equals(area)) {
+            DeliveryMode mode = type == FulfillmentType.DELIVERY ? DeliveryMode.EXPRESS_2H : null;
+            return show(storeId, status, type, mode, true, orderId, q, from, to,
+                    open && status == null, page, null, false, true, base, detailBase, model);
+        }
+        return show(storeId, status, type, null, false, orderId, q, from, to,
+                open && status == null, page, null, false, false, base, detailBase, model);
     }
 
     @GetMapping({"/staff/fulfillments/delivery", "/warehouse/fulfillments/delivery"})
@@ -72,8 +80,10 @@ public class StaffFulfillmentController {
                                 @RequestParam(defaultValue = "0") int page, HttpServletRequest request, Model model) {
         // the fixed type is this path itself; every other filter stays usable inside the delivery queue
         String area = areaOf(request);
-        return show(storeId, status, FulfillmentType.DELIVERY, orderId, q, from, to, open && status == null, page,
-                FulfillmentType.DELIVERY, request.getRequestURI(), area + "/fulfillments", model);
+        DeliveryMode mode = "/warehouse".equals(area) ? DeliveryMode.STANDARD : null;
+        return show(storeId, status, FulfillmentType.DELIVERY, mode, false, orderId, q, from, to,
+                open && status == null, page, FulfillmentType.DELIVERY, false, false,
+                request.getRequestURI(), area + "/fulfillments", model);
     }
 
     @GetMapping({"/staff/fulfillments/pickup", "/store/fulfillments/pickup"})
@@ -86,8 +96,25 @@ public class StaffFulfillmentController {
                               @RequestParam(defaultValue = "true") boolean open,
                               @RequestParam(defaultValue = "0") int page, HttpServletRequest request, Model model) {
         String area = areaOf(request);
-        return show(storeId, status, FulfillmentType.STORE_PICKUP, orderId, q, from, to, open && status == null, page,
-                FulfillmentType.STORE_PICKUP, request.getRequestURI(), area + "/fulfillments", model);
+        boolean storeArea = "/store".equals(area);
+        return show(storeId, status, FulfillmentType.STORE_PICKUP, null, storeArea, orderId, q, from, to,
+                open && status == null, page, FulfillmentType.STORE_PICKUP, false, storeArea,
+                request.getRequestURI(), area + "/fulfillments", model);
+    }
+
+    @GetMapping("/store/fulfillments/express")
+    public String expressQueue(@RequestParam(required = false) Long storeId,
+                               @RequestParam(required = false) OrderFulfillmentStatus status,
+                               @RequestParam(required = false) Long orderId,
+                               @RequestParam(required = false) String q,
+                               @RequestParam(required = false) String from,
+                               @RequestParam(required = false) String to,
+                               @RequestParam(defaultValue = "true") boolean open,
+                               @RequestParam(defaultValue = "0") int page, HttpServletRequest request, Model model) {
+        String area = areaOf(request);
+        return show(storeId, status, FulfillmentType.DELIVERY, DeliveryMode.EXPRESS_2H, true, orderId, q, from, to,
+                open && status == null, page, FulfillmentType.DELIVERY, true, true,
+                request.getRequestURI(), area + "/fulfillments", model);
     }
 
     @GetMapping({"/staff/fulfillments/{fulfillmentId:\\d+}", "/warehouse/fulfillments/{fulfillmentId:\\d+}",
@@ -95,9 +122,9 @@ public class StaffFulfillmentController {
     public String detail(@PathVariable Long fulfillmentId, HttpServletRequest request, Model model) {
         String area = areaOf(request);
         var detail = fulfillments.getFulfillment(fulfillmentId);
-        requireAreaType(area, detail.summary().fulfillmentType());
+        requireAreaType(area, detail.summary());
         model.addAttribute("detailBase", area + "/fulfillments");
-        model.addAttribute("queuePath", queuePathFor(area, detail.summary().fulfillmentType()));
+        model.addAttribute("queuePath", queuePathFor(area, detail.summary()));
         model.addAttribute("detail", detail);
         model.addAttribute("carriers", fulfillments.availableCarriers());
         return "staff/fulfillments/detail";
@@ -120,7 +147,7 @@ public class StaffFulfillmentController {
         String area = areaOf(request);
         if ("handover".equals(actionPath)) {
             if (!"/staff".equals(area)) {
-                requireAreaType(area, fulfillments.getFulfillment(fulfillmentId).summary().fulfillmentType());
+                requireAreaType(area, fulfillments.getFulfillment(fulfillmentId).summary());
             }
             fulfillments.handover(fulfillmentId, pickupCode);
             return "redirect:" + area + "/fulfillments/" + fulfillmentId;
@@ -129,10 +156,10 @@ public class StaffFulfillmentController {
         if (action == null) {
             throw new ResourceNotFoundException("Không tìm thấy thao tác xử lý.");
         }
-        requireAreaAction(area, action);
         if (!"/staff".equals(area)) {
-            // a store may only handle pickup parts, a warehouse only delivery parts (including the shared PREPARE)
-            requireAreaType(area, fulfillments.getFulfillment(fulfillmentId).summary().fulfillmentType());
+            var summary = fulfillments.getFulfillment(fulfillmentId).summary();
+            requireAreaType(area, summary);
+            requireAreaAction(area, action, summary);
         }
         if (action == FulfillmentAction.COMPLETE_RTS) {
             fulfillments.confirmRtsReturn(fulfillmentId, condition, reason);
@@ -170,11 +197,13 @@ public class StaffFulfillmentController {
         return "redirect:/staff/fulfillments/pickup";
     }
 
-    private String show(Long storeId, OrderFulfillmentStatus status, FulfillmentType type, Long orderId, String q,
-                        String from, String to, boolean openOnly, int page, FulfillmentType fixedType, String basePath,
+    private String show(Long storeId, OrderFulfillmentStatus status, FulfillmentType type, DeliveryMode deliveryMode,
+                        boolean storeArea, Long orderId, String q, String from, String to, boolean openOnly, int page,
+                        FulfillmentType fixedType, boolean fixedExpress, boolean storeAreaUi, String basePath,
                         String detailBase, Model model) {
         FulfillmentQueueFilter filter = new FulfillmentQueueFilter(storeId, status, type, orderId,
-                StaffFulfillmentService.parseDate(from), StaffFulfillmentService.parseDate(to), openOnly);
+                StaffFulfillmentService.parseDate(from), StaffFulfillmentService.parseDate(to), openOnly,
+                deliveryMode, storeArea);
         // a blank keyword keeps the original 2-arg queue shape; a real keyword narrows it by customer
         String customer = q == null || q.isBlank() ? null : q.trim();
         model.addAttribute("queue", customer == null ? fulfillments.getQueue(filter, page)
@@ -184,6 +213,8 @@ public class StaffFulfillmentController {
         model.addAttribute("filter", filter);
         model.addAttribute("customer", q == null ? "" : q);
         model.addAttribute("fixedType", fixedType);
+        model.addAttribute("fixedExpress", fixedExpress);
+        model.addAttribute("storeArea", storeAreaUi);
         model.addAttribute("statuses", OrderFulfillmentStatus.values());
         model.addAttribute("today", LocalDate.now());
         return "staff/fulfillments/index";
@@ -196,27 +227,39 @@ public class StaffFulfillmentController {
         return "/staff";
     }
 
-    private static String queuePathFor(String area, FulfillmentType type) {
+    private static String queuePathFor(String area, FulfillmentQueueItemResponse summary) {
         if ("/warehouse".equals(area)) return "/warehouse/fulfillments";
-        if ("/store".equals(area)) return "/store/fulfillments/pickup";
-        return type == FulfillmentType.STORE_PICKUP ? "/staff/fulfillments/pickup" : "/staff/fulfillments/delivery";
+        if ("/store".equals(area)) {
+            return summary.deliveryMode() == DeliveryMode.EXPRESS_2H
+                    ? "/store/fulfillments/express" : "/store/fulfillments/pickup";
+        }
+        return summary.fulfillmentType() == FulfillmentType.STORE_PICKUP
+                ? "/staff/fulfillments/pickup" : "/staff/fulfillments/delivery";
     }
 
-    private static void requireAreaType(String area, FulfillmentType type) {
-        if ("/warehouse".equals(area) && type != FulfillmentType.DELIVERY) {
-            throw new AccessDeniedException("Khu vực kho tổng chỉ xử lý phần giao hàng.");
+    private static void requireAreaType(String area, FulfillmentQueueItemResponse summary) {
+        FulfillmentType type = summary.fulfillmentType();
+        boolean express = summary.deliveryMode() == DeliveryMode.EXPRESS_2H;
+        if ("/warehouse".equals(area) && (type != FulfillmentType.DELIVERY || express)) {
+            throw new AccessDeniedException("Khu vực kho tổng chỉ xử lý phần giao hàng tiêu chuẩn.");
         }
-        if ("/store".equals(area) && type != FulfillmentType.STORE_PICKUP) {
-            throw new AccessDeniedException("Khu vực cửa hàng chỉ xử lý phần nhận tại cửa hàng.");
+        if ("/store".equals(area) && type != FulfillmentType.STORE_PICKUP
+                && !(type == FulfillmentType.DELIVERY && express)) {
+            throw new AccessDeniedException("Khu vực cửa hàng chỉ xử lý phần nhận tại cửa hàng và giao nhanh 2H.");
         }
     }
 
-    private static void requireAreaAction(String area, FulfillmentAction action) {
-        if ("/warehouse".equals(area) && action.getType() == FulfillmentType.STORE_PICKUP) {
-            throw new AccessDeniedException("Khu vực kho tổng không xử lý thao tác nhận tại cửa hàng.");
+    private static void requireAreaAction(String area, FulfillmentAction action, FulfillmentQueueItemResponse summary) {
+        if ("/warehouse".equals(area)
+                && (action.getType() == FulfillmentType.STORE_PICKUP || summary.deliveryMode() == DeliveryMode.EXPRESS_2H)) {
+            throw new AccessDeniedException("Khu vực kho tổng không xử lý thao tác nhận tại cửa hàng hoặc giao nhanh 2H.");
         }
-        if ("/store".equals(area) && action.getType() == FulfillmentType.DELIVERY) {
-            throw new AccessDeniedException("Khu vực cửa hàng không xử lý thao tác giao hàng.");
+        if ("/store".equals(area) && !action.appliesTo(summary.fulfillmentType())) {
+            throw new AccessDeniedException("Thao tác không phù hợp với hình thức nhận hàng của phần giao.");
+        }
+        if ("/store".equals(area) && action.getType() == FulfillmentType.DELIVERY
+                && summary.deliveryMode() != DeliveryMode.EXPRESS_2H) {
+            throw new AccessDeniedException("Khu vực cửa hàng không xử lý thao tác giao hàng tiêu chuẩn.");
         }
     }
 

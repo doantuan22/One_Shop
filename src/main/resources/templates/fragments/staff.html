@@ -125,7 +125,9 @@
             <nav aria-label="Điều hướng cửa hàng" th:if="${base == '/store'}">
                 <ul class="nav nav-pills flex-column gap-1">
                     <li th:replace="~{fragments/components :: navItem(${base}, 'Tổng quan cửa hàng', ${currentPath == base + '/dashboard' or currentPath == base + '/'} ? ${base} : ${currentPath}, true)}"></li>
+                    <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments'}, 'Đơn cần xử lý', ${currentPath != null and (#strings.startsWith(currentPath, base + '/fulfillments/pickup') or #strings.startsWith(currentPath, base + '/fulfillments/express'))} ? null : ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments/pickup'}, 'Nhận tại cửa hàng', ${currentPath}, true)}"></li>
+                    <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments/express'}, 'Giao nhanh 2H', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/stock'}, 'Tồn kho chi nhánh', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/transfers'}, 'Điều chuyển kho', ${currentPath}, true)}"></li>
                     <th:block sec:authorize="hasRole('STORE_MANAGER')">
