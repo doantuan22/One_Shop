@@ -68,11 +68,11 @@
                 <h2 class="h6 mb-0">Thao tác xử lý</h2>
             </div>
             <div class="card-body d-flex flex-column gap-2">
-                <form th:if="${canApprove}" th:action="@{${transferBase + '/' + transfer.id + '/approve'}}" method="post">
+                <form th:if="${canApprove}" th:action="@{/warehouse/transfers/{id}/approve(id=${transfer.id})}" method="post">
                     <button type="submit" class="btn btn-primary btn-sm w-100">Duyệt phiếu (4 mắt)</button>
                 </form>
-                <div class="small text-secondary" th:if="${isManager and transfer.status.name() == 'DRAFT' and !transfer.approved and !canApprove}">
-                    Quy tắc 4 mắt: bạn là người tạo phiếu nên quản lý khác cần duyệt phiếu này.
+                <div class="small text-secondary" th:if="${isWarehouseManager and transfer.status.name() == 'DRAFT' and !transfer.approved and !canApprove}">
+                    Quy tắc 4 mắt: bạn là người tạo phiếu nên quản lý kho khác cần duyệt phiếu này.
                 </div>
 
                 <form th:if="${canShip}" th:action="@{${transferBase + '/' + transfer.id + '/ship'}}" method="post">

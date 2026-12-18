@@ -206,10 +206,13 @@ public class StockTransferService {
     }
 
     @Transactional
-    @PreAuthorize("hasAnyRole('WAREHOUSE_MANAGER', 'STORE_MANAGER')")
+    @PreAuthorize("hasRole('WAREHOUSE_MANAGER')")
     public StockTransferResponse approve(Long transferId, String actorEmail) {
         List<Long> assignedIds = scope.getAssignedStoreIds();
-        User actor = requireActiveManager(actorEmail);
+        User actor = requireActiveUser(actorEmail);
+        if (actor.getRole().getName() != RoleName.WAREHOUSE_MANAGER) {
+            throw new AccessDeniedException("Chỉ quản lý kho được duyệt phiếu điều chuyển.");
+        }
         StockTransfer transfer = lockTransfer(transferId);
         requireEitherSide(assignedIds, transfer);
 

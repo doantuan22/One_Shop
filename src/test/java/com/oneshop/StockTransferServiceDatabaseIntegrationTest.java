@@ -168,7 +168,7 @@ class StockTransferServiceDatabaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("Four-eyes rule blocks creator from approving their own transfer")
+    @DisplayName("Only a different warehouse manager can approve a warehouse-created transfer")
     void creatorCannotApproveOwnTransfer() {
         var req = new StockTransferCreateRequest(7L, 1L, "Test 4-eyes",
                 List.of(new StockTransferItemRequest(1L, 5)));
@@ -178,7 +178,14 @@ class StockTransferServiceDatabaseIntegrationTest {
                 () -> transferService.approve(draft.id(), WH_MANAGER)))
                 .isInstanceOf(BadRequestException.class);
 
-        // Another manager at warehouse or receiving store can approve
+        assertThatThrownBy(() -> as(STORE_MANAGER_TD, "STORE_MANAGER",
+                () -> transferService.approve(draft.id(), STORE_MANAGER_TD)))
+                .isInstanceOf(AccessDeniedException.class);
+
+        assertThatThrownBy(() -> as(WH_MANAGER_2, "WAREHOUSE_MANAGER",
+                () -> transferService.approve(draft.id(), STORE_MANAGER_TD)))
+                .isInstanceOf(AccessDeniedException.class);
+
         var approved = as(WH_MANAGER_2, "WAREHOUSE_MANAGER",
                 () -> transferService.approve(draft.id(), WH_MANAGER_2));
         assertThat(approved.approved()).isTrue();
