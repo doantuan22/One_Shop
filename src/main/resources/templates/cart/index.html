@@ -694,6 +694,8 @@
         <div class="col-12 col-lg-4">
             <section class="cart-summary-card os-cart-summary">
                 <div class="summary-header">Tóm tắt đơn hàng</div>
+                <div th:replace="~{fragments/freeship :: bar}"></div>
+                <p class="small text-secondary" th:if="${shipping != null}">Ngưỡng dự kiến, cập nhật theo tỉnh/thành khi đặt hàng.</p>
 
                 <div class="summary-row">
                     <span>Số lượng mặt hàng</span>
@@ -823,6 +825,15 @@
         const totalEl = document.getElementById('selected-total');
         if (countEl) countEl.textContent = String(count);
         if (totalEl) totalEl.textContent = Math.round(total).toLocaleString('vi-VN') + ' ₫';
+        const bar = document.getElementById('freeship-progress');
+        if (bar) {
+            const threshold = Number(bar.dataset.threshold);
+            const remaining = Math.max(0, threshold - total);
+            bar.value = remaining ? total : bar.max;
+            document.getElementById('freeship-message').textContent = remaining
+                ? 'Mua thêm ' + remaining.toLocaleString('vi-VN') + ' ₫ để miễn phí giao hàng'
+                : 'Đã đủ điều kiện miễn phí giao hàng';
+        }
         if (submitButton && hadSelectable) submitButton.disabled = count === 0;
         if (hint) hint.hidden = count > 0;
     }

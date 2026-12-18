@@ -127,13 +127,20 @@ class CheckoutV3HttpDatabaseIntegrationTest {
 
     /** POST of a form as the logged-in browser sends it: JWT cookie + CSRF field and cookie. */
     private HttpResponse<String> postAs(String email, String path, String body) throws IOException, InterruptedException {
+        return postAs(email, path, body, null);
+    }
+
+    private HttpResponse<String> postAs(String email, String path, String body, String key) throws IOException, InterruptedException {
         String jwt = login(email);
         HttpResponse<String> page = get("/", "Cookie", jwt);
         Matcher field = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"").matcher(page.body());
         assertThat(field.find()).isTrue();
         String csrfCookie = page.headers().allValues("Set-Cookie").stream()
                 .filter(c -> c.startsWith("XSRF-TOKEN=")).map(c -> c.split(";")[0]).findFirst().orElseThrow();
-        return post(path, FORM, body + "&_csrf=" + field.group(1), "Cookie", jwt + "; " + csrfCookie);
+        String cookie = jwt + "; " + csrfCookie;
+        String form = body + "&_csrf=" + field.group(1);
+        return key == null ? post(path, FORM, form, "Cookie", cookie)
+                : post(path, FORM, form, "Cookie", cookie, "Idempotency-Key", key);
     }
 
     private static String enc(String value) {
@@ -165,6 +172,59 @@ class CheckoutV3HttpDatabaseIntegrationTest {
     // ------------------------------------------------------------------ the flows
 
     @Test
+    void structuredAddressPreviewAcceptsShortStreetAndKeepsSavedReceiver() throws Exception {
+        String query = ids(cart(ALICE, "SIMPLE-PURIFY-150", 1))
+                + "&provinceCode=79&districtCode=769&wardCode=26815&shippingAddress=" + enc("1 Lê Lợi");
+        String page = getAs(ALICE, "/checkout?" + query).body();
+        assertThat(page.contains("name=\"planSignature\" value=\"")).as("valid street with separate address codes").isTrue();
+        assertThat(page.contains("value=\"0911111111\"")).as("saved receiver phone").isTrue();
+        assertThat(page.contains("value=\"Phạm Thu Hà\"")).as("saved receiver name").isTrue();
+    }
+
+    @Test
+    void onlyAdminCanChangeShippingThreshold() throws Exception {
+        String path = "/admin/shipping-regions";
+        String admin = "admin@example.com";
+        assertThat(getAs(admin, path).body()).contains("freeShippingThreshold");
+        String body = "fee=35000&freeShippingThreshold=138000";
+        try {
+            postAs(ALICE, path + "/CENTRAL", body);
+            assertThat(jdbc.queryForObject("select free_shipping_threshold from shipping_regions where region_code='CENTRAL'",
+                    Integer.class)).isEqualTo(700000);
+            assertThat(postAs(admin, path + "/CENTRAL", body).statusCode()).isEqualTo(302);
+            String query = ids(cart(ALICE, "SIMPLE-PURIFY-150", 1)) + "&provinceCode=48";
+            assertThat(getAs(ALICE, "/checkout?" + query).body())
+                    .contains("id=\"freeship-progress\"", "value=\"138000.00\"", "Đã đủ điều kiện");
+        } finally {
+            jdbc.update("update shipping_regions set free_shipping_threshold=700000 where region_code='CENTRAL'");
+        }
+    }
+
+    @Test
+    void deliveryValidatesHierarchyAndSnapshotsDestinationRate() throws Exception {
+        String body = ids(cart(ALICE, "SIMPLE-PURIFY-150", 1))
+                + "&fulfillmentType=DELIVERY&paymentMethod=COD&receiverName=Alice&receiverPhone=0911111111"
+                + "&shippingAddress=15+Hang+Khay&provinceCode=01&districtCode=002&wardCode=";
+        assertThat(postAs(ALICE, "/checkout", body + "26815").statusCode()).isEqualTo(400);
+        Long checkout = locationId(postAs(ALICE, "/checkout", body + "00079"), "/checkout");
+        assertThat(jdbc.queryForObject("""
+                select count(*) from orders where checkout_id=? and province_code='01' and district_code='002'
+                and ward_code='00079' and shipping_fee=40000 and free_shipping_threshold=800000
+                """, Integer.class, checkout)).isOne();
+    }
+
+    @Test
+    void retriesReturnOriginalCheckoutAfterCartIsCleared() throws Exception {
+        String body = ids(cart(ALICE, "SIMPLE-PURIFY-150", 1))
+                + "&fulfillmentType=DELIVERY&paymentMethod=COD&receiverName=Alice&receiverPhone=0911111111"
+                + "&shippingAddress=12+Vo+Van+Ngan&provinceCode=79&districtCode=769&wardCode=26815"
+                + "&idempotencyKey=checkout-retry";
+        Long checkout = locationId(postAs(ALICE, "/checkout", body), "/checkout");
+        assertThat(locationId(postAs(ALICE, "/checkout", body.replace("checkout-retry", "different"),
+                "checkout-retry"), "/checkout")).isEqualTo(checkout);
+    }
+
+    @Test
     @DisplayName("ONLINE delivery allocates from WH-HCM as 1 Order, 1 Fulfillment, 1 fee through the browser")
     void onlineWarehouseDeliveryThroughTheBrowser() throws Exception {
         List<Long> lines = cart(ALICE, "SIMPLE-PURIFY-150", 1, "VASELINE-LIP-ORIG-48", 1);
@@ -176,6 +236,9 @@ class CheckoutV3HttpDatabaseIntegrationTest {
         assertThat(page).containsPattern("id=\"order-count\"[^>]*>1<");
         assertThat(page).containsPattern("id=\"fulfillment-count\"[^>]*>1<");
         assertThat(page).contains("id=\"shipping-fee\"", "30.000");
+        assertThat(page).contains("name=\"provinceCode\"", "name=\"districtCode\"", "name=\"wardCode\"",
+                "name=\"idempotencyKey\"", "id=\"freeship-progress\"", "Tồn kho giao tận nơi:");
+        assertThat(getAs(ALICE, "/cart").body()).contains("id=\"freeship-progress\"");
         assertThat(page).doesNotContain("os-checkout-group", "groups[0]", "id=\"split-note\"", "id=\"cod-split\"");
         Matcher signature = Pattern.compile("name=\"planSignature\" value=\"([^\"]+)\"").matcher(page);
         Matcher total = Pattern.compile("name=\"expectedTotal\" value=\"([^\"]+)\"").matcher(page);

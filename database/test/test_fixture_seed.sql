@@ -58,12 +58,14 @@ INSERT INTO users (user_id, role_id, email, user_name, password_hash, full_name,
 /* ============================================================================
    3. customer_addresses
    ========================================================================== */
-INSERT INTO customer_addresses (address_id, user_id, receiver_name, receiver_phone, address_line, is_default) VALUES
- (1, 7,  'Phạm Thu Hà',     '0911111111', '12 Võ Văn Ngân, P. Linh Chiểu, TP. Thủ Đức, TP.HCM', 1),
- (2, 7,  'Phạm Thu Hà',     '0911111111', '88 Nguyễn Đình Chiểu, P. Đa Kao, Quận 1, TP.HCM',     0),
- (3, 8,  'Đặng Quốc Khánh', '0922222222', '45 Quang Trung, P.10, Q. Gò Vấp, TP.HCM',            1),
- (4, 9,  'Lê Hoàng Nam',    '0933333333', '303 Nguyễn Thị Thập, P. Tân Phong, Quận 7, TP.HCM',   1),
- (5, 10, 'Trần Thị Mai',    '0944444444', '15 Hàng Khay, P. Tràng Tiền, Q. Hoàn Kiếm, Hà Nội',  1);
+INSERT INTO shipping_regions (region_code, fee, free_shipping_threshold) VALUES
+    ('SOUTH', 30000, 500000), ('CENTRAL', 35000, 700000), ('NORTH', 40000, 800000);
+INSERT INTO customer_addresses (address_id, user_id, receiver_name, receiver_phone, address_line, is_default, province_code, district_code, ward_code) VALUES
+ (1, 7,  'Phạm Thu Hà',     '0911111111', '12 Võ Văn Ngân', 1, '79', '769', '26815'),
+ (2, 7,  'Phạm Thu Hà',     '0911111111', '88 Nguyễn Đình Chiểu', 0, '79', '760', '26737'),
+ (3, 8,  'Đặng Quốc Khánh', '0922222222', '45 Quang Trung', 1, '79', '764', '26884'),
+ (4, 9,  'Lê Hoàng Nam',    '0933333333', '303 Nguyễn Thị Thập', 1, '79', '778', '27490'),
+ (5, 10, 'Trần Thị Mai',    '0944444444', '15 Hàng Khay', 1, '01', '002', '00079');
 
 /* ============================================================================
    4. stores

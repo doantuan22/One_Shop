@@ -235,6 +235,20 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
     }
 
     @Test
+    void concurrentRetriesHaveOneCheckoutAndOnePayment() throws Exception {
+        emptyCart(ALICE);
+        var request = onlineDelivery(List.of(add(ALICE, "SIMPLE-PURIFY-150", 1))).withKey("race");
+        var before = guard.counts();
+        var outcomes = race(List.of(() -> checkoutService.placeOrder(ALICE, request),
+                () -> checkoutService.placeOrder(ALICE, request)));
+        assertThat(outcomes).hasSize(2).allMatch(CheckoutResultResponse.class::isInstance);
+        assertThat(outcomes.stream().map(o -> ((CheckoutResultResponse) o).checkoutId()).distinct()).hasSize(1);
+        var after = guard.counts();
+        assertThat(after.get("orders") - before.get("orders")).isOne();
+        assertThat(after.get("payments") - before.get("payments")).isOne();
+    }
+
+    @Test
     @DisplayName("BE03-22b two ONLINE delivery checkouts racing for the last unit at WH-HCM: one Order wins")
     void be03_22b_lastUnitAcrossTwoStores() throws Exception {
         long serum = sp("SIMPLE-PURIFY-150", "WH-HCM");

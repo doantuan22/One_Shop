@@ -70,6 +70,17 @@ public class Order extends TimestampedEntity {
     @Column(name = "shipping_address", length = 500)
     private String shippingAddress;
 
+    @jakarta.persistence.Embedded
+    private AddressCodes codes;
+
+    @Column(name = "free_shipping_threshold", precision = 18, scale = 2)
+    private BigDecimal freeShippingThreshold;
+
+    public AddressCodes getCodes() { return codes; }
+    public void setCodes(AddressCodes codes) { this.codes = codes; }
+    public BigDecimal getFreeShippingThreshold() { return freeShippingThreshold; }
+    public void setFreeShippingThreshold(BigDecimal threshold) { this.freeShippingThreshold = threshold; }
+
     /** STORE_PICKUP only. */
     @Column(name = "pickup_code", length = 20)
     private String pickupCode;

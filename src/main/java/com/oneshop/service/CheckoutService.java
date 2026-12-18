@@ -5,9 +5,12 @@ import com.oneshop.dto.request.PlaceOrderRequest;
 import com.oneshop.dto.response.CheckoutPreviewResponse;
 import com.oneshop.dto.response.CheckoutResultResponse;
 import com.oneshop.entity.FulfillmentType;
+import com.oneshop.entity.AddressCodes;
+import com.oneshop.service.allocation.ShippingFeeCalculator.Quote;
 import com.oneshop.entity.PaymentMethod;
 import com.oneshop.exception.BadRequestException;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 
 /**
@@ -54,6 +57,12 @@ public interface CheckoutService {
     CheckoutPreviewResponse preview(String customerEmail, Collection<Long> cartItemIds,
                                     FulfillmentType fulfillmentType, PaymentMethod paymentMethod, Long pickupStoreId,
                                     String shippingAddress, String promotionCode);
+
+    CheckoutPreviewResponse preview(String customerEmail, Collection<Long> cartItemIds,
+                                    FulfillmentType fulfillmentType, PaymentMethod paymentMethod, Long pickupStoreId,
+                                    String shippingAddress, String promotionCode, AddressCodes codes);
+
+    Quote cartShipping(String customerEmail, BigDecimal goods);
 
     /**
      * Places the order, all or nothing, in one transaction: loads the lines of the customer's own cart under the

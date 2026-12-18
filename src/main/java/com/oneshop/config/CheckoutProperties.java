@@ -2,15 +2,10 @@ package com.oneshop.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-import java.math.BigDecimal;
-
 /**
  * Switches and business values of the V3 checkout ({@code oneshop.checkout.*}).
  *
- * <p>The delivery policies are APPROVED by the project owner (spec DEC-24, DEC-25): every ACTIVE Store with
- * {@code delivery_enabled} may serve any valid delivery address in Vietnam, and a DELIVERY Order costs a fixed
- * {@code 30.000 VND}, once per Order. The {@code UNDECIDED} constants stay only as a fail-closed switch: setting one
- * of them closes DELIVERY checkout.
+ * <p>Regional fees and thresholds live in shipping_regions. UNDECIDED closes delivery.
  *
  * <p>{@code online-enabled}: ONLINE checkout (one Order, one Payment, N Fulfillments). BE-05 (timeout, reconciliation,
  * cancel/restore, refund simulation) now exists, so it is {@code true} by default; the {@code prod} profile sets it to
@@ -33,14 +28,13 @@ public class CheckoutProperties {
     public enum ShippingFeePolicy {
         /** Fail-closed switch: DELIVERY checkout is refused. */
         UNDECIDED,
-        /** Approved: {@link #getShippingFeePerOrder()} per DELIVERY Order, whatever its number of Fulfillments. */
+        REGIONAL,
+        /** Legacy switch name; now uses regional rates too. */
         FIXED_PER_ORDER
     }
 
     private DeliveryServiceAreaPolicy deliveryServiceAreaPolicy = DeliveryServiceAreaPolicy.WAREHOUSE_ONLY;
-    private ShippingFeePolicy shippingFeePolicy = ShippingFeePolicy.FIXED_PER_ORDER;
-    /** The approved fee: 30.000 VND per DELIVERY Order. Pickup is always free. */
-    private BigDecimal shippingFeePerOrder = new BigDecimal("30000");
+    private ShippingFeePolicy shippingFeePolicy = ShippingFeePolicy.REGIONAL;
     private boolean onlineEnabled = true;
 
     public DeliveryServiceAreaPolicy getDeliveryServiceAreaPolicy() {
@@ -57,17 +51,6 @@ public class CheckoutProperties {
 
     public void setShippingFeePolicy(ShippingFeePolicy shippingFeePolicy) {
         this.shippingFeePolicy = shippingFeePolicy;
-    }
-
-    public BigDecimal getShippingFeePerOrder() {
-        return shippingFeePerOrder;
-    }
-
-    public void setShippingFeePerOrder(BigDecimal shippingFeePerOrder) {
-        if (shippingFeePerOrder == null || shippingFeePerOrder.signum() < 0) {
-            throw new IllegalArgumentException("oneshop.checkout.shipping-fee-per-order must be >= 0");
-        }
-        this.shippingFeePerOrder = shippingFeePerOrder;
     }
 
     public boolean isOnlineEnabled() {

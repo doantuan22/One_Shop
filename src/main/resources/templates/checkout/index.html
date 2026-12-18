@@ -546,6 +546,7 @@
     <form method="post" th:action="@{/checkout}" id="checkout-form"
           th:attr="data-refresh-url=@{/checkout}" novalidate>
         <input type="hidden" name="cartItemIds" th:each="id : ${preview.selection.cartItemIds()}" th:value="${id}" />
+        <input type="hidden" name="idempotencyKey" th:value="${idempotencyKey}" />
         <input type="hidden" name="planSignature" th:if="${preview.plan != null}" th:value="${preview.plan.signature}" />
         <input type="hidden" name="expectedTotal" th:if="${preview.grandTotal != null}" th:value="${preview.grandTotal}" />
 
@@ -570,6 +571,11 @@
                         <div class="order-item-row" th:each="item : ${preview.selection.items}" th:attr="data-cart-item-id=${item.cartItemId}">
                             <div>
                                 <div class="order-item-name" th:text="${item.productName}">Tên sản phẩm</div>
+                                <div class="small text-secondary" th:with="stock=${preview.stock[item.productId]}">
+                                    <span th:if="${stock != null}" th:text="${'Tồn kho giao tận nơi: ' + stock.delivery
+                                        + (preview.pickupStoreId == null ? ' · Nhận tại cửa hàng (tối đa mỗi nơi): ' : ' · Chi nhánh đã chọn: ')
+                                        + stock.pickup}"></span>
+                                </div>
                                 <div class="order-item-meta">
                                     <span th:replace="~{fragments/components :: price(${item.unitPrice})}"></span>
                                     <span>&times;</span>
@@ -632,6 +638,12 @@
                                 </label>
                                 <div class="small text-secondary" th:if="${preview.pickupStores.isEmpty()}">
                                     Chưa có chi nhánh nào đủ toàn bộ sản phẩm để nhận tại cửa hàng.
+                                </div>
+                                <div class="alert alert-info small" th:if="${preview.suggestedPickup != null}">
+                                    Kho tổng thiếu hàng. Nhận toàn bộ đơn tại
+                                    <button type="button" id="switch-pickup" class="btn btn-link p-0"
+                                            th:attr="data-store=${preview.suggestedPickup.storeId}"
+                                            th:text="${preview.suggestedPickup.name}"></button>
                                 </div>
                             </fieldset>
 
@@ -700,19 +712,44 @@
                                 <label class="field-label" for="receiverName">Tên người nhận hàng</label>
                                 <input type="text" id="receiverName" name="receiverName" class="form-control-pro"
                                        maxlength="150" required placeholder="Họ và tên người nhận"
-                                       th:value="${form != null ? form.receiverName : preview.receiverName}" />
+                                       th:value="${form?.receiverName != null ? form.receiverName : preview.receiverName}" />
                             </div>
                             <div class="col-12 col-md-6">
                                 <label class="field-label" for="receiverPhone">Số điện thoại liên lạc</label>
                                 <input type="text" id="receiverPhone" name="receiverPhone" class="form-control-pro"
                                        maxlength="20" required placeholder="Số điện thoại nhận hàng"
-                                       th:value="${form != null ? form.receiverPhone : preview.receiverPhone}" />
+                                       th:value="${form?.receiverPhone != null ? form.receiverPhone : preview.receiverPhone}" />
                             </div>
                             <div class="col-12" th:if="${preview.fulfillmentType.name() == 'DELIVERY'}">
-                                <label class="field-label" for="shippingAddress">Địa chỉ nhận hàng chi tiết</label>
+                                <div class="row g-2 mb-3">
+                                    <label class="col-md-4 field-label">Tỉnh/Thành
+                                        <select name="provinceCode" class="form-select os-refresh" required>
+                                            <option value="">Chọn tỉnh/thành</option>
+                                            <option th:each="p : ${provinces}" th:value="${p.key}" th:text="${p.value}"
+                                                    th:selected="${preview.codes?.provinceCode == p.key}"></option>
+                                        </select>
+                                    </label>
+                                    <label class="col-md-4 field-label">Quận/Huyện
+                                        <select name="districtCode" class="form-select os-refresh" required>
+                                            <option value="">Chọn quận/huyện</option>
+                                            <option th:each="d : ${districts}" th:value="${d.key}" th:text="${d.value}"
+                                                    th:selected="${preview.codes?.districtCode == d.key}"></option>
+                                        </select>
+                                    </label>
+                                    <label class="col-md-4 field-label">Phường/Xã
+                                        <select name="wardCode" class="form-select os-refresh" required>
+                                            <option value="">Chọn phường/xã</option>
+                                            <option th:each="w : ${wards}" th:value="${w.key}" th:text="${w.value}"
+                                                    th:selected="${preview.codes?.wardCode == w.key}"></option>
+                                        </select>
+                                    </label>
+                                </div>
+                                <label class="field-label" for="shippingAddress">Số nhà, tên đường</label>
                                 <input type="text" id="shippingAddress" name="shippingAddress" class="form-control-pro os-refresh"
-                                       maxlength="500" placeholder="Số nhà, tên đường, phường/xã, quận/huyện..."
-                                       th:value="${form != null ? form.shippingAddress : preview.shippingAddress}" />
+                                       maxlength="500" required placeholder="Ví dụ: 12 Võ Văn Ngân"
+                                       th:value="${form?.shippingAddress ?: preview.shippingAddress}" />
+                                <label class="small mt-2"><input type="checkbox" name="saveAddress" value="true"
+                                    th:checked="${form?.saveAddress == true}"> Cập nhật địa chỉ mặc định cho lần sau</label>
                             </div>
                         </div>
 
@@ -825,6 +862,7 @@
             <div class="col-12 col-lg-4">
                 <section class="order-summary-card os-cart-summary">
                     <div class="order-summary-title">Tóm tắt thanh toán</div>
+                    <div th:replace="~{fragments/freeship :: bar}"></div>
 
                     <div class="summary-metric-row">
                         <span>Số đơn hàng tạo thành</span>
@@ -910,10 +948,15 @@
         function bindControls() {
           var refreshButton = el("refresh-plan");
           if (refreshButton) refreshButton.addEventListener("click", refreshPreview);
+          var swap = el("switch-pickup");
+          if (swap) swap.addEventListener("click", function () {
+            form.querySelector('[value="STORE_PICKUP"]').checked = true;
+            refreshPreview(swap.dataset.store);
+          });
           syncSubmitAvailability();
         }
 
-        function previewUrl() {
+        function previewUrl(suggestedStore) {
           var params = new URLSearchParams();
           form.querySelectorAll('input[name="cartItemIds"]').forEach(function (i) { params.append("cartItemIds", i.value); });
           var type = form.querySelector('input[name="fulfillmentType"]:checked');
@@ -923,8 +966,12 @@
           var promo = form.querySelector('input[name="promotionCode"]:checked');
           if (promo && promo.value) params.set("promotionCode", promo.value);
           if (type) params.set("fulfillmentType", type.value);
-          if (pay) params.set("paymentMethod", pay.value);
-          if (store) params.set("pickupStoreId", store.value);
+          if (pay && (pay.value === "ONLINE" || (pay.value === "COD") === (type?.value === "DELIVERY")))
+            params.set("paymentMethod", pay.value);
+          if (type?.value === "STORE_PICKUP" && (store || suggestedStore))
+            params.set("pickupStoreId", suggestedStore || store.value);
+          form.querySelectorAll("select.os-refresh").forEach(function (field) { params.set(field.name, field.value); });
+          if (form.elements.saveAddress?.checked) params.set("saveAddress", "true");
           if (addr && addr.value) params.set("shippingAddress", addr.value);
           ["receiverName", "receiverPhone"].forEach(function (name) {
             var field = form.querySelector('input[name="' + name + '"]');
@@ -935,8 +982,9 @@
 
         // A different choice changes the allocation: load the same GET preview, but swap only the form in place
         // (no full page reload, no jump to the top). Nothing is created; any failure falls back to a normal load.
-        function refreshPreview() {
-          var url = previewUrl();
+        function refreshPreview(suggestedStore) {
+          var url = previewUrl(typeof suggestedStore === "string" ? suggestedStore : null);
+          el("place-order").disabled = true;
           var seq = ++requestSeq;
           form.setAttribute("aria-busy", "true");
           form.style.opacity = "0.6";
@@ -966,7 +1014,9 @@
         }
 
         form.addEventListener("change", function (event) {
-          if (event.target && event.target.matches && event.target.matches("input.os-refresh")) refreshPreview();
+          if (event.target.name === "provinceCode") form.elements.districtCode.value = "";
+          if (["provinceCode", "districtCode"].includes(event.target.name)) form.elements.wardCode.value = "";
+          if (event.target.matches(".os-refresh")) refreshPreview();
         });
         bindControls();
 

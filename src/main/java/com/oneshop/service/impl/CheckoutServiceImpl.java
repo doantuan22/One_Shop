@@ -13,10 +13,13 @@ import com.oneshop.dto.response.OrderItemResponse;
 import com.oneshop.dto.response.OrderSummaryResponse;
 import com.oneshop.dto.response.PickupStoreOption;
 import com.oneshop.entity.Cart;
+import com.oneshop.entity.AddressCodes;
+import com.oneshop.entity.CustomerAddress;
 import com.oneshop.entity.CartItem;
 import com.oneshop.entity.CheckoutSession;
 import com.oneshop.entity.CheckoutStatus;
 import com.oneshop.entity.FulfillmentType;
+import com.oneshop.entity.IdempotencyKey;
 import com.oneshop.entity.Order;
 import com.oneshop.entity.OrderFulfillment;
 import com.oneshop.entity.OrderFulfillmentStatus;
@@ -38,12 +41,14 @@ import com.oneshop.repository.CartItemRepository;
 import com.oneshop.repository.CartRepository;
 import com.oneshop.repository.CheckoutSessionRepository;
 import com.oneshop.repository.CustomerAddressRepository;
+import com.oneshop.repository.IdempotencyKeyRepository;
 import com.oneshop.repository.OrderFulfillmentRepository;
 import com.oneshop.repository.OrderFulfillmentStatusHistoryRepository;
 import com.oneshop.repository.OrderItemRepository;
 import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.OrderStatusHistoryRepository;
 import com.oneshop.repository.StoreRepository;
+import com.oneshop.repository.StoreProductRepository;
 import com.oneshop.repository.UserRepository;
 import com.oneshop.service.CartService;
 import com.oneshop.service.CheckoutService;
@@ -53,6 +58,8 @@ import com.oneshop.service.inventory.StockReservationService;
 import com.oneshop.service.PaymentService;
 import com.oneshop.service.StoreAllocationService;
 import com.oneshop.service.allocation.AllocatedLine;
+import com.oneshop.service.allocation.AddressCatalogue;
+import com.oneshop.service.allocation.ShippingFeeCalculator.Quote;
 import com.oneshop.service.allocation.AllocationDemand;
 import com.oneshop.service.allocation.AllocationResult;
 import com.oneshop.service.allocation.DeliveryServiceAreaPolicy;
@@ -63,6 +70,7 @@ import com.oneshop.service.allocation.StoreAllocation;
 import com.oneshop.service.promotion.PromotionCalculator;
 import com.oneshop.service.promotion.PromotionService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -107,6 +115,7 @@ public class CheckoutServiceImpl implements CheckoutService {
     private final UserRepository userRepository;
     private final CustomerAddressRepository addressRepository;
     private final CheckoutSessionRepository checkoutSessionRepository;
+    private final IdempotencyKeyRepository keys;
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final OrderStatusHistoryRepository historyRepository;
@@ -114,6 +123,8 @@ public class CheckoutServiceImpl implements CheckoutService {
     private final OrderFulfillmentStatusHistoryRepository fulfillmentHistoryRepository;
     private final StoreRepository storeRepository;
     private final ShippingFeeCalculator shippingFees;
+    private final AddressCatalogue catalogue;
+    private final StoreProductRepository offers;
     private final DeliveryServiceAreaPolicy areaPolicy;
     private final ShippingAddressValidator addressValidator;
     private final CheckoutProperties checkoutProperties;
@@ -134,7 +145,11 @@ public class CheckoutServiceImpl implements CheckoutService {
                                DeliveryServiceAreaPolicy areaPolicy, CheckoutProperties checkoutProperties,
                                PaymentProperties paymentProperties, PaymentDeadlinePolicy deadlines,
                                ShippingAddressValidator addressValidator, PromotionService promotionService,
-                               StockReservationService reservations) {
+                               StockReservationService reservations, IdempotencyKeyRepository keys,
+                               AddressCatalogue catalogue, StoreProductRepository offers) {
+        this.catalogue = catalogue;
+        this.offers = offers;
+        this.keys = keys;
         this.reservations = reservations;
         this.cartService = cartService;
         this.allocationService = allocationService;
@@ -173,6 +188,31 @@ public class CheckoutServiceImpl implements CheckoutService {
     public CheckoutPreviewResponse preview(String customerEmail, Collection<Long> cartItemIds,
                                            FulfillmentType fulfillmentType, PaymentMethod paymentMethod,
                                            Long pickupStoreId, String shippingAddress, String promotionCode) {
+        return preview(customerEmail, cartItemIds, fulfillmentType, paymentMethod, pickupStoreId,
+                shippingAddress, promotionCode, null);
+    }
+
+    private AddressCodes savedCodes(String email) {
+        return addressRepository.findByUserEmailOrderByDefaultAddressDescCreatedAtDesc(email).stream()
+                .findFirst().map(CustomerAddress::getCodes).orElse(null);
+    }
+
+    private String region(AddressCodes codes) {
+        return catalogue.region(codes == null ? null : codes.provinceCode());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Quote cartShipping(String email, BigDecimal goods) {
+        return shippingFees.quote(FulfillmentType.DELIVERY, region(savedCodes(email)), goods).orElse(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CheckoutPreviewResponse preview(String customerEmail, Collection<Long> cartItemIds,
+                                           FulfillmentType fulfillmentType, PaymentMethod paymentMethod,
+                                           Long pickupStoreId, String shippingAddress, String promotionCode,
+                                           AddressCodes selected) {
         CartResponse selection = cartService.getSelection(customerEmail, cartItemIds);
         User user = user(customerEmail);
         var address = addressRepository.findByUserEmailOrderByDefaultAddressDescCreatedAtDesc(customerEmail).stream()
@@ -189,13 +229,18 @@ public class CheckoutServiceImpl implements CheckoutService {
         List<AllocationDemand> demands = selection.items().stream()
                 .map(item -> new AllocationDemand(item.productId(), item.quantity())).toList();
         boolean onlineEnabled = onlineOpen();
+        AddressCodes codes = selected != null ? selected : address.map(CustomerAddress::getCodes).orElse(null);
+        Quote quote = shippingFees.quote(type, region(codes), selection.total()).orElse(null);
         String deliveryBlocked = deliveryBlockedReason();
-        List<PickupStoreOption> pickupStores = allocationService.pickupStoresCovering(demands).stream()
+        if (quote == null) deliveryBlocked = "Chưa có phí giao hàng cho vùng này.";
+        var covering = allocationService.pickupStoresCovering(demands);
+        List<PickupStoreOption> pickupStores = covering.stream()
                 .map(store -> new PickupStoreOption(store.getId(), store.getName(), store.getAddress())).toList();
 
         AllocationPlanResponse plan = null;
         String problem = null;
-        BigDecimal fee = shippingFees.feePerOrder(type).orElse(null);
+        BigDecimal fee = quote == null ? null : quote.fee();
+        PickupStoreOption suggestion = null;
         int orderCount = 1;
         BigDecimal grandTotal = null;
         PromotionService.Applied applied = null;
@@ -216,6 +261,10 @@ public class CheckoutServiceImpl implements CheckoutService {
             AllocationResult result = allocationService.preview(demands, type, pickupStoreId, suggestedAddress);
             if (!result.success()) {
                 problem = failureMessage(result, productLabels(selection));
+                if (type == FulfillmentType.DELIVERY && codes != null) {
+                    suggestion = covering.stream().filter(s -> catalogue.matches(codes.provinceCode(), s.getProvinceCity()))
+                            .map(s -> new PickupStoreOption(s.getId(), s.getName(), s.getAddress())).findFirst().orElse(null);
+                }
             } else {
                 plan = planOf(result, selection);
                 // The promotion takes off the goods only; shipping fee is added after it.
@@ -228,7 +277,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                     grandTotal = plan.itemsTotal().subtract(discount).add(fee);
                 }
                 plan = new AllocationPlanResponse(contextSignature(user.getId(), type, method, pickupStoreId,
-                        suggestedAddress, demands, result, fee, orderCount, grandTotal,
+                        signedAddress(suggestedAddress, codes), demands, result, fee, orderCount, grandTotal,
                         applied == null ? null : applied.code(), discount),
                         plan.fulfillmentCount(), plan.itemsTotal(), plan.parts());
             }
@@ -236,7 +285,28 @@ public class CheckoutServiceImpl implements CheckoutService {
         return new CheckoutPreviewResponse(selection, receiverName, receiverPhone, suggestedAddress, type, method,
                 pickupStoreId, onlineEnabled, deliveryBlocked == null, deliveryBlocked, pickupStores, plan, problem,
                 fee, orderCount, grandTotal, paymentProperties.getPendingTimeoutMinutes(), applied,
-                promotionProblem, promotionOptions, discount);
+                promotionProblem, promotionOptions, discount, codes, quote, channelStock(selection, pickupStoreId), suggestion);
+    }
+
+    private String signedAddress(String street, AddressCodes codes) {
+        return normalizedAddress(street) + "|" + codes;
+    }
+
+    private Map<Long, CheckoutPreviewResponse.Stock> channelStock(CartResponse selection, Long pickupId) {
+        var ids = selection.items().stream().map(CartItemResponse::productId).toList();
+        Map<Long, Integer> delivery = new LinkedHashMap<>(), pickup = new LinkedHashMap<>();
+        for (StoreProduct offer : offers.findCheckoutCandidatesByProductIds(ids)) {
+            Store store = offer.getStore();
+            Long id = offer.getProduct().getId();
+            if (store.isWarehouse() && store.isDeliveryEnabled()) {
+                delivery.merge(id, offer.getAvailableQuantity(), Math::max);
+            } else if (store.isRetailStore() && store.isPickupEnabled()
+                    && (pickupId == null || pickupId.equals(store.getId()))) {
+                pickup.merge(id, offer.getAvailableQuantity(), Math::max);
+            }
+        }
+        return ids.stream().collect(Collectors.toMap(Function.identity(), id ->
+                new CheckoutPreviewResponse.Stock(delivery.getOrDefault(id, 0), pickup.getOrDefault(id, 0))));
     }
 
     private AllocationPlanResponse planOf(AllocationResult result, CartResponse selection) {
@@ -269,7 +339,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         if (!areaPolicy.isDecided()) {
             return "Giao hàng tận nơi tạm thời chưa mở (đang được tắt trong cấu hình hệ thống).";
         }
-        if (shippingFees.feePerOrder(FulfillmentType.DELIVERY).isEmpty()) {
+        if (checkoutProperties.getShippingFeePolicy() == CheckoutProperties.ShippingFeePolicy.UNDECIDED) {
             return "Giao hàng tận nơi tạm thời chưa mở (phí giao hàng đang được tắt trong cấu hình hệ thống).";
         }
         return null;
@@ -312,7 +382,22 @@ public class CheckoutServiceImpl implements CheckoutService {
     // ------------------------------------------------------------------ place the order
 
     @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public CheckoutResultResponse placeOrder(String customerEmail, PlaceOrderRequest request) {
+        User user = user(customerEmail);
+        // Serialize this user's attempts; READ_COMMITTED sees the winner even after waiting on its cart lock.
+        Cart cart = cartRepository.findByUserIdForUpdate(user.getId())
+                .orElseThrow(() -> new BadRequestException("cartItemIds", CART_CHANGED));
+        String key = request.idempotencyKey();
+        if (key != null) {
+            if (!key.matches("[!-~]{1,128}")) {
+                throw new BadRequestException("idempotencyKey", "Khóa đặt hàng không hợp lệ.");
+            }
+            var previous = keys.findByUserIdAndRequestKey(user.getId(), key);
+            if (previous.isPresent()) {
+                return getCheckout(customerEmail, previous.get().getCheckoutId());
+            }
+        }
         Set<Long> wantedIds = new LinkedHashSet<>(request.cartItemIds() == null ? List.<Long>of() : request.cartItemIds());
         wantedIds.remove(null);
         if (wantedIds.isEmpty()) {
@@ -322,11 +407,6 @@ public class CheckoutServiceImpl implements CheckoutService {
         requireOpenFlow(request);
         FulfillmentType type = request.fulfillmentType();
         PaymentMethod method = request.paymentMethod();
-        User user = user(customerEmail);
-
-        // 1. The customer's own cart, locked: a second click or tab finds these lines already gone.
-        Cart cart = cartRepository.findByUserIdForUpdate(user.getId())
-                .orElseThrow(() -> new BadRequestException("cartItemIds", CART_CHANGED));
         List<CartItem> lines = cartItemRepository.findByCartId(cart.getId()).stream()
                 .filter(line -> wantedIds.contains(line.getId()))
                 .toList();
@@ -361,7 +441,6 @@ public class CheckoutServiceImpl implements CheckoutService {
         }
 
         // 4. What the customer confirmed must still be what will be created (always 1 Order, 1 Fulfillment, 1 fee).
-        BigDecimal fee = shippingFees.feePerOrder(type).orElseThrow(this::deliveryPolicyPending);
         StoreAllocation allocation = plan.stores().getFirst();
         BigDecimal goodsTotal = BigDecimal.ZERO;
         for (AllocatedLine line : allocation.lines()) {
@@ -369,6 +448,11 @@ public class CheckoutServiceImpl implements CheckoutService {
             goodsTotal = goodsTotal.add(unitPrice.multiply(BigDecimal.valueOf(line.quantity())));
         }
 
+        AddressCodes codes = type == FulfillmentType.STORE_PICKUP ? null : request.codes();
+        if (type == FulfillmentType.DELIVERY && codes == null) codes = savedCodes(customerEmail);
+        String destination = type == FulfillmentType.DELIVERY ? catalogue.format(request.shippingAddress(), codes) : null;
+        Quote quote = shippingFees.quote(type, region(codes), goodsTotal).orElseThrow(this::deliveryPolicyPending);
+        BigDecimal fee = quote.fee();
         // 4b. The ONE promotion code of this checkout: locked last, evaluated against the goods total.
         PromotionService.Evaluation promotion = promotionService.lockAndEvaluate(user, request.promotionCode(), goodsTotal);
         BigDecimal discount = promotion == null ? BigDecimal.ZERO : promotion.discount();
@@ -379,7 +463,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         }
         if (StringUtils.hasText(request.planSignature())) {
             String current = contextSignature(user.getId(), type, method, request.pickupStoreId(),
-                    request.shippingAddress(), demands, plan, fee, 1, sessionTotal,
+                    signedAddress(request.shippingAddress(), codes), demands, plan, fee, 1, sessionTotal,
                     promotion == null ? null : promotion.promotion().getCode(), discount);
             if (!current.equals(request.planSignature())) {
                 throw new CheckoutConflictException(CheckoutConflictException.CODE_PLAN_CHANGED,
@@ -393,11 +477,17 @@ public class CheckoutServiceImpl implements CheckoutService {
         session.setStatus(CheckoutStatus.CREATED);
         session.setTotalAmount(sessionTotal);
         checkoutSessionRepository.save(session);
+        if (key != null) {
+            keys.save(new IdempotencyKey(session.getId(), user.getId(), key));
+        }
+        if (codes != null && Boolean.TRUE.equals(request.saveAddress())) {
+            saveDefaultAddress(user, request, codes);
+        }
 
         if (promotion != null) {
             promotionService.commitUse(promotion, user, session);
         }
-        createOrder(session, user, request, allocation, sessionTotal, fee, lineByProduct, locked,
+        createOrder(session, user, request, allocation, sessionTotal, quote, codes, destination, lineByProduct, locked,
                 discount, promotion == null ? null : promotion.promotion().getCode());
 
         // 6. Only the lines that were checked out leave the cart.
@@ -407,8 +497,21 @@ public class CheckoutServiceImpl implements CheckoutService {
         return toResult(session);
     }
 
+    private void saveDefaultAddress(User user, PlaceOrderRequest request, AddressCodes codes) {
+        var saved = addressRepository.findByUserIdOrderByDefaultAddressDescCreatedAtDesc(user.getId());
+        var address = saved.stream().filter(CustomerAddress::isDefaultAddress).findFirst()
+                .orElseGet(CustomerAddress::new);
+        address.setUser(user);
+        address.setDefaultAddress(true);
+        address.setReceiverName(request.receiverName().trim());
+        address.setReceiverPhone(request.receiverPhone().trim());
+        address.setAddressLine(request.shippingAddress().trim());
+        address.setCodes(codes);
+        addressRepository.save(address);
+    }
+
     private void createOrder(CheckoutSession session, User user, PlaceOrderRequest request,
-                             StoreAllocation allocation, BigDecimal total, BigDecimal fee,
+                             StoreAllocation allocation, BigDecimal total, Quote quote, AddressCodes codes, String destination,
                              Map<Long, CartItem> lineByProduct, LockedAllocation locked, BigDecimal orderDiscount,
                              String promotionCode) {
         PaymentMethod method = request.paymentMethod();
@@ -428,10 +531,11 @@ public class CheckoutServiceImpl implements CheckoutService {
         order.setOrderStatus(needsGateway ? OrderStatus.PENDING_PAYMENT : OrderStatus.CONFIRMED);
         order.setReceiverName(request.receiverName().trim());
         order.setReceiverPhone(request.receiverPhone().trim());
-        order.setShippingAddress(request.fulfillmentType() == FulfillmentType.DELIVERY
-                ? request.shippingAddress().trim() : null);
+        order.setShippingAddress(destination);
+        order.setCodes(codes);
+        order.setFreeShippingThreshold(quote.threshold());
         order.setTotalAmount(total);
-        order.setShippingFee(fee);
+        order.setShippingFee(quote.fee());
         order.setDiscountAmount(orderDiscount.setScale(2));
         order.setPromotionCode(promotionCode);
         orderRepository.save(order);

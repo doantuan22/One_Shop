@@ -2,36 +2,37 @@ package com.oneshop.service.allocation;
 
 import com.oneshop.config.CheckoutProperties;
 import com.oneshop.entity.FulfillmentType;
+import com.oneshop.repository.ShippingRegionRepository;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.Optional;
 
-/**
- * Shipping fee of ONE Order (spec OPEN-03, decided): a DELIVERY Order costs the fixed
- * {@code oneshop.checkout.shipping-fee-per-order} (30.000 VND) <b>once</b>, whatever the number of Fulfillments of
- * the Order; every independent Order of a consented COD split pays its own. A Store pickup ships nothing and is
- * always free. The fee is computed here, on the backend, with {@link BigDecimal}; the browser never supplies it.
- *
- * <p>With the fail-closed {@code UNDECIDED} switch DELIVERY has no fee and checkout refuses it.
- */
+/** One destination rate, applied to the goods subtotal before promotions. */
 @Component
 public class ShippingFeeCalculator {
 
     private final CheckoutProperties properties;
 
-    public ShippingFeeCalculator(CheckoutProperties properties) {
+    private final ShippingRegionRepository regions;
+
+    public ShippingFeeCalculator(CheckoutProperties properties, ShippingRegionRepository regions) {
         this.properties = properties;
+        this.regions = regions;
     }
 
-    /** The fee of one Order of this fulfillment type, or empty while DELIVERY is switched off. */
-    public Optional<BigDecimal> feePerOrder(FulfillmentType type) {
+    public record Quote(BigDecimal fee, BigDecimal threshold, BigDecimal remaining, boolean alwaysFree) {}
+
+    public Optional<Quote> quote(FulfillmentType type, String region, BigDecimal goods) {
         if (type == FulfillmentType.STORE_PICKUP) {
-            return Optional.of(BigDecimal.ZERO.setScale(2));
+            return Optional.of(new Quote(BigDecimal.ZERO.setScale(2), null, null, true));
         }
-        return switch (properties.getShippingFeePolicy()) {
-            case FIXED_PER_ORDER -> Optional.of(properties.getShippingFeePerOrder().setScale(2));
-            case UNDECIDED -> Optional.empty();
-        };
+        if (properties.getShippingFeePolicy() == CheckoutProperties.ShippingFeePolicy.UNDECIDED) return Optional.empty();
+        return regions.rate(region).map(rate -> {
+            BigDecimal remaining = rate.getThreshold().subtract(goods).max(BigDecimal.ZERO);
+            BigDecimal fee = remaining.signum() == 0 ? BigDecimal.ZERO.setScale(2) : rate.getFee();
+            return new Quote(fee, rate.getThreshold(), fee.signum() == 0 ? BigDecimal.ZERO : remaining,
+                    rate.getFee().signum() == 0);
+        });
     }
 }

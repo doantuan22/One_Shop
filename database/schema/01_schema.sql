@@ -67,6 +67,9 @@ CREATE TABLE IF NOT EXISTS customer_addresses (
     receiver_name  VARCHAR(150) NOT NULL,
     receiver_phone VARCHAR(20)  NOT NULL,
     address_line   VARCHAR(500) NOT NULL,
+    province_code VARCHAR(2),
+    district_code VARCHAR(3),
+    ward_code VARCHAR(5),
     is_default     TINYINT(1)   NOT NULL DEFAULT 0,
     created_at     DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     CONSTRAINT PK_customer_addresses PRIMARY KEY (address_id),
@@ -260,6 +263,21 @@ CREATE TABLE IF NOT EXISTS checkout_sessions (
     CONSTRAINT CK_checkout_sessions_status CHECK (status IN ('CREATED', 'PARTIAL', 'COMPLETED', 'CANCELLED'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+    checkout_id BIGINT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    request_key VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    UNIQUE (user_id, request_key),
+    FOREIGN KEY (user_id) REFERENCES users(user_id),
+    FOREIGN KEY (checkout_id) REFERENCES checkout_sessions(checkout_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS shipping_regions (
+    region_code VARCHAR(20) PRIMARY KEY,
+    fee DECIMAL(18,2) NOT NULL CHECK (fee >= 0),
+    free_shipping_threshold DECIMAL(18,2) NOT NULL CHECK (free_shipping_threshold >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 /* ============================================================================
    14. orders  - Don hang trung tam OneShop (store_id nullable trong V3)
    ========================================================================== */
@@ -275,6 +293,10 @@ CREATE TABLE IF NOT EXISTS orders (
     receiver_name    VARCHAR(150)  NOT NULL,
     receiver_phone   VARCHAR(20)   NOT NULL,
     shipping_address VARCHAR(500)  NULL,      -- DELIVERY
+    province_code VARCHAR(2),
+    district_code VARCHAR(3),
+    ward_code VARCHAR(5),
+    free_shipping_threshold DECIMAL(18,2),
     pickup_code      VARCHAR(20)   NULL,      -- STORE_PICKUP
     ready_at         DATETIME(6)   NULL,      -- STORE_PICKUP
     picked_up_at     DATETIME(6)   NULL,      -- STORE_PICKUP

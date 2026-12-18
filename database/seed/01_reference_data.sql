@@ -10,6 +10,9 @@
    ============================================================================= */
 SET NAMES utf8mb4;
 
+INSERT IGNORE INTO shipping_regions (region_code, fee, free_shipping_threshold) VALUES
+    ('SOUTH', 30000, 500000), ('CENTRAL', 35000, 700000), ('NORTH', 40000, 800000);
+
 -- Migrate an existing historical STAFF row (role_id 2) to STORE_STAFF before inserting the reference list.
 UPDATE roles SET name = 'STORE_STAFF', description = 'Nhân viên chi nhánh cửa hàng (tiếp nhận đơn nhận tại cửa hàng)'
 WHERE role_id = 2 AND name = 'STAFF';

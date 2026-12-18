@@ -1,6 +1,5 @@
 package com.oneshop;
 
-import com.oneshop.config.CheckoutProperties;
 import com.oneshop.dto.request.AddCartItemRequest;
 import com.oneshop.dto.request.PlaceOrderRequest;
 import com.oneshop.dto.response.CheckoutPreviewResponse;
@@ -59,7 +58,6 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
     private static final String SERUM = "SIMPLE-PURIFY-150";
     private static final String SHAMPOO = "VASELINE-LIP-ORIG-48";
     private static final String SUN_MILK = "LRP-EFFACLAR-MP-200";
-    private static final String TONER = "CERAVE-HYDRA-236";
     private static final String NIVEA = "NIVEA-CREME-150";
 
     private static final String WH_HCM = "WH-HCM";
@@ -82,8 +80,6 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
     StoreRepository storeRepository;
     @Autowired
     StoreProductRepository storeProductRepository;
-    @Autowired
-    CheckoutProperties checkoutProperties;
 
     @BeforeEach
     void onlyOnTheTestDatabase() {
@@ -203,7 +199,7 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
     // ================================================================= single-source allocation & shortages
 
     @Test
-    @DisplayName("WH-HCM supplies 5 units as 1 Order, 1 Fulfillment, 1 shipping fee (ONLINE)")
+    @DisplayName("WH-HCM supplies 5 units as 1 Order, 1 Fulfillment, free above the threshold (ONLINE)")
     void f02_warehouseSingleSourceOnlineOrder() {
         setWarehouseStock(WHIP, 5);
         long wh = sp(WHIP, WH_HCM);
@@ -218,8 +214,8 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
         assertThat(order.storeId()).isEqualTo(storeId(WH_HCM));
         assertThat(stock(wh)).isEqualTo(5);
         assertThat(reserved(wh)).isEqualTo(5);
-        assertThat(shippingFee(order.orderId())).isEqualByComparingTo("30000");
-        assertThat(total(order.orderId())).isEqualByComparingTo(price(WHIP).multiply(BigDecimal.valueOf(5)).add(new BigDecimal("30000")));
+        assertThat(shippingFee(order.orderId())).isZero();
+        assertThat(total(order.orderId())).isEqualByComparingTo(price(WHIP).multiply(BigDecimal.valueOf(5)));
     }
 
     @Test
@@ -251,7 +247,7 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
         assertThat(order.fulfillments()).hasSize(1);
         assertThat(order.storeId()).isEqualTo(storeId(WH_HCM));
         assertThat(order.items()).hasSize(3);
-        assertThat(shippingFee(order.orderId())).isEqualByComparingTo("30000");
+        assertThat(shippingFee(order.orderId())).isZero();
     }
 
     @Test
@@ -259,6 +255,15 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
     void f05_totalShortageCreatesNothing() {
         setWarehouseStock(WHIP, 2);
         Map<String, Long> lines = cart(ALICE, WHIP, 5);
+        var shortage = preview(ALICE, lines.values(), FulfillmentType.DELIVERY, PaymentMethod.COD, null);
+        assertThat(shortage.suggestedPickup()).isNotNull();
+        assertThat(shortage.pickupStores()).contains(shortage.suggestedPickup());
+        var availability = shortage.stock().values().iterator().next();
+        assertThat(availability.delivery()).isEqualTo(2);
+        assertThat(availability.pickup()).isGreaterThanOrEqualTo(5);
+        var elsewhere = checkoutService.preview(ALICE, lines.values(), FulfillmentType.DELIVERY, PaymentMethod.COD,
+                null, HCM_ADDRESS, null, new com.oneshop.entity.AddressCodes("01", "002", "00079"));
+        assertThat(elsewhere.suggestedPickup()).isNull();
         Map<String, Long> before = tableCounts();
 
         assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, request(lines.values(), FulfillmentType.DELIVERY,
@@ -371,9 +376,9 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
     // ================================================================= single order + fee
 
     @Test
-    @DisplayName("ONLINE & COD delivery both create 1 Order, 1 Fulfillment, and 1 30.000 fee")
+    @DisplayName("ONLINE & COD delivery both create 1 Order, 1 Fulfillment, and apply one regional rate")
     void f21_to_f25_singleOrderSingleFulfillmentSingleFeeForOnlineAndCod() {
-        CheckoutResultResponse online = confirm(ALICE, cart(ALICE, SERUM, 1, TONER, 1).values(),
+        CheckoutResultResponse online = confirm(ALICE, cart(ALICE, SERUM, 1, WHIP, 1).values(),
                 FulfillmentType.DELIVERY, PaymentMethod.ONLINE, null);
         CheckoutResultResponse cod = confirm(ALICE, cart(ALICE, SERUM, 1, SHAMPOO, 1, SUN_MILK, 1).values(),
                 FulfillmentType.DELIVERY, PaymentMethod.COD, null);
@@ -385,8 +390,9 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
             assertThat(order.storeId()).isEqualTo(storeId(WH_HCM));
             BigDecimal itemsTotal = jdbc.queryForObject("select sum(subtotal) from order_items where order_id = ?",
                     BigDecimal.class, order.orderId());
-            assertThat(shippingFee(order.orderId())).isEqualByComparingTo("30000");
-            assertThat(total(order.orderId())).isEqualByComparingTo(itemsTotal.add(new BigDecimal("30000")));
+            BigDecimal expectedFee = r == online ? new BigDecimal("30000") : BigDecimal.ZERO;
+            assertThat(shippingFee(order.orderId())).isEqualByComparingTo(expectedFee);
+            assertThat(total(order.orderId())).isEqualByComparingTo(itemsTotal.add(expectedFee));
             assertThat(r.totalAmount()).isEqualByComparingTo(total(order.orderId()));
         }
     }
@@ -407,26 +413,39 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
     }
 
     @Test
+    void savedDestinationDrivesNextCartAndKeyIsScopedToCustomer() {
+        var ids = List.copyOf(cart(ALICE, SERUM, 1).values());
+        var destination = new com.oneshop.entity.AddressCodes("01", "002", "00079");
+        var preview = checkoutService.preview(ALICE, ids, FulfillmentType.DELIVERY, PaymentMethod.COD,
+                null, "15 Hàng Khay", null, destination);
+        var alice = checkoutService.placeOrder(ALICE, new PlaceOrderRequest(ids, FulfillmentType.DELIVERY,
+                PaymentMethod.COD, "Alice", "0911111111", "15 Hàng Khay", null, preview.plan().signature(),
+                preview.grandTotal(), null, "01", "002", "00079", "shared-key", true));
+        sync();
+        assertThat(alice.orders().getFirst().shippingAddress()).contains("Tràng Tiền", "Hoàn Kiếm", "Hà Nội");
+        assertThat(checkoutService.cartShipping(ALICE, BigDecimal.ZERO).threshold()).isEqualByComparingTo("800000");
+        var bob = checkoutService.placeOrder(BOB, request(cart(BOB, SERUM, 1).values(), FulfillmentType.DELIVERY,
+                PaymentMethod.COD, null, HCM_ADDRESS, null, null).withKey("shared-key"));
+        assertThat(bob.checkoutId()).isNotEqualTo(alice.checkoutId());
+        assertThat(bob.orders().getFirst().shippingFee()).isEqualByComparingTo("30000");
+    }
+
+    @Test
     @DisplayName("Shipping fee changed after preview: refused and must reconfirm")
     void f30_feeChangedAfterPreview() {
         Map<String, Long> lines = cart(ALICE, SERUM, 1);
         CheckoutPreviewResponse preview = preview(ALICE, lines.values(), FulfillmentType.DELIVERY, PaymentMethod.COD, null);
         long ordersBefore = count("orders");
-        BigDecimal approved = checkoutProperties.getShippingFeePerOrder();
-        try {
-            checkoutProperties.setShippingFeePerOrder(new BigDecimal("45000"));
-            assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, request(lines.values(), FulfillmentType.DELIVERY,
-                    PaymentMethod.COD, null, HCM_ADDRESS, preview.plan().signature(), preview.grandTotal())))
-                    .isInstanceOfSatisfying(CheckoutConflictException.class, ex ->
-                            assertThat(ex.getCode()).isEqualTo(CheckoutConflictException.CODE_TOTAL_CHANGED));
-            assertThat(count("orders")).isEqualTo(ordersBefore);
-            assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, request(lines.values(), FulfillmentType.DELIVERY,
-                    PaymentMethod.COD, null, HCM_ADDRESS, preview.plan().signature(), null)))
-                    .isInstanceOfSatisfying(CheckoutConflictException.class, ex ->
-                            assertThat(ex.getCode()).isEqualTo(CheckoutConflictException.CODE_PLAN_CHANGED));
-        } finally {
-            checkoutProperties.setShippingFeePerOrder(approved);
-        }
+        jdbc.update("update shipping_regions set fee=45000 where region_code='SOUTH'");
+        assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, request(lines.values(), FulfillmentType.DELIVERY,
+                PaymentMethod.COD, null, HCM_ADDRESS, preview.plan().signature(), preview.grandTotal())))
+                .isInstanceOfSatisfying(CheckoutConflictException.class, ex ->
+                        assertThat(ex.getCode()).isEqualTo(CheckoutConflictException.CODE_TOTAL_CHANGED));
+        assertThat(count("orders")).isEqualTo(ordersBefore);
+        assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, request(lines.values(), FulfillmentType.DELIVERY,
+                PaymentMethod.COD, null, HCM_ADDRESS, preview.plan().signature(), null)))
+                .isInstanceOfSatisfying(CheckoutConflictException.class, ex ->
+                        assertThat(ex.getCode()).isEqualTo(CheckoutConflictException.CODE_PLAN_CHANGED));
     }
 
     @Test
