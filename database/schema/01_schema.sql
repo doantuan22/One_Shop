@@ -323,6 +323,8 @@ CREATE TABLE IF NOT EXISTS order_fulfillments (
     cancelled_at     DATETIME(6)  NULL,
     cancel_reason    VARCHAR(500) NULL,
     note             VARCHAR(500) NULL,
+    delivery_attempts     INT     NOT NULL DEFAULT 0,
+    max_delivery_attempts INT     NOT NULL DEFAULT 3,
     created_at       DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     updated_at       DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     CONSTRAINT PK_order_fulfillments PRIMARY KEY (fulfillment_id),
@@ -332,7 +334,9 @@ CREATE TABLE IF NOT EXISTS order_fulfillments (
     CONSTRAINT CK_order_fulfillments_type CHECK (fulfillment_type IN ('DELIVERY', 'STORE_PICKUP')),
     CONSTRAINT CK_order_fulfillments_status CHECK (status IN (
         'CONFIRMED', 'PREPARING', 'PACKED', 'SHIPPING',
-        'READY_FOR_PICKUP', 'COMPLETED', 'CANCELLED', 'FAILED')),
+        'READY_FOR_PICKUP', 'COMPLETED', 'CANCELLED', 'FAILED', 'RETURNING')),
+    CONSTRAINT CK_order_fulfillments_delivery_attempts CHECK (
+        delivery_attempts >= 0 AND max_delivery_attempts >= 1 AND delivery_attempts <= max_delivery_attempts),
     INDEX IX_order_fulfillments_store_status (store_id, status, created_at),
     INDEX IX_order_fulfillments_order_status (order_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -353,10 +357,10 @@ CREATE TABLE IF NOT EXISTS order_fulfillment_status_history (
     CONSTRAINT FK_ofsh_user        FOREIGN KEY (changed_by_user_id) REFERENCES users (user_id),
     CONSTRAINT CK_ofsh_old CHECK (old_status IS NULL OR old_status IN (
         'CONFIRMED', 'PREPARING', 'PACKED', 'SHIPPING',
-        'READY_FOR_PICKUP', 'COMPLETED', 'CANCELLED', 'FAILED')),
+        'READY_FOR_PICKUP', 'COMPLETED', 'CANCELLED', 'FAILED', 'RETURNING')),
     CONSTRAINT CK_ofsh_new CHECK (new_status IN (
         'CONFIRMED', 'PREPARING', 'PACKED', 'SHIPPING',
-        'READY_FOR_PICKUP', 'COMPLETED', 'CANCELLED', 'FAILED')),
+        'READY_FOR_PICKUP', 'COMPLETED', 'CANCELLED', 'FAILED', 'RETURNING')),
     INDEX IX_ofsh_fulfillment_changed (fulfillment_id, changed_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 

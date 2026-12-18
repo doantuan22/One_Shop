@@ -4,6 +4,7 @@ import com.oneshop.dto.response.FulfillmentDetailResponse;
 import com.oneshop.dto.response.FulfillmentHistoryResponse;
 import com.oneshop.dto.response.FulfillmentQueueItemResponse;
 import com.oneshop.dto.response.OrderItemResponse;
+import com.oneshop.entity.ActiveStatus;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.Order;
 import com.oneshop.entity.OrderFulfillment;
@@ -11,6 +12,7 @@ import com.oneshop.entity.OrderFulfillmentStatus;
 import com.oneshop.entity.OrderFulfillmentStatusHistory;
 import com.oneshop.entity.OrderItem;
 import com.oneshop.entity.OrderPaymentStatus;
+import com.oneshop.entity.OrderReturnCondition;
 import com.oneshop.entity.OrderStatus;
 import com.oneshop.entity.PaymentMethod;
 import com.oneshop.entity.RoleName;
@@ -23,10 +25,14 @@ import com.oneshop.repository.OrderFulfillmentStatusHistoryRepository;
 import com.oneshop.repository.OrderItemRepository;
 import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.UserRepository;
+import com.oneshop.service.InventoryService;
+import com.oneshop.service.OrderTransitionPolicy;
 import com.oneshop.service.PaymentDeadlinePolicy;
 import com.oneshop.service.PaymentService;
 import com.oneshop.service.PickupCodeService;
 import com.oneshop.service.StaffStoreScopeService;
+import com.oneshop.service.payment.OrderStatusWriter;
+import com.oneshop.service.payment.PartialRefundService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
@@ -65,11 +71,15 @@ public class StaffFulfillmentService {
     private static final List<OrderFulfillmentStatus> OPEN_STATUSES = List.of(OrderFulfillmentStatus.CONFIRMED,
             OrderFulfillmentStatus.PREPARING, OrderFulfillmentStatus.PACKED, OrderFulfillmentStatus.SHIPPING,
             OrderFulfillmentStatus.READY_FOR_PICKUP);
+    private static final List<OrderFulfillmentStatus> QUEUE_OPEN_STATUSES = List.of(OrderFulfillmentStatus.CONFIRMED,
+            OrderFulfillmentStatus.PREPARING, OrderFulfillmentStatus.PACKED, OrderFulfillmentStatus.SHIPPING,
+            OrderFulfillmentStatus.READY_FOR_PICKUP, OrderFulfillmentStatus.FAILED, OrderFulfillmentStatus.RETURNING);
     private static final Pattern TRACKING = Pattern.compile("[A-Za-z0-9._\\-]{3,50}");
     private static final LocalDateTime MIN_TIME = LocalDateTime.of(1900, 1, 1, 0, 0);
     private static final LocalDateTime MAX_TIME = LocalDateTime.of(9000, 1, 1, 0, 0);
     private static final int MIN_REASON = 5;
     private static final int MAX_REASON = 500;
+    private static final int MAX_RTS_NOTE = 400;
     private static final int CODE_ATTEMPTS = 8;
 
     private final StaffStoreScopeService scope;
@@ -83,13 +93,19 @@ public class StaffFulfillmentService {
     private final PickupAttemptLimiter limiter;
     private final OrderStatusAggregator aggregator;
     private final PaymentDeadlinePolicy gate;
+    private final OrderTransitionPolicy policy;
+    private final InventoryService inventory;
+    private final PartialRefundService refunds;
+    private final OrderStatusWriter statusWriter;
 
     public StaffFulfillmentService(StaffStoreScopeService scope, OrderRepository orders,
                                    OrderFulfillmentRepository fulfillments,
                                    OrderFulfillmentStatusHistoryRepository histories, OrderItemRepository items,
                                    UserRepository users, PaymentService payments, PickupCodeService codes,
                                    PickupAttemptLimiter limiter, OrderStatusAggregator aggregator,
-                                   PaymentDeadlinePolicy gate) {
+                                   PaymentDeadlinePolicy gate, OrderTransitionPolicy policy,
+                                   InventoryService inventory, PartialRefundService refunds,
+                                   OrderStatusWriter statusWriter) {
         this.scope = scope;
         this.orders = orders;
         this.fulfillments = fulfillments;
@@ -101,6 +117,10 @@ public class StaffFulfillmentService {
         this.limiter = limiter;
         this.aggregator = aggregator;
         this.gate = gate;
+        this.policy = policy;
+        this.inventory = inventory;
+        this.refunds = refunds;
+        this.statusWriter = statusWriter;
     }
 
     // ------------------------------------------------------------------------------------------------ reads
@@ -124,7 +144,7 @@ public class StaffFulfillmentService {
             storeIds = List.of(f.storeId());
         }
         Collection<OrderFulfillmentStatus> statuses = f.status() != null ? List.of(f.status())
-                : f.openOnly() ? OPEN_STATUSES : List.of(OrderFulfillmentStatus.values());
+                : f.openOnly() ? QUEUE_OPEN_STATUSES : List.of(OrderFulfillmentStatus.values());
         Collection<FulfillmentType> types = f.type() != null ? List.of(f.type())
                 : List.of(FulfillmentType.values());
         var range = com.oneshop.service.query.SqlDayRange.of(f.from(), f.to());
@@ -202,13 +222,19 @@ public class StaffFulfillmentService {
     // ----------------------------------------------------------------------------------------------- writes
 
     /**
-     * @param input tracking code for SHIP (optional), pickup code for COMPLETE_PICKUP (required), reason for the
-     *              failure actions (required, 5 to 500 characters); ignored otherwise
+     * @param input tracking code for SHIP (required), pickup code for COMPLETE_PICKUP (required), reason for the
+     *              failure/RTS actions, optional note for REDELIVER, or condition ("SEALED"/"OPENED"/"DAMAGED") for
+     *              COMPLETE_RTS; ignored otherwise
      */
     @Transactional
     public void perform(Long fulfillmentId, FulfillmentAction action, String input) {
         if (action == null) {
             throw new BadRequestException("Thiếu thao tác xử lý.");
+        }
+        if (action == FulfillmentAction.COMPLETE_RTS) {
+            ParsedRtsInput parsed = parseRtsInput(input);
+            confirmRtsReturn(fulfillmentId, parsed.condition(), parsed.note());
+            return;
         }
         if (fulfillmentId == null) {
             throw new ResourceNotFoundException("Không tìm thấy phần giao hàng.");
@@ -228,25 +254,34 @@ public class StaffFulfillmentService {
         scope.requireAssignedStore(f.getStore().getId()); // the locked row's actual Store, before any write
         User actor = currentStaff();
 
-        requireWorkable(order);
+        requireWorkableForAction(order, action);
         if (!action.appliesTo(f.getFulfillmentType()) || f.getStatus() != action.getFrom()) {
             throw new FulfillmentConflictException(FulfillmentConflictException.STATUS_CHANGED,
                     "Trạng thái phần giao đã thay đổi hoặc không phù hợp với thao tác. Vui lòng tải lại trang.");
         }
         requireMethodMatchesType(order, f);
+        if (action.isRecoveryOrRts()) {
+            requirePaymentReadyForRecovery(order);
+        }
 
+        OrderFulfillmentStatus targetStatus = action.getTo();
         String historyNote = action.getLabel();
         LocalDateTime now = gate.now().withNano(0);
         switch (action) {
             case PREPARE -> f.setPreparedAt(now);
             case PACK -> f.setPackedAt(now);
             case SHIP -> {
-                String tracking = trackingCode(input);
-                f.setShippedAt(now);
-                if (tracking != null) {
-                    f.setTrackingCode(tracking);
-                    historyNote = historyNote + " · Mã vận đơn " + tracking;
+                if (f.getDeliveryAttempts() >= f.getMaxDeliveryAttempts()) {
+                    throw new FulfillmentConflictException(FulfillmentConflictException.MAX_DELIVERY_ATTEMPTS_EXCEEDED,
+                            "Đã vượt quá số lần giao hàng tối đa (" + f.getDeliveryAttempts() + "/"
+                                    + f.getMaxDeliveryAttempts() + ").");
                 }
+                String tracking = requiredTrackingCode(input);
+                f.setDeliveryAttempts(f.getDeliveryAttempts() + 1);
+                f.setShippedAt(now);
+                f.setTrackingCode(tracking);
+                historyNote = historyNote + " · Lần giao " + f.getDeliveryAttempts() + "/"
+                        + f.getMaxDeliveryAttempts() + " · Mã vận đơn " + tracking;
             }
             case MARK_READY -> {
                 if (f.getPickupCode() != null || f.getReadyAt() != null) {
@@ -281,23 +316,127 @@ public class StaffFulfillmentService {
                 f.setCompletedAt(now);
                 limiter.reset(f.getId());
             }
-            case FAIL_DELIVERY, FAIL_PICKUP -> {
+            case FAIL_DELIVERY -> {
+                String reason = reason(input);
+                if (f.getDeliveryAttempts() <= 0) {
+                    f.setDeliveryAttempts(1);
+                }
+                boolean rts = f.getDeliveryAttempts() >= f.getMaxDeliveryAttempts();
+                targetStatus = rts ? OrderFulfillmentStatus.RETURNING : OrderFulfillmentStatus.FAILED;
+                f.setNote(reason);
+                historyNote = historyNote + " · Lần " + f.getDeliveryAttempts() + "/" + f.getMaxDeliveryAttempts()
+                        + (rts ? " · Vượt giới hạn giao lại, chuyển hoàn kho (RTS)" : "") + " · " + reason;
+            }
+            case FAIL_PICKUP -> {
                 String reason = reason(input);
                 f.setNote(reason);
                 historyNote = historyNote + " · " + reason;
             }
+            case REDELIVER -> {
+                if (f.getStore().getStatus() != ActiveStatus.ACTIVE || !f.getStore().isDeliveryEnabled()) {
+                    throw new FulfillmentConflictException(FulfillmentConflictException.INCONSISTENT_FULFILLMENT,
+                            "Kho/chi nhánh hiện không hoạt động hoặc không hỗ trợ giao hàng.");
+                }
+                if (!policy.canFulfillmentRedeliver(f.getStatus(), f.getFulfillmentType(),
+                        f.getDeliveryAttempts(), f.getMaxDeliveryAttempts())) {
+                    throw new FulfillmentConflictException(FulfillmentConflictException.MAX_DELIVERY_ATTEMPTS_EXCEEDED,
+                            "Đã đạt số lần giao tối đa (" + f.getDeliveryAttempts() + "/"
+                                    + f.getMaxDeliveryAttempts() + "); vui lòng chuyển hoàn kho (RTS).");
+                }
+                String note = optionalReason(input);
+                f.setShippedAt(null);
+                f.setTrackingCode(null);
+                f.setNote(note);
+                historyNote = historyNote + " · Chuẩn bị giao lần " + (f.getDeliveryAttempts() + 1) + "/"
+                        + f.getMaxDeliveryAttempts() + (note == null ? "" : " · " + note);
+            }
+            case START_RTS -> {
+                String reason = reason(input);
+                f.setNote(reason);
+                historyNote = historyNote + " · " + reason;
+            }
+            case COMPLETE_RTS -> throw new IllegalStateException("Handled above");
         }
 
         OrderFulfillmentStatusHistory entry = new OrderFulfillmentStatusHistory();
         entry.setFulfillment(f);
         entry.setOldStatus(f.getStatus());
-        entry.setNewStatus(action.getTo());
+        entry.setNewStatus(targetStatus);
         entry.setChangedBy(actor);
-        entry.setNote(historyNote.length() > 500 ? historyNote.substring(0, 500) : historyNote);
-        f.setStatus(action.getTo());
+        entry.setNote(OrderStatusWriter.abbreviate(historyNote));
+        f.setStatus(targetStatus);
         fulfillments.saveAndFlush(f);
         histories.save(entry);
-        aggregator.recompute(order, actor, "Tổng hợp từ phần giao #" + f.getId() + ": " + action.getLabel());
+        settleOrderAfterStep(order, actor, "Tổng hợp từ phần giao #" + f.getId() + ": " + historyNote);
+    }
+
+    /**
+     * Warehouse staff confirms an RTS (Return To Sender) package arrived back at the warehouse and inspects it.
+     * Strictly separate from customer RMA ({@code order_returns}): {@code SEALED} stock is restored to sellable
+     * {@code store_products.quantity}, the fulfillment moves {@code RETURNING -> CANCELLED}, the Order becomes
+     * {@code CANCELLED}, and a paid {@code ONLINE} Order receives a refund / manual refund request (COD needs none).
+     */
+    @Transactional
+    public void confirmRtsReturn(Long fulfillmentId, OrderReturnCondition condition, String note) {
+        if (fulfillmentId == null) {
+            throw new ResourceNotFoundException("Không tìm thấy phần giao hàng.");
+        }
+        if (condition == null) {
+            throw new BadRequestException("condition", "Vui lòng chọn tình trạng hàng hoàn về kho.");
+        }
+        String cleanNote = rtsNote(note, condition);
+
+        List<Long> assigned = scope.getAssignedStoreIds();
+        OrderFulfillmentRepository.FulfillmentKey key = requireInScope(fulfillmentId, assigned);
+
+        Order order = orders.findByIdForUpdate(key.getOrderId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng."));
+        List<OrderFulfillment> allParts = fulfillments.findByOrderIdForUpdate(order.getId());
+        OrderFulfillment f = allParts.stream().filter(p -> p.getId().equals(fulfillmentId)).findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phần giao hàng."));
+        scope.requireAssignedStore(f.getStore().getId());
+        User actor = currentStaff();
+
+        requireWorkableForAction(order, FulfillmentAction.COMPLETE_RTS);
+        if (f.getFulfillmentType() != FulfillmentType.DELIVERY || f.getStatus() != OrderFulfillmentStatus.RETURNING) {
+            throw new FulfillmentConflictException(FulfillmentConflictException.STATUS_CHANGED,
+                    "Phần giao không ở trạng thái đang hoàn kho (RETURNING). Vui lòng tải lại trang.");
+        }
+        requireMethodMatchesType(order, f);
+        requirePaymentReadyForRecovery(order);
+
+        if (condition == OrderReturnCondition.SEALED) {
+            inventory.restoreForUndeliverableFulfillment(order, f, OrderStatusWriter.abbreviate(
+                    "Hoàn tồn RTS (nguyên seal) phần giao #" + f.getId() + " - Order #" + order.getId()));
+        }
+
+        LocalDateTime now = gate.now().withNano(0);
+        String historyNote = "[RTS_INSPECT][CONDITION:" + condition.name() + "] " + actor.getFullName() + ": "
+                + cleanNote;
+        OrderFulfillmentStatusHistory entry = new OrderFulfillmentStatusHistory();
+        entry.setFulfillment(f);
+        entry.setOldStatus(f.getStatus());
+        entry.setNewStatus(OrderFulfillmentStatus.CANCELLED);
+        entry.setChangedBy(actor);
+        entry.setNote(OrderStatusWriter.abbreviate(historyNote));
+
+        f.setStatus(OrderFulfillmentStatus.CANCELLED);
+        f.setCancelledAt(now);
+        f.setCancelReason(OrderStatusWriter.abbreviate(AdminFulfillmentExceptionService.UNDELIVERABLE_PREFIX + cleanNote));
+        f.setNote(OrderStatusWriter.abbreviate(historyNote));
+        fulfillments.saveAndFlush(f);
+        histories.save(entry);
+
+        PartialRefundService.Result refund = null;
+        if (order.getPaymentMethod() == PaymentMethod.ONLINE && order.getPaymentStatus() == OrderPaymentStatus.PAID) {
+            refund = refunds.refundUndeliverable(order, f, allParts, actor,
+                    "Hoàn tiền RTS: phần giao #" + f.getId() + " hoàn về kho. " + cleanNote);
+        }
+
+        String orderNote = "[RTS_COMPLETED] Phần giao #" + f.getId() + " hoàn về kho (" + condition.name() + "): "
+                + cleanNote + (refund == null || refund.status() == PartialRefundService.Status.NOT_APPLICABLE ? ""
+                : " · hoàn tiền " + refund.total().toPlainString());
+        settleOrderAfterStep(order, actor, orderNote);
     }
 
     /**
@@ -341,11 +480,48 @@ public class StaffFulfillmentService {
     }
 
     /** The payment gate: the Order decides whether any of its Fulfillments may move (DEC-15, DEC-17, DEC-21). */
-    private void requireWorkable(Order order) {
+    private void requireWorkableForAction(Order order, FulfillmentAction action) {
+        if (action.isRecoveryOrRts()) {
+            OrderStatus status = order.getOrderStatus();
+            if (status == OrderStatus.CANCELLED) {
+                throw new FulfillmentConflictException(FulfillmentConflictException.ORDER_CANCELLED,
+                        blockedMessage(FulfillmentConflictException.ORDER_CANCELLED));
+            }
+            if (status == OrderStatus.PENDING_PAYMENT) {
+                throw new FulfillmentConflictException(FulfillmentConflictException.PAYMENT_PENDING,
+                        blockedMessage(FulfillmentConflictException.PAYMENT_PENDING));
+            }
+            return;
+        }
         String blocked = blockedCode(order);
         if (blocked != null) {
             throw new FulfillmentConflictException(blocked, blockedMessage(blocked));
         }
+    }
+
+    private void requirePaymentReadyForRecovery(Order order) {
+        boolean ok = order.getPaymentMethod() == PaymentMethod.ONLINE
+                ? order.getPaymentStatus() == OrderPaymentStatus.PAID
+                : order.getPaymentStatus() == OrderPaymentStatus.UNPAID;
+        if (!ok) {
+            throw new FulfillmentConflictException(FulfillmentConflictException.PAYMENT_NOT_VERIFIED,
+                    "Trạng thái thanh toán của đơn không phù hợp để giao lại hoặc hoàn kho.");
+        }
+    }
+
+    private void settleOrderAfterStep(Order order, User actor, String note) {
+        if (order.getOrderStatus() == OrderStatus.NEEDS_ATTENTION) {
+            OrderStatus target = OrderStatusAggregator.derive(
+                    fulfillments.findStatusesByOrderId(order.getId()),
+                    order.getPaymentStatus() == OrderPaymentStatus.PAID);
+            if (target == null || target == OrderStatus.NEEDS_ATTENTION) {
+                statusWriter.audit(order, actor, note);
+            } else {
+                statusWriter.writeResolved(order, target, actor, note);
+            }
+            return;
+        }
+        aggregator.recompute(order, actor, note);
     }
 
     private String blockedCode(Order order) {
@@ -398,13 +574,13 @@ public class StaffFulfillmentService {
                 "Chưa tạo được mã nhận hàng. Vui lòng thử lại.");
     }
 
-    private static String trackingCode(String input) {
+    private static String requiredTrackingCode(String input) {
         if (input == null || input.isBlank()) {
-            return null;
+            throw new BadRequestException("trackingCode", "Vui lòng nhập mã vận đơn khi bàn giao vận chuyển.");
         }
         String value = input.strip();
         if (!TRACKING.matcher(value).matches()) {
-            throw new BadRequestException("Mã vận đơn chỉ gồm 3-50 ký tự chữ, số, '.', '_' hoặc '-'.");
+            throw new BadRequestException("trackingCode", "Mã vận đơn chỉ gồm 3-50 ký tự chữ, số, '.', '_' hoặc '-'.");
         }
         return value;
     }
@@ -412,9 +588,50 @@ public class StaffFulfillmentService {
     private static String reason(String input) {
         String value = input == null ? "" : input.strip();
         if (value.length() < MIN_REASON || value.length() > MAX_REASON) {
-            throw new BadRequestException("Vui lòng nhập lý do từ " + MIN_REASON + " đến " + MAX_REASON + " ký tự.");
+            throw new BadRequestException("reason", "Vui lòng nhập lý do từ " + MIN_REASON + " đến " + MAX_REASON + " ký tự.");
         }
         return value;
+    }
+
+    private static String optionalReason(String input) {
+        if (input == null || input.isBlank()) {
+            return null;
+        }
+        String value = input.strip();
+        if (value.length() > MAX_REASON) {
+            throw new BadRequestException("reason", "Ghi chú tối đa " + MAX_REASON + " ký tự.");
+        }
+        return value;
+    }
+
+    private static String rtsNote(String input, OrderReturnCondition condition) {
+        if (input == null || input.isBlank()) {
+            return "Đã nhận hàng hoàn về kho (" + condition.name() + ")";
+        }
+        String value = input.strip();
+        if (value.length() > MAX_RTS_NOTE) {
+            throw new BadRequestException("reason", "Ghi chú kiểm hàng RTS tối đa " + MAX_RTS_NOTE + " ký tự.");
+        }
+        return value;
+    }
+
+    private record ParsedRtsInput(OrderReturnCondition condition, String note) {
+    }
+
+    private static ParsedRtsInput parseRtsInput(String input) {
+        if (input == null || input.isBlank()) {
+            throw new BadRequestException("condition", "Vui lòng chọn tình trạng hàng hoàn về kho.");
+        }
+        String trimmed = input.strip();
+        int sep = trimmed.indexOf(':');
+        String condPart = (sep < 0 ? trimmed : trimmed.substring(0, sep)).trim();
+        String notePart = sep < 0 ? null : trimmed.substring(sep + 1).trim();
+        for (OrderReturnCondition c : OrderReturnCondition.values()) {
+            if (c.name().equalsIgnoreCase(condPart)) {
+                return new ParsedRtsInput(c, notePart);
+            }
+        }
+        throw new BadRequestException("condition", "Tình trạng hàng hoàn không hợp lệ.");
     }
 
     private Page<FulfillmentQueueItemResponse> toQueueItems(Page<OrderFulfillment> rows) {
@@ -427,16 +644,35 @@ public class StaffFulfillmentService {
 
     private FulfillmentQueueItemResponse toItem(OrderFulfillment f, List<OrderItem> lines) {
         Order order = f.getOrder();
-        boolean open = OPEN_STATUSES.contains(f.getStatus());
-        String blockedCode = open ? blockedCode(order) : null;
-        List<FulfillmentAction> actions = !open || blockedCode != null ? List.<FulfillmentAction>of()
-                : Arrays.stream(FulfillmentAction.values())
-                        .filter(a -> a.appliesTo(f.getFulfillmentType()) && a.getFrom() == f.getStatus()).toList();
+        boolean normalOpen = OPEN_STATUSES.contains(f.getStatus());
+        String blockedCode = normalOpen ? blockedCode(order) : null;
+        List<FulfillmentAction> actions;
+        if (normalOpen) {
+            actions = blockedCode != null ? List.of()
+                    : Arrays.stream(FulfillmentAction.values())
+                    .filter(a -> a.appliesTo(f.getFulfillmentType()) && a.getFrom() == f.getStatus()).toList();
+        } else if ((f.getStatus() == OrderFulfillmentStatus.FAILED || f.getStatus() == OrderFulfillmentStatus.RETURNING)
+                && f.getFulfillmentType() == FulfillmentType.DELIVERY
+                && order.getOrderStatus() != OrderStatus.CANCELLED
+                && order.getOrderStatus() != OrderStatus.PENDING_PAYMENT
+                && (order.getPaymentMethod() == PaymentMethod.ONLINE
+                ? order.getPaymentStatus() == OrderPaymentStatus.PAID
+                : order.getPaymentStatus() == OrderPaymentStatus.UNPAID)) {
+            actions = Arrays.stream(FulfillmentAction.values())
+                    .filter(a -> a.appliesTo(f.getFulfillmentType()) && a.getFrom() == f.getStatus())
+                    .filter(a -> a != FulfillmentAction.REDELIVER
+                            || policy.canFulfillmentRedeliver(f.getStatus(), f.getFulfillmentType(),
+                            f.getDeliveryAttempts(), f.getMaxDeliveryAttempts()))
+                    .toList();
+        } else {
+            actions = List.of();
+        }
         return new FulfillmentQueueItemResponse(f.getId(), order.getId(), f.getStore().getId(),
                 f.getStore().getName(), f.getFulfillmentType(), f.getStatus(), order.getOrderStatus(),
                 order.getPaymentMethod(), order.getPaymentStatus(), order.getUser().getFullName(),
                 order.getReceiverName(), lines.size(), lines.stream().mapToInt(OrderItem::getQuantity).sum(),
-                f.getAssignedAt(), actions, blockedCode == null ? null : blockedMessage(blockedCode));
+                f.getAssignedAt(), actions, blockedCode == null ? null : blockedMessage(blockedCode),
+                f.getDeliveryAttempts(), f.getMaxDeliveryAttempts());
     }
 
     /** Open statuses, for counters and tests. */

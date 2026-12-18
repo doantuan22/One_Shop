@@ -2,6 +2,7 @@ package com.oneshop.controller.staff;
 
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.OrderFulfillmentStatus;
+import com.oneshop.entity.OrderReturnCondition;
 import com.oneshop.exception.ResourceNotFoundException;
 import com.oneshop.service.fulfillment.FulfillmentAction;
 import com.oneshop.service.fulfillment.FulfillmentQueueFilter;
@@ -112,7 +113,8 @@ public class StaffFulfillmentController {
     public String act(@PathVariable Long fulfillmentId, @PathVariable String actionPath,
                       @RequestParam(required = false) String trackingCode,
                       @RequestParam(required = false) String pickupCode,
-                      @RequestParam(required = false) String reason, HttpServletRequest request) {
+                      @RequestParam(required = false) String reason,
+                      @RequestParam(required = false) OrderReturnCondition condition, HttpServletRequest request) {
         String area = areaOf(request);
         if ("handover".equals(actionPath)) {
             if (!"/staff".equals(area)) {
@@ -130,10 +132,14 @@ public class StaffFulfillmentController {
             // a store may only handle pickup parts, a warehouse only delivery parts (including the shared PREPARE)
             requireAreaType(area, fulfillments.getFulfillment(fulfillmentId).summary().fulfillmentType());
         }
+        if (action == FulfillmentAction.COMPLETE_RTS) {
+            fulfillments.confirmRtsReturn(fulfillmentId, condition, reason);
+            return "redirect:" + area + "/fulfillments/" + fulfillmentId;
+        }
         String input = switch (action) {
             case SHIP -> trackingCode;
             case COMPLETE_PICKUP -> pickupCode;
-            case FAIL_DELIVERY, FAIL_PICKUP -> reason;
+            case FAIL_DELIVERY, FAIL_PICKUP, REDELIVER, START_RTS -> reason;
             default -> null;
         };
         fulfillments.perform(fulfillmentId, action, input);

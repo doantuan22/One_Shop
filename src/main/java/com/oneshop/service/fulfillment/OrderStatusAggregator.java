@@ -22,7 +22,7 @@ import java.util.Objects;
  * never edit an Order status: they change one Fulfillment and this class recomputes the Order inside the same
  * transaction.
  *
- * <p>Priority: FAILED gives NEEDS_ATTENTION; every live Fulfillment COMPLETED gives COMPLETED (when the money is
+ * <p>Priority: FAILED or RETURNING gives NEEDS_ATTENTION; every live Fulfillment COMPLETED gives COMPLETED (when the money is
  * settled); some COMPLETED gives PARTIALLY_COMPLETED; some SHIPPING gives SHIPPING; some PREPARING / PACKED /
  * READY_FOR_PICKUP gives PROCESSING; all CONFIRMED gives CONFIRMED.
  *
@@ -51,7 +51,8 @@ public class OrderStatusAggregator {
         if (statuses == null || statuses.isEmpty()) {
             return null;
         }
-        if (statuses.contains(OrderFulfillmentStatus.FAILED)) {
+        if (statuses.contains(OrderFulfillmentStatus.FAILED)
+                || statuses.contains(OrderFulfillmentStatus.RETURNING)) {
             return OrderStatus.NEEDS_ATTENTION;
         }
         List<OrderFulfillmentStatus> live = statuses.stream()

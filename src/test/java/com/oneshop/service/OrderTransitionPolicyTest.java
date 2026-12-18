@@ -46,4 +46,18 @@ class OrderTransitionPolicyTest {
         assertThat(policy.canTransition(OrderStatus.CONFIRMED, OrderStatus.PREPARING, null)).isFalse();
         assertThat(policy.canTransition(OrderStatus.CONFIRMED, OrderStatus.PREPARING, FulfillmentType.DELIVERY, null)).isFalse();
     }
+
+    @Test
+    void fulfillmentRedeliveryAllowedOnlyForFailedDeliveryBelowMaxAttempts() {
+        assertThat(policy.canFulfillmentRedeliver(com.oneshop.entity.OrderFulfillmentStatus.FAILED,
+                FulfillmentType.DELIVERY, 1, 3)).isTrue();
+        assertThat(policy.canFulfillmentRedeliver(com.oneshop.entity.OrderFulfillmentStatus.FAILED,
+                FulfillmentType.DELIVERY, 2, 3)).isTrue();
+        assertThat(policy.canFulfillmentRedeliver(com.oneshop.entity.OrderFulfillmentStatus.FAILED,
+                FulfillmentType.DELIVERY, 3, 3)).isFalse();
+        assertThat(policy.canFulfillmentRedeliver(com.oneshop.entity.OrderFulfillmentStatus.RETURNING,
+                FulfillmentType.DELIVERY, 3, 3)).isFalse();
+        assertThat(policy.canFulfillmentRedeliver(com.oneshop.entity.OrderFulfillmentStatus.FAILED,
+                FulfillmentType.STORE_PICKUP, 0, 3)).isFalse();
+    }
 }

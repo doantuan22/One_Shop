@@ -274,8 +274,8 @@ class FulfillmentConcurrencyDatabaseIntegrationTest {
             long goVap = data.fulfillmentOf(order, "OS-GOVAP");
             for (FulfillmentAction step : List.of(FulfillmentAction.PREPARE, FulfillmentAction.PACK,
                     FulfillmentAction.SHIP)) {
-                act(STAFF_THUDUC, thuDuc, step);
-                act(STAFF_GOVAP, goVap, step);
+                act(STAFF_THUDUC, thuDuc, step, step == FulfillmentAction.SHIP ? "TRK-" + thuDuc : null);
+                act(STAFF_GOVAP, goVap, step, step == FulfillmentAction.SHIP ? "TRK-" + goVap : null);
             }
 
             List<Object> outcomes = race(List.of(
@@ -305,7 +305,7 @@ class FulfillmentConcurrencyDatabaseIntegrationTest {
         long fulfillment = data.onlyFulfillment(order);
         for (FulfillmentAction step : List.of(FulfillmentAction.PREPARE, FulfillmentAction.PACK,
                 FulfillmentAction.SHIP)) {
-            act(STAFF_WH, fulfillment, step);
+            act(STAFF_WH, fulfillment, step, step == FulfillmentAction.SHIP ? "TRK-" + fulfillment : null);
         }
         int history = data.fulfillmentHistory(fulfillment);
         int orderHistory = data.orderHistory(order);

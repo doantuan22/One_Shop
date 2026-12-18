@@ -66,7 +66,8 @@ public interface OrderFulfillmentRepository extends JpaRepository<OrderFulfillme
             + " and f.assignedAt >= :fromAt and (:toAt is null or f.assignedAt < :toAt)"
             + " order by case when f.status in (com.oneshop.entity.OrderFulfillmentStatus.CONFIRMED,"
             + " com.oneshop.entity.OrderFulfillmentStatus.PREPARING, com.oneshop.entity.OrderFulfillmentStatus.PACKED,"
-            + " com.oneshop.entity.OrderFulfillmentStatus.SHIPPING, com.oneshop.entity.OrderFulfillmentStatus.READY_FOR_PICKUP)"
+            + " com.oneshop.entity.OrderFulfillmentStatus.SHIPPING, com.oneshop.entity.OrderFulfillmentStatus.READY_FOR_PICKUP,"
+            + " com.oneshop.entity.OrderFulfillmentStatus.RETURNING)"
             + " then 0 else 1 end asc, f.assignedAt asc, f.id asc",
             countQuery = "select count(f) from OrderFulfillment f where f.store.id in :storeIds and f.status in :statuses"
             + " and f.fulfillmentType in :types and (:orderId = 0 or f.order.id = :orderId)"
@@ -93,7 +94,8 @@ public interface OrderFulfillmentRepository extends JpaRepository<OrderFulfillme
             + " or lower(f.order.receiverPhone) like :pattern escape '!')"
             + " order by case when f.status in (com.oneshop.entity.OrderFulfillmentStatus.CONFIRMED,"
             + " com.oneshop.entity.OrderFulfillmentStatus.PREPARING, com.oneshop.entity.OrderFulfillmentStatus.PACKED,"
-            + " com.oneshop.entity.OrderFulfillmentStatus.SHIPPING, com.oneshop.entity.OrderFulfillmentStatus.READY_FOR_PICKUP)"
+            + " com.oneshop.entity.OrderFulfillmentStatus.SHIPPING, com.oneshop.entity.OrderFulfillmentStatus.READY_FOR_PICKUP,"
+            + " com.oneshop.entity.OrderFulfillmentStatus.RETURNING)"
             + " then 0 else 1 end asc, f.assignedAt asc, f.id asc",
             countQuery = "select count(f) from OrderFulfillment f where f.store.id in :storeIds and f.status in :statuses"
             + " and f.fulfillmentType in :types and (:orderId = 0 or f.order.id = :orderId)"

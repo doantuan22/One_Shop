@@ -142,7 +142,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     private void driveDeliveryTo(String staffEmail, long fulfillmentId, FulfillmentAction last) {
         for (FulfillmentAction step : List.of(FulfillmentAction.PREPARE, FulfillmentAction.PACK,
                 FulfillmentAction.SHIP, FulfillmentAction.COMPLETE_DELIVERY)) {
-            act(staffEmail, fulfillmentId, step);
+            act(staffEmail, fulfillmentId, step, step == FulfillmentAction.SHIP ? "TRK-" + fulfillmentId : null);
             if (step == last) {
                 return;
             }
@@ -331,7 +331,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
         act(STAFF_WH, fulfillment, FulfillmentAction.PACK);
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("PACKED");
         assertThat(data.orderStatus(order)).isEqualTo("PROCESSING");
-        act(STAFF_WH, fulfillment, FulfillmentAction.SHIP);
+        act(STAFF_WH, fulfillment, FulfillmentAction.SHIP, "TRK-" + fulfillment);
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("SHIPPING");
         assertThat(data.orderStatus(order)).isEqualTo("SHIPPING");
         assertThat(data.paymentStatus(order)).isEqualTo("UNPAID");
@@ -407,6 +407,8 @@ class FulfillmentOperationsDatabaseIntegrationTest {
         act(STAFF_WH, fulfillment, FulfillmentAction.PREPARE);
         act(STAFF_WH, fulfillment, FulfillmentAction.PACK);
 
+        assertThatThrownBy(() -> act(STAFF_WH, fulfillment, FulfillmentAction.SHIP, null)).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> act(STAFF_WH, fulfillment, FulfillmentAction.SHIP, "   ")).isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> act(STAFF_WH, fulfillment, FulfillmentAction.SHIP, "<script>")).isInstanceOf(BadRequestException.class);
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("PACKED");
 
@@ -844,8 +846,9 @@ class FulfillmentOperationsDatabaseIntegrationTest {
             assertThat(List.of(method.getParameterTypes())).as(method.getName())
                     .doesNotContain(com.oneshop.entity.OrderStatus.class);
         }
-        assertThat(List.of(FulfillmentAction.values())).extracting(FulfillmentAction::getTo)
-                .doesNotContain(OrderFulfillmentStatus.CANCELLED);
+        assertThat(List.of(FulfillmentAction.values()))
+                .filteredOn(a -> a.getTo() == OrderFulfillmentStatus.CANCELLED)
+                .containsExactly(FulfillmentAction.COMPLETE_RTS);
     }
 
     // ================================================================== inventory

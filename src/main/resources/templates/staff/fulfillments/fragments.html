@@ -4,7 +4,7 @@
 <!--/* Status of one Fulfillment (order_fulfillments.status). Shared by staff, admin and customer pages. */-->
 <span th:fragment="status(status)" class="badge os-soft os-fulfillment-status" th:attr="data-status=${status}"
       th:with="n=${status.name()}"
-      th:classappend="${ {'COMPLETED':'os-soft-success','FAILED':'os-soft-danger','CANCELLED':'os-soft-danger','CONFIRMED':'os-soft-warning','PREPARING':'os-soft-purple','PACKED':'os-soft-purple','SHIPPING':'os-soft-info','READY_FOR_PICKUP':'os-soft-coral'}[n + ''] ?: 'os-soft-neutral' }"
+      th:classappend="${ {'COMPLETED':'os-soft-success','FAILED':'os-soft-danger','CANCELLED':'os-soft-danger','RETURNING':'os-soft-warning','CONFIRMED':'os-soft-warning','PREPARING':'os-soft-purple','PACKED':'os-soft-purple','SHIPPING':'os-soft-info','READY_FOR_PICKUP':'os-soft-coral'}[n + ''] ?: 'os-soft-neutral' }"
       th:switch="${n}">
     <span th:case="'CONFIRMED'">Chờ chuẩn bị</span>
     <span th:case="'PREPARING'">Đang chuẩn bị</span>
@@ -14,6 +14,7 @@
     <span th:case="'COMPLETED'">Hoàn tất</span>
     <span th:case="'CANCELLED'">Đã hủy</span>
     <span th:case="'FAILED'">Không thành công</span>
+    <span th:case="'RETURNING'">Đang hoàn kho (RTS)</span>
     <span th:case="*">Trạng thái chưa xác định</span>
 </span>
 
@@ -42,7 +43,12 @@
                 <span class="small text-secondary os-fulfillment-compact-only"><span th:replace="~{staff/delivery/fragments :: payment(${row.paymentStatus})}"></span></span>
             </td>
             <td class="os-fulfillment-extra-column"><span th:replace="~{staff/delivery/fragments :: payment(${row.paymentStatus})}"></span></td>
-            <td><span th:replace="~{staff/fulfillments/fragments :: status(${row.status})}"></span></td>
+            <td>
+                <span th:replace="~{staff/fulfillments/fragments :: status(${row.status})}"></span>
+                <div class="small text-secondary mt-1"
+                     th:if="${row.fulfillmentType.name() == 'DELIVERY' and row.deliveryAttempts > 0}"
+                     th:text="'Lần giao ' + ${row.deliveryAttempts} + '/' + ${row.maxDeliveryAttempts}"></div>
+            </td>
             <td class="os-fulfillment-extra-column"><span th:replace="~{staff/delivery/fragments :: state(${row.orderStatus})}"></span></td>
             <td class="text-end os-fulfillment-extra-column os-col-num" th:text="${row.totalQuantity} + ' (' + ${row.itemCount} + ' dòng)'">2 (1 dòng)</td>
             <td class="os-fulfillment-extra-column" th:text="${#temporals.format(row.assignedAt, 'dd/MM/yyyy HH:mm')}">01/10/2026 09:00</td>

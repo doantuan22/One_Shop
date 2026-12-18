@@ -59,7 +59,8 @@ public class StaffOperationsService {
             long shipping = 0;
             long failed = 0;
             for (var row : rows) {
-                if (row.getStatus() == OrderFulfillmentStatus.FAILED) {
+                if (row.getStatus() == OrderFulfillmentStatus.FAILED
+                        || row.getStatus() == OrderFulfillmentStatus.RETURNING) {
                     failed += row.getTotal();
                 } else if (StaffFulfillmentService.openStatuses().contains(row.getStatus())) {
                     open += row.getTotal() - row.getBlocked();
