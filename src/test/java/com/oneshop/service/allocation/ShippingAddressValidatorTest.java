@@ -10,7 +10,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Structural validation only: the schema has no structured address and no way to verify the country. */
+/** Street-line validation is independent of the administrative codes. */
 class ShippingAddressValidatorTest {
 
     private final ShippingAddressValidator validator = new ShippingAddressValidator();

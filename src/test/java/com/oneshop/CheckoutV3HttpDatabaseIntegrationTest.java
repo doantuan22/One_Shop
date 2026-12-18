@@ -172,6 +172,16 @@ class CheckoutV3HttpDatabaseIntegrationTest {
     // ------------------------------------------------------------------ the flows
 
     @Test
+    void structuredAddressPreviewAcceptsShortStreetAndKeepsSavedReceiver() throws Exception {
+        String query = ids(cart(ALICE, "SIMPLE-PURIFY-150", 1))
+                + "&provinceCode=79&districtCode=769&wardCode=26815&shippingAddress=" + enc("1 Lê Lợi");
+        String page = getAs(ALICE, "/checkout?" + query).body();
+        assertThat(page.contains("name=\"planSignature\" value=\"")).as("valid street with separate address codes").isTrue();
+        assertThat(page.contains("value=\"0911111111\"")).as("saved receiver phone").isTrue();
+        assertThat(page.contains("value=\"Phạm Thu Hà\"")).as("saved receiver name").isTrue();
+    }
+
+    @Test
     void onlyAdminCanChangeShippingThreshold() throws Exception {
         String path = "/admin/shipping-regions";
         String admin = "admin@example.com";

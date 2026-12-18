@@ -8,20 +8,20 @@ import org.springframework.stereotype.Component;
  *
  * <p>Checks the street line; {@link AddressCatalogue} validates the administrative units.
  *
- * <p>Rules: 10 to 500 characters after trimming; at least three words (separated by space, comma, dot or slash);
+ * <p>Rules: 6 to 500 characters after trimming; at least three words (separated by space, comma, dot or slash);
  * at least two words containing a letter (Vietnamese letters included); no control characters or angle brackets.
  */
 @Component
 public class ShippingAddressValidator {
 
-    static final int MIN_LENGTH = 10;
+    static final int MIN_LENGTH = 6;
     static final int MAX_LENGTH = 500;
 
     /** @throws BadRequestException (field {@code shippingAddress}) when the text cannot be a delivery address */
     public String requireValid(String address) {
         String text = address == null ? "" : address.trim().replaceAll("\\s+", " ");
         if (text.length() < MIN_LENGTH || text.length() > MAX_LENGTH) {
-            throw invalid("Vui lòng nhập địa chỉ giao hàng đầy đủ (số nhà, đường, phường/xã, quận/huyện, tỉnh/thành).");
+            throw invalid("Vui lòng nhập số nhà và tên đường.");
         }
         if (text.chars().anyMatch(ch -> Character.isISOControl(ch) || ch == '<' || ch == '>')) {
             throw invalid("Địa chỉ giao hàng chứa ký tự không hợp lệ.");
@@ -30,7 +30,7 @@ public class ShippingAddressValidator {
         long wordsWithLetters = java.util.Arrays.stream(words)
                 .filter(word -> word.chars().anyMatch(Character::isLetter)).count();
         if (words.length < 3 || wordsWithLetters < 2) {
-            throw invalid("Vui lòng nhập địa chỉ giao hàng đầy đủ (số nhà, đường, phường/xã, quận/huyện, tỉnh/thành).");
+            throw invalid("Vui lòng nhập số nhà và tên đường.");
         }
         return text;
     }

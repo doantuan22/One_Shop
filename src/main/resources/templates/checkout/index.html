@@ -712,13 +712,13 @@
                                 <label class="field-label" for="receiverName">Tên người nhận hàng</label>
                                 <input type="text" id="receiverName" name="receiverName" class="form-control-pro"
                                        maxlength="150" required placeholder="Họ và tên người nhận"
-                                       th:value="${form != null ? form.receiverName : preview.receiverName}" />
+                                       th:value="${form?.receiverName != null ? form.receiverName : preview.receiverName}" />
                             </div>
                             <div class="col-12 col-md-6">
                                 <label class="field-label" for="receiverPhone">Số điện thoại liên lạc</label>
                                 <input type="text" id="receiverPhone" name="receiverPhone" class="form-control-pro"
                                        maxlength="20" required placeholder="Số điện thoại nhận hàng"
-                                       th:value="${form != null ? form.receiverPhone : preview.receiverPhone}" />
+                                       th:value="${form?.receiverPhone != null ? form.receiverPhone : preview.receiverPhone}" />
                             </div>
                             <div class="col-12" th:if="${preview.fulfillmentType.name() == 'DELIVERY'}">
                                 <div class="row g-2 mb-3">
