@@ -3,6 +3,7 @@ package com.oneshop.controller.staff;
 import com.oneshop.dto.request.StockThresholdRequest;
 import com.oneshop.dto.request.StockTransferCreateRequest;
 import com.oneshop.dto.request.StockTransferItemRequest;
+import com.oneshop.dto.response.LowStockAlertResponse;
 import com.oneshop.dto.response.StockTransferResponse;
 import com.oneshop.dto.response.StoreResponse;
 import com.oneshop.entity.StockTransferStatus;
@@ -12,6 +13,7 @@ import com.oneshop.service.transfer.StockTransferService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -28,6 +30,7 @@ import org.springframework.web.servlet.ModelAndView;
 import java.security.Principal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -50,6 +53,8 @@ public class StockTransferController {
     @GetMapping({TRANSFERS, TRANSFERS + "/"})
     public String list(@RequestParam(required = false) StockTransferStatus status,
                        @RequestParam(defaultValue = "0") int page,
+                       @RequestParam(defaultValue = "0") int productPage,
+                       @RequestParam(defaultValue = "0") int stockPage,
                        @RequestAttribute(value = "assignedStores", required = false) List<StoreResponse> assignedStores,
                        Authentication authentication, HttpServletRequest request, Model model) {
         String base = transferBase(request);
@@ -69,18 +74,26 @@ public class StockTransferController {
         model.addAttribute("assignedStores", assignedStores == null ? List.of() : assignedStores);
 
         if (manager) {
+            Page<StockTransferService.ProductOption> productPageData = Objects.requireNonNullElse(
+                    transferService.listProductOptions(productPage), Page.empty());
+            Page<LowStockAlertResponse> stockPageData = Objects.requireNonNullElse(
+                    transferService.listOwnStoreProducts(stockPage), Page.empty());
             model.addAttribute("alerts", transferService.getLowStockAlerts());
             model.addAttribute("branchAlerts", warehouseManager
                     ? transferService.getBranchLowStockAlertsForWarehouse() : List.of());
             model.addAttribute("counterpartStores", transferService.listCounterpartStores(
                     warehouseArea ? StoreType.RETAIL_STORE : StoreType.WAREHOUSE));
-            model.addAttribute("products", transferService.listProductOptions());
-            model.addAttribute("ownStocks", transferService.listOwnStoreProducts());
+            model.addAttribute("productPage", productPageData);
+            model.addAttribute("products", productPageData.getContent());
+            model.addAttribute("ownStockPage", stockPageData);
+            model.addAttribute("ownStocks", stockPageData.getContent());
         } else {
             model.addAttribute("alerts", List.of());
             model.addAttribute("branchAlerts", List.of());
             model.addAttribute("counterpartStores", List.of());
+            model.addAttribute("productPage", Page.empty());
             model.addAttribute("products", List.of());
+            model.addAttribute("ownStockPage", Page.empty());
             model.addAttribute("ownStocks", List.of());
         }
         return "staff/transfers/index";
@@ -108,7 +121,11 @@ public class StockTransferController {
                 && !transfer.approved() && !email.equalsIgnoreCase(transfer.createdByEmail()));
         model.addAttribute("canShip", fromAssigned && transfer.status() == StockTransferStatus.DRAFT
                 && transfer.approved() && (warehouseManager || storeManager || hasRole(authentication, "ROLE_WAREHOUSE_STAFF")));
-        model.addAttribute("canReceive", toAssigned && transfer.status() == StockTransferStatus.IN_TRANSIT);
+        boolean canReceive = toAssigned && transfer.status() == StockTransferStatus.IN_TRANSIT
+                && (transfer.toStoreType() == StoreType.RETAIL_STORE
+                ? storeManager
+                : (warehouseManager || hasRole(authentication, "ROLE_WAREHOUSE_STAFF")));
+        model.addAttribute("canReceive", canReceive);
         model.addAttribute("canCancel", manager && (transfer.status() == StockTransferStatus.DRAFT
                 || transfer.status() == StockTransferStatus.IN_TRANSIT));
         return "staff/transfers/detail";

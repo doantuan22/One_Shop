@@ -61,6 +61,9 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class StockTransferService {
 
+    private static final int PRODUCT_OPTION_PAGE_SIZE = 500;
+    private static final int OWN_STOCK_PAGE_SIZE = 200;
+
     private final StockTransferRepository transfers;
     private final StoreRepository stores;
     private final ProductRepository products;
@@ -136,17 +139,29 @@ public class StockTransferService {
     }
 
     @PreAuthorize("hasAnyRole('WAREHOUSE_MANAGER', 'WAREHOUSE_STAFF', 'STORE_MANAGER', 'STORE_STAFF')")
-    public List<ProductOption> listProductOptions() {
+    public Page<ProductOption> listProductOptions(int page) {
         scope.getAssignedStoreIds();
-        return products.findByStatus(ProductStatus.ACTIVE, PageRequest.of(0, 500, Sort.by("name", "id")))
-                .getContent().stream().map(p -> new ProductOption(p.getId(), p.getSku(), p.getName())).toList();
+        return products.findByStatus(ProductStatus.ACTIVE,
+                Paging.page(page, PRODUCT_OPTION_PAGE_SIZE).withSort(Sort.by("name", "id")))
+                .map(p -> new ProductOption(p.getId(), p.getSku(), p.getName()));
+    }
+
+    @PreAuthorize("hasAnyRole('WAREHOUSE_MANAGER', 'WAREHOUSE_STAFF', 'STORE_MANAGER', 'STORE_STAFF')")
+    public List<ProductOption> listProductOptions() {
+        return listProductOptions(0).getContent();
+    }
+
+    @PreAuthorize("hasAnyRole('WAREHOUSE_MANAGER', 'STORE_MANAGER')")
+    public Page<LowStockAlertResponse> listOwnStoreProducts(int page) {
+        List<Long> storeIds = scope.getAssignedStoreIds();
+        return storeProducts.findByStoreIdInOrderByStoreNameAscProductNameAscIdAsc(
+                storeIds, Paging.page(page, OWN_STOCK_PAGE_SIZE))
+                .map(StockTransferService::toAlertResponse);
     }
 
     @PreAuthorize("hasAnyRole('WAREHOUSE_MANAGER', 'STORE_MANAGER')")
     public List<LowStockAlertResponse> listOwnStoreProducts() {
-        List<Long> storeIds = scope.getAssignedStoreIds();
-        return storeProducts.findByStoreIdInOrderByStoreNameAscProductNameAscIdAsc(storeIds, PageRequest.of(0, 200))
-                .getContent().stream().map(StockTransferService::toAlertResponse).toList();
+        return listOwnStoreProducts(0).getContent();
     }
 
     @PreAuthorize("hasAnyRole('WAREHOUSE_MANAGER', 'WAREHOUSE_STAFF', 'STORE_MANAGER', 'STORE_STAFF')")
@@ -270,12 +285,20 @@ public class StockTransferService {
     }
 
     @Transactional
-    @PreAuthorize("hasAnyRole('WAREHOUSE_MANAGER', 'WAREHOUSE_STAFF', 'STORE_MANAGER', 'STORE_STAFF')")
+    @PreAuthorize("hasAnyRole('WAREHOUSE_MANAGER', 'WAREHOUSE_STAFF', 'STORE_MANAGER')")
     public StockTransferResponse receive(Long transferId, String actorEmail) {
         scope.getAssignedStoreIds();
         User actor = requireActiveUser(actorEmail);
         StockTransfer transfer = lockTransfer(transferId);
         scope.requireAssignedStore(transfer.getToStore().getId());
+        RoleName role = actor.getRole().getName();
+        if (transfer.getToStore().getStoreType() == StoreType.RETAIL_STORE && role != RoleName.STORE_MANAGER) {
+            throw new AccessDeniedException("Chỉ quản lý cửa hàng được xác nhận nhận hàng tại chi nhánh.");
+        }
+        if (transfer.getToStore().getStoreType() == StoreType.WAREHOUSE
+                && role != RoleName.WAREHOUSE_MANAGER && role != RoleName.WAREHOUSE_STAFF) {
+            throw new AccessDeniedException("Chỉ nhân sự kho được xác nhận nhận hàng tại kho tổng.");
+        }
 
         if (transfer.getStatus() != StockTransferStatus.IN_TRANSIT) {
             throw new BadRequestException("Chỉ có thể nhận hàng khi phiếu đang ở trạng thái Đang vận chuyển.");
@@ -451,7 +474,7 @@ public class StockTransferService {
         int min = sp.getMinStock();
         Integer max = sp.getMaxStock();
         int suggested = max != null
-                ? Math.max(1, max - qty)
+                ? Math.max(0, max - qty)
                 : Math.max(1, min - qty);
         return new LowStockAlertResponse(
                 sp.getId(),
