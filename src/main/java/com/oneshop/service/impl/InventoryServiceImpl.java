@@ -5,6 +5,7 @@ import com.oneshop.entity.InventoryMovementType;
 import com.oneshop.entity.Order;
 import com.oneshop.entity.OrderItem;
 import com.oneshop.entity.StoreProduct;
+import com.oneshop.entity.StoreProductBatch;
 import com.oneshop.entity.User;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.exception.ResourceNotFoundException;
@@ -13,6 +14,8 @@ import com.oneshop.repository.OrderItemRepository;
 import com.oneshop.repository.StoreProductRepository;
 import com.oneshop.repository.UserRepository;
 import com.oneshop.service.InventoryService;
+import com.oneshop.service.inventory.batch.BatchAllocation;
+import com.oneshop.service.inventory.batch.BatchInventoryService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
@@ -34,14 +37,17 @@ public class InventoryServiceImpl implements InventoryService {
     private final InventoryMovementRepository movementRepository;
     private final UserRepository userRepository;
     private final OrderItemRepository orderItemRepository;
+    private final BatchInventoryService batchInventoryService;
 
     public InventoryServiceImpl(StoreProductRepository storeProductRepository,
                                 InventoryMovementRepository movementRepository, UserRepository userRepository,
-                                OrderItemRepository orderItemRepository) {
+                                OrderItemRepository orderItemRepository,
+                                BatchInventoryService batchInventoryService) {
         this.storeProductRepository = storeProductRepository;
         this.movementRepository = movementRepository;
         this.userRepository = userRepository;
         this.orderItemRepository = orderItemRepository;
+        this.batchInventoryService = batchInventoryService;
     }
 
     @Override
@@ -60,18 +66,32 @@ public class InventoryServiceImpl implements InventoryService {
         }
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new IllegalStateException("Authenticated user not found: " + userEmail));
+        String movementNote = StringUtils.hasText(note) ? note.trim() : DEFAULT_ADJUST_NOTE;
+
+        if (batchInventoryService.isBatchManaged(storeProductId)) {
+            int delta = newQuantity - before;
+            if (delta < 0) {
+                List<BatchAllocation> picks = batchInventoryService.pickFefo(storeProductId, -delta);
+                int running = before;
+                for (BatchAllocation pick : picks) {
+                    int after = running - pick.quantity();
+                    storeProduct.setQuantity(after);
+                    saveMovement(storeProduct, pick.batch(), InventoryMovementType.STOCK_ADJUST, running,
+                            -pick.quantity(), after, null, user, movementNote);
+                    running = after;
+                }
+                return;
+            }
+            StoreProductBatch batch = batchInventoryService.addToSellableBatch(storeProductId, delta);
+            storeProduct.setQuantity(newQuantity);
+            saveMovement(storeProduct, batch, InventoryMovementType.STOCK_ADJUST, before, delta, newQuantity, null,
+                    user, movementNote);
+            return;
+        }
 
         storeProduct.setQuantity(newQuantity);
-
-        InventoryMovement movement = new InventoryMovement();
-        movement.setStoreProduct(storeProduct);
-        movement.setType(InventoryMovementType.STOCK_ADJUST);
-        movement.setQuantityBefore(before);
-        movement.setQuantityChange(newQuantity - before);
-        movement.setQuantityAfter(newQuantity);
-        movement.setStaff(user);
-        movement.setNote(StringUtils.hasText(note) ? note.trim() : DEFAULT_ADJUST_NOTE);
-        movementRepository.save(movement);
+        saveMovement(storeProduct, null, InventoryMovementType.STOCK_ADJUST, before, newQuantity - before,
+                newQuantity, null, user, movementNote);
     }
 
     @Override
@@ -87,17 +107,24 @@ public class InventoryServiceImpl implements InventoryService {
             throw new BadRequestException("quantity", "Chi nhánh không đủ hàng cho số lượng đã chọn.");
         }
         int after = before - quantity;
-        lockedStoreProduct.setQuantity(after);
+        String note = "Checkout #" + order.getCheckoutSession().getId() + " - Order #" + order.getId();
 
-        InventoryMovement movement = new InventoryMovement();
-        movement.setStoreProduct(lockedStoreProduct);
-        movement.setType(InventoryMovementType.ORDER);
-        movement.setQuantityBefore(before);
-        movement.setQuantityChange(-quantity);
-        movement.setQuantityAfter(after);
-        movement.setReferenceOrder(order);
-        movement.setNote("Checkout #" + order.getCheckoutSession().getId() + " - Order #" + order.getId());
-        movementRepository.save(movement);
+        if (batchInventoryService.isBatchManaged(lockedStoreProduct.getId())) {
+            List<BatchAllocation> picks = batchInventoryService.pickFefo(lockedStoreProduct.getId(), quantity);
+            int running = before;
+            for (BatchAllocation pick : picks) {
+                int next = running - pick.quantity();
+                lockedStoreProduct.setQuantity(next);
+                saveMovement(lockedStoreProduct, pick.batch(), InventoryMovementType.ORDER, running,
+                        -pick.quantity(), next, order, null, note);
+                running = next;
+            }
+            return;
+        }
+
+        lockedStoreProduct.setQuantity(after);
+        saveMovement(lockedStoreProduct, null, InventoryMovementType.ORDER, before, -quantity, after, order, null,
+                note);
     }
 
     @Override
@@ -153,17 +180,10 @@ public class InventoryServiceImpl implements InventoryService {
         } catch (ArithmeticException ex) {
             throw new BadRequestException("Tồn kho sau khi nhập lại vượt giới hạn cho phép.");
         }
+        StoreProductBatch batch = batchInventoryService.isBatchManaged(stock.getId())
+                ? batchInventoryService.addToSellableBatch(stock.getId(), quantity) : null;
         stock.setQuantity(after);
-        InventoryMovement movement = new InventoryMovement();
-        movement.setStoreProduct(stock);
-        movement.setType(InventoryMovementType.RETURN_ORDER);
-        movement.setQuantityBefore(before);
-        movement.setQuantityChange(quantity);
-        movement.setQuantityAfter(after);
-        movement.setReferenceOrder(order);
-        movement.setStaff(staff);
-        movement.setNote(note);
-        movementRepository.save(movement);
+        saveMovement(stock, batch, InventoryMovementType.RETURN_ORDER, before, quantity, after, order, staff, note);
     }
 
     private void restoreLines(Order order, List<OrderItem> lines, String note, User actor) {
@@ -198,17 +218,26 @@ public class InventoryServiceImpl implements InventoryService {
             } catch (ArithmeticException ex) {
                 throw new BadRequestException("Tồn kho sau hoàn vượt giới hạn cho phép.");
             }
+            StoreProductBatch batch = batchInventoryService.isBatchManaged(stock.getId())
+                    ? batchInventoryService.addToSellableBatch(stock.getId(), item.getQuantity()) : null;
             stock.setQuantity(after);
-            InventoryMovement movement = new InventoryMovement();
-            movement.setStoreProduct(stock);
-            movement.setType(InventoryMovementType.CANCEL_ORDER);
-            movement.setQuantityBefore(before);
-            movement.setQuantityChange(item.getQuantity());
-            movement.setQuantityAfter(after);
-            movement.setReferenceOrder(order);
-            movement.setStaff(actor);
-            movement.setNote(note);
-            movementRepository.save(movement);
+            saveMovement(stock, batch, InventoryMovementType.CANCEL_ORDER, before, item.getQuantity(), after, order,
+                    actor, note);
         }
+    }
+
+    private void saveMovement(StoreProduct storeProduct, StoreProductBatch batch, InventoryMovementType type,
+                              int before, int change, int after, Order order, User staff, String note) {
+        InventoryMovement movement = new InventoryMovement();
+        movement.setStoreProduct(storeProduct);
+        movement.setBatch(batch);
+        movement.setType(type);
+        movement.setQuantityBefore(before);
+        movement.setQuantityChange(change);
+        movement.setQuantityAfter(after);
+        movement.setReferenceOrder(order);
+        movement.setStaff(staff);
+        movement.setNote(note);
+        movementRepository.save(movement);
     }
 }
