@@ -67,6 +67,7 @@ import com.oneshop.service.allocation.LockedAllocation;
 import com.oneshop.service.allocation.ShippingAddressValidator;
 import com.oneshop.service.allocation.ShippingFeeCalculator;
 import com.oneshop.service.allocation.StoreAllocation;
+import com.oneshop.service.cod.CodPolicyService;
 import com.oneshop.service.promotion.PromotionCalculator;
 import com.oneshop.service.promotion.PromotionService;
 import org.springframework.stereotype.Service;
@@ -132,6 +133,7 @@ public class CheckoutServiceImpl implements CheckoutService {
     private final PaymentDeadlinePolicy deadlines;
     private final StockReservationService reservations;
     private final PromotionService promotionService;
+    private final CodPolicyService codPolicyService;
 
     public CheckoutServiceImpl(CartService cartService, StoreAllocationService allocationService,
                                PaymentService paymentService, InventoryService inventoryService,
@@ -146,7 +148,8 @@ public class CheckoutServiceImpl implements CheckoutService {
                                PaymentProperties paymentProperties, PaymentDeadlinePolicy deadlines,
                                ShippingAddressValidator addressValidator, PromotionService promotionService,
                                StockReservationService reservations, IdempotencyKeyRepository keys,
-                               AddressCatalogue catalogue, StoreProductRepository offers) {
+                               AddressCatalogue catalogue, StoreProductRepository offers,
+                               CodPolicyService codPolicyService) {
         this.catalogue = catalogue;
         this.offers = offers;
         this.keys = keys;
@@ -173,6 +176,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         this.paymentProperties = paymentProperties;
         this.deadlines = deadlines;
         this.promotionService = promotionService;
+        this.codPolicyService = codPolicyService;
     }
 
     // ------------------------------------------------------------------ checkout page
@@ -282,10 +286,30 @@ public class CheckoutServiceImpl implements CheckoutService {
                         plan.fulfillmentCount(), plan.itemsTotal(), plan.parts());
             }
         }
+        String previewDestination = type == FulfillmentType.DELIVERY
+                ? previewDestination(suggestedAddress, codes) : null;
+        String codBlockedReason = type == FulfillmentType.DELIVERY
+                ? codPolicyService.blockReason(PaymentMethod.COD, receiverPhone, previewDestination, grandTotal)
+                : null;
         return new CheckoutPreviewResponse(selection, receiverName, receiverPhone, suggestedAddress, type, method,
                 pickupStoreId, onlineEnabled, deliveryBlocked == null, deliveryBlocked, pickupStores, plan, problem,
                 fee, orderCount, grandTotal, paymentProperties.getPendingTimeoutMinutes(), applied,
-                promotionProblem, promotionOptions, discount, codes, quote, channelStock(selection, pickupStoreId), suggestion);
+                promotionProblem, promotionOptions, discount, codes, quote, channelStock(selection, pickupStoreId),
+                suggestion, codBlockedReason);
+    }
+
+    private String previewDestination(String suggestedAddress, AddressCodes codes) {
+        if (!StringUtils.hasText(suggestedAddress)) {
+            return null;
+        }
+        if (codes != null) {
+            try {
+                return catalogue.format(suggestedAddress, codes);
+            } catch (BadRequestException ignored) {
+                // Preview may run while province/district/ward dropdowns are still incomplete.
+            }
+        }
+        return suggestedAddress.trim();
     }
 
     private String signedAddress(String street, AddressCodes codes) {
@@ -471,6 +495,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                                 + "Vui lòng kiểm tra và xác nhận lại.");
             }
         }
+        codPolicyService.requireCodAllowed(method, request.receiverPhone(), destination, sessionTotal);
 
         CheckoutSession session = new CheckoutSession();
         session.setUser(user);
