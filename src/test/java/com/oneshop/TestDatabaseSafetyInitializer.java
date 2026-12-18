@@ -1,11 +1,10 @@
 package com.oneshop;
 
-import com.microsoft.sqlserver.jdbc.SQLServerDriver;
+import com.mysql.cj.conf.ConnectionUrl;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.Environment;
 
-import java.sql.SQLException;
 import java.util.Locale;
 import java.util.Properties;
 
@@ -18,7 +17,7 @@ public final class TestDatabaseSafetyInitializer implements ApplicationContextIn
         String hikariUrl = environment.getProperty("spring.datasource.hikari.jdbc-url");
         if (hikariUrl != null) requireTestUrl(hikariUrl);
         if (environment.containsProperty("spring.datasource.jndi-name")) {
-            throw new IllegalStateException("Tests must use an explicit isolated SQL Server datasource, not JNDI.");
+            throw new IllegalStateException("Tests must use an explicit isolated MySQL datasource, not JNDI.");
         }
         String ddl = environment.getProperty("spring.jpa.hibernate.ddl-auto", "none").toLowerCase(Locale.ROOT);
         if (!ddl.equals("none") && !ddl.equals("validate")) {
@@ -28,13 +27,10 @@ public final class TestDatabaseSafetyInitializer implements ApplicationContextIn
 
     static void requireTestUrl(String url) {
         try {
-            if (url == null || !url.startsWith("jdbc:sqlserver://")) throw refused();
-            // Let the actual JDBC driver parse aliases, duplicate properties and escaped values.
-            for (var property : new SQLServerDriver().getPropertyInfo(url, new Properties())) {
-                if (property.name.equalsIgnoreCase("databaseName") && property.value != null
-                        && property.value.toLowerCase(Locale.ROOT).matches("oneshop[a-z0-9_]*_test")) return;
-            }
-        } catch (SQLException ex) {
+            if (url == null || !url.startsWith("jdbc:mysql://")) throw refused();
+            String database = ConnectionUrl.getConnectionUrlInstance(url, new Properties()).getDatabase();
+            if (database != null && database.toLowerCase(Locale.ROOT).matches("oneshop[a-z0-9_]*_test")) return;
+        } catch (RuntimeException ex) {
             // Never echo a JDBC URL: it can contain passwords.
             throw refused();
         }
