@@ -73,4 +73,23 @@ class V3SchemaCompatibilityVerifierTest {
         assertThatThrownBy(() -> requireShipmentCompatible(validShipments, List.of()))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test void requiresDeliveryModeColumnOnOrdersAndFulfillments() {
+        assertThatCode(() -> requireColumnsPresent("orders",
+                List.of("discount_amount", "promotion_code", "goods_subtotal", "delivery_mode"),
+                "discount_amount", "promotion_code", "goods_subtotal", "delivery_mode"))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> requireColumnsPresent("order_fulfillments",
+                List.of("delivery_mode"), "delivery_mode"))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> requireColumnsPresent("orders",
+                List.of("discount_amount", "promotion_code", "goods_subtotal"),
+                "discount_amount", "promotion_code", "goods_subtotal", "delivery_mode"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("orders.delivery_mode");
+        assertThatThrownBy(() -> requireColumnsPresent("order_fulfillments",
+                List.of("fulfillment_type"), "delivery_mode"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("order_fulfillments.delivery_mode");
+    }
 }

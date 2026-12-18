@@ -18,6 +18,7 @@ import com.oneshop.entity.CustomerAddress;
 import com.oneshop.entity.CartItem;
 import com.oneshop.entity.CheckoutSession;
 import com.oneshop.entity.CheckoutStatus;
+import com.oneshop.entity.DeliveryMode;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.IdempotencyKey;
 import com.oneshop.entity.Order;
@@ -548,6 +549,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         order.setUser(user);
         order.setStore(onlyStore);
         order.setFulfillmentType(request.fulfillmentType());
+        order.setDeliveryMode(DeliveryMode.STANDARD);
         order.setPaymentMethod(method);
         boolean free = total.signum() == 0;
         boolean needsGateway = !free && method == PaymentMethod.ONLINE;
@@ -581,6 +583,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         fulfillment.setOrder(order);
         fulfillment.setStore(onlyStore);
         fulfillment.setFulfillmentType(request.fulfillmentType());
+        fulfillment.setDeliveryMode(DeliveryMode.STANDARD);
         fulfillment.setStatus(OrderFulfillmentStatus.CONFIRMED);
         fulfillmentRepository.save(fulfillment);
 

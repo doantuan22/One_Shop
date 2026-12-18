@@ -291,6 +291,7 @@ CREATE TABLE IF NOT EXISTS orders (
     user_id          BIGINT        NOT NULL,
     store_id         BIGINT        NULL,      -- V2 legacy / StorePickup store / null voi online multi-store
     fulfillment_type VARCHAR(20)   NOT NULL,
+    delivery_mode    VARCHAR(20)   NOT NULL DEFAULT 'STANDARD',
     payment_method   VARCHAR(20)   NOT NULL,
     payment_status   VARCHAR(20)   NOT NULL DEFAULT 'UNPAID',
     order_status     VARCHAR(30)   NOT NULL,
@@ -316,6 +317,7 @@ CREATE TABLE IF NOT EXISTS orders (
     CONSTRAINT FK_orders_user     FOREIGN KEY (user_id)     REFERENCES users (user_id),
     CONSTRAINT FK_orders_store    FOREIGN KEY (store_id)    REFERENCES stores (store_id),
     CONSTRAINT CK_orders_fulfillment_type CHECK (fulfillment_type IN ('DELIVERY', 'STORE_PICKUP')),
+    CONSTRAINT CK_orders_delivery_mode    CHECK (delivery_mode IN ('STANDARD', 'EXPRESS_2H')),
     CONSTRAINT CK_orders_payment_method   CHECK (payment_method IN ('ONLINE', 'COD', 'PAY_AT_STORE')),
     CONSTRAINT CK_orders_payment_status   CHECK (payment_status IN ('UNPAID', 'PAID', 'FAILED', 'REFUNDED')),
     CONSTRAINT CK_orders_order_status CHECK (order_status IN (
@@ -357,6 +359,7 @@ CREATE TABLE IF NOT EXISTS order_fulfillments (
     order_id         BIGINT       NOT NULL,
     store_id         BIGINT       NOT NULL,
     fulfillment_type VARCHAR(20)  NOT NULL DEFAULT 'DELIVERY',
+    delivery_mode    VARCHAR(20)  NOT NULL DEFAULT 'STANDARD',
     status           VARCHAR(30)  NOT NULL DEFAULT 'CONFIRMED',
     tracking_code    VARCHAR(50)  NULL,
     pickup_code      VARCHAR(20)  NULL,
@@ -379,6 +382,7 @@ CREATE TABLE IF NOT EXISTS order_fulfillments (
     CONSTRAINT FK_order_fulfillments_order FOREIGN KEY (order_id) REFERENCES orders (order_id),
     CONSTRAINT FK_order_fulfillments_store FOREIGN KEY (store_id) REFERENCES stores (store_id),
     CONSTRAINT CK_order_fulfillments_type CHECK (fulfillment_type IN ('DELIVERY', 'STORE_PICKUP')),
+    CONSTRAINT CK_order_fulfillments_delivery_mode CHECK (delivery_mode IN ('STANDARD', 'EXPRESS_2H')),
     CONSTRAINT CK_order_fulfillments_status CHECK (status IN (
         'CONFIRMED', 'PREPARING', 'PACKED', 'SHIPPING',
         'READY_FOR_PICKUP', 'COMPLETED', 'CANCELLED', 'FAILED', 'RETURNING')),

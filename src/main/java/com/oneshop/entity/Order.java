@@ -49,6 +49,10 @@ public class Order extends TimestampedEntity {
     private FulfillmentType fulfillmentType;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_mode", nullable = false, length = 20)
+    private DeliveryMode deliveryMode = DeliveryMode.STANDARD;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "payment_method", nullable = false, length = 20)
     private PaymentMethod paymentMethod;
 
@@ -157,6 +161,14 @@ public class Order extends TimestampedEntity {
 
     public void setFulfillmentType(FulfillmentType fulfillmentType) {
         this.fulfillmentType = fulfillmentType;
+    }
+
+    public DeliveryMode getDeliveryMode() {
+        return deliveryMode;
+    }
+
+    public void setDeliveryMode(DeliveryMode deliveryMode) {
+        this.deliveryMode = deliveryMode;
     }
 
     public PaymentMethod getPaymentMethod() {

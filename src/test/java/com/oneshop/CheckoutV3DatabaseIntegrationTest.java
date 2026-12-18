@@ -6,6 +6,7 @@ import com.oneshop.dto.response.CheckoutPreviewResponse;
 import com.oneshop.dto.response.CheckoutResultResponse;
 import com.oneshop.dto.response.OrderPaymentResponse;
 import com.oneshop.dto.response.OrderSummaryResponse;
+import com.oneshop.entity.DeliveryMode;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.PaymentMethod;
 import com.oneshop.exception.BadRequestException;
@@ -797,5 +798,39 @@ class CheckoutV3DatabaseIntegrationTest {
                 .isInstanceOf(BadRequestException.class);
 
         assertThat(tableCounts()).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("P3-1 delivery_mode defaults to STANDARD on PlaceOrderRequest and snapshots STANDARD on Order and OrderFulfillment")
+    void p3_1_deliveryModeSnapshotsStandard() {
+        Map<String, Long> deliveryLines = cart(ALICE, SERUM, 1);
+        PlaceOrderRequest defaultRequest = delivery(deliveryLines.values(), PaymentMethod.COD);
+        assertThat(defaultRequest.deliveryMode()).isEqualTo(DeliveryMode.STANDARD);
+
+        long deliveryOrderId = place(ALICE, defaultRequest).orders().get(0).orderId();
+        assertThat(jdbc.queryForObject("select delivery_mode from orders where order_id = ?",
+                String.class, deliveryOrderId)).isEqualTo("STANDARD");
+        assertThat(jdbc.queryForList("select delivery_mode from order_fulfillments where order_id = ?",
+                String.class, deliveryOrderId)).containsExactly("STANDARD");
+
+        Map<String, Long> expressLines = cart(ALICE, TONER, 1);
+        PlaceOrderRequest expressRequest = new PlaceOrderRequest(
+                List.copyOf(expressLines.values()), FulfillmentType.DELIVERY, PaymentMethod.COD,
+                "Người Nhận", "0912345678", "12 Đường Thử Nghiệm, Quận 1", null,
+                null, null, null, null, null, null, null, null, DeliveryMode.EXPRESS_2H);
+        assertThat(expressRequest.deliveryMode()).isEqualTo(DeliveryMode.EXPRESS_2H);
+        long expressOrderId = place(ALICE, expressRequest).orders().get(0).orderId();
+        assertThat(jdbc.queryForObject("select delivery_mode from orders where order_id = ?",
+                String.class, expressOrderId)).isEqualTo("STANDARD");
+        assertThat(jdbc.queryForList("select delivery_mode from order_fulfillments where order_id = ?",
+                String.class, expressOrderId)).containsExactly("STANDARD");
+
+        Map<String, Long> pickupLines = cart(BOB, SERUM, 1);
+        long pickupOrderId = place(BOB, request(pickupLines.values(), FulfillmentType.STORE_PICKUP,
+                PaymentMethod.PAY_AT_STORE, storeId(THU_DUC), null, null)).orders().get(0).orderId();
+        assertThat(jdbc.queryForObject("select delivery_mode from orders where order_id = ?",
+                String.class, pickupOrderId)).isEqualTo("STANDARD");
+        assertThat(jdbc.queryForList("select delivery_mode from order_fulfillments where order_id = ?",
+                String.class, pickupOrderId)).containsExactly("STANDARD");
     }
 }

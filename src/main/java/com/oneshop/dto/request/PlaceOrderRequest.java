@@ -1,6 +1,7 @@
 package com.oneshop.dto.request;
 
 import com.oneshop.entity.AddressCodes;
+import com.oneshop.entity.DeliveryMode;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.PaymentMethod;
 import jakarta.validation.constraints.NotBlank;
@@ -38,19 +39,36 @@ public record PlaceOrderRequest(
         String planSignature,
         BigDecimal expectedTotal,
         @Size(max = 50, message = "Mã khuyến mãi tối đa 50 ký tự") String promotionCode,
-        String provinceCode, String districtCode, String wardCode, String idempotencyKey, Boolean saveAddress) {
+        String provinceCode, String districtCode, String wardCode, String idempotencyKey, Boolean saveAddress,
+        DeliveryMode deliveryMode) {
+
+    public PlaceOrderRequest {
+        if (deliveryMode == null) {
+            deliveryMode = DeliveryMode.STANDARD;
+        }
+    }
+
+    public PlaceOrderRequest(List<Long> cartItemIds, FulfillmentType fulfillmentType, PaymentMethod paymentMethod,
+                             String receiverName, String receiverPhone, String shippingAddress, Long pickupStoreId,
+                             String planSignature, BigDecimal expectedTotal, String promotionCode,
+                             String provinceCode, String districtCode, String wardCode,
+                             String idempotencyKey, Boolean saveAddress) {
+        this(cartItemIds, fulfillmentType, paymentMethod, receiverName, receiverPhone, shippingAddress, pickupStoreId,
+                planSignature, expectedTotal, promotionCode, provinceCode, districtCode, wardCode,
+                idempotencyKey, saveAddress, DeliveryMode.STANDARD);
+    }
 
     public PlaceOrderRequest(List<Long> cartItemIds, FulfillmentType fulfillmentType, PaymentMethod paymentMethod,
                              String receiverName, String receiverPhone, String shippingAddress, Long pickupStoreId,
                              String planSignature, BigDecimal expectedTotal, String promotionCode) {
         this(cartItemIds, fulfillmentType, paymentMethod, receiverName, receiverPhone, shippingAddress, pickupStoreId,
-                planSignature, expectedTotal, promotionCode, null, null, null, null, null);
+                planSignature, expectedTotal, promotionCode, null, null, null, null, null, DeliveryMode.STANDARD);
     }
 
     public PlaceOrderRequest withKey(String key) {
         return new PlaceOrderRequest(cartItemIds, fulfillmentType, paymentMethod, receiverName, receiverPhone,
                 shippingAddress, pickupStoreId, planSignature, expectedTotal, promotionCode,
-                provinceCode, districtCode, wardCode, key, saveAddress);
+                provinceCode, districtCode, wardCode, key, saveAddress, deliveryMode);
     }
 
     public AddressCodes codes() {
