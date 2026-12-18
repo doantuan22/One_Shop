@@ -51,6 +51,13 @@ final class SeedGuardV3 {
     private long maxFulfillment;
     private long maxStoreProduct;
     private long maxPromotion;
+    private long maxBatch;
+    private long maxBlacklist;
+    private long maxOtp;
+    private long maxShipment;
+    private long maxShipmentEvent;
+    private long maxNote;
+    private long maxFraudFlag;
     private List<StoreProductState> storeProducts;
     private List<ProductState> products;
     private List<StoreState> stores;
@@ -77,6 +84,13 @@ final class SeedGuardV3 {
         maxFulfillment = max("order_fulfillments", "fulfillment_id");
         maxStoreProduct = max("store_products", "store_product_id");
         maxPromotion = max("promotions", "promotion_id");
+        maxBatch = max("store_product_batches", "batch_id");
+        maxBlacklist = max("cod_blacklist", "blacklist_id");
+        maxOtp = max("order_otp_verifications", "otp_id");
+        maxShipment = max("shipments", "shipment_id");
+        maxShipmentEvent = max("shipment_events", "event_id");
+        maxNote = max("order_internal_notes", "note_id");
+        maxFraudFlag = max("customer_fraud_flags", "flag_id");
         storeProducts = jdbc.query("select store_product_id, quantity, reserved_quantity, price, status, updated_at "
                         + "from store_products",
                 (rs, i) -> new StoreProductState(rs.getLong(1), rs.getInt(2), rs.getInt(3), rs.getBigDecimal(4),
@@ -109,16 +123,18 @@ final class SeedGuardV3 {
         for (ShieldedOrder order : shielded) {
             jdbc.update("update orders set created_at = ? where order_id = ?", order.createdAt(), order.id());
         }
-        jdbc.update("delete from inventory_movements where movement_id > ?", maxMovement);
-        jdbc.update("delete from store_product_batches where store_product_id > ?", maxStoreProduct);
+        jdbc.update("delete from inventory_movements where movement_id > ? or batch_id > ?", maxMovement, maxBatch);
+        jdbc.update("delete from store_product_batches where batch_id > ?", maxBatch);
         jdbc.update("delete from order_status_history where history_id > ?", maxHistory);
         jdbc.update("delete from order_fulfillment_status_history where fulfillment_id > ?", maxFulfillment);
+        jdbc.update("delete from shipment_events where event_id > ?", maxShipmentEvent);
         jdbc.update("delete from shipment_events where shipment_id in "
-                + "(select shipment_id from shipments where order_id > ?)", maxOrder);
-        jdbc.update("delete from shipments where order_id > ?", maxOrder);
-        jdbc.update("delete from order_internal_notes where order_id > ?", maxOrder);
-        jdbc.update("delete from order_otp_verifications where order_id > ? or checkout_id > ?", maxOrder, maxCheckout);
-        jdbc.update("delete from customer_fraud_flags where order_id > ?", maxOrder);
+                + "(select shipment_id from shipments where shipment_id > ? or order_id > ?)", maxShipment, maxOrder);
+        jdbc.update("delete from shipments where shipment_id > ? or order_id > ?", maxShipment, maxOrder);
+        jdbc.update("delete from order_internal_notes where note_id > ?", maxNote);
+        jdbc.update("delete from order_otp_verifications where otp_id > ?", maxOtp);
+        jdbc.update("delete from customer_fraud_flags where flag_id > ?", maxFraudFlag);
+        jdbc.update("delete from cod_blacklist where blacklist_id > ?", maxBlacklist);
         jdbc.update("delete from payment_refunds where order_id > ?", maxOrder);
         jdbc.update("delete from order_cancel_requests where order_id > ?", maxOrder);
         // post-delivery returns of the Orders above: ledger rows first (they point at the return), then its children
