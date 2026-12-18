@@ -6,6 +6,7 @@ import com.oneshop.exception.ResourceNotFoundException;
 import com.oneshop.repository.*;
 import com.oneshop.service.impl.InventoryServiceImpl;
 import com.oneshop.service.inventory.batch.BatchInventoryService;
+import com.oneshop.service.inventory.batch.BatchReturnService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -21,7 +22,7 @@ class InventoryRestoreTest {
     private final OrderItemRepository items = mock(OrderItemRepository.class);
     private final BatchInventoryService batches = mock(BatchInventoryService.class);
     private final InventoryService inventory = new InventoryServiceImpl(stocks, movements, mock(UserRepository.class),
-            items, batches);
+            items, batches, mock(BatchReturnService.class));
     private Order order;
     private StoreProduct first;
     private StoreProduct second;

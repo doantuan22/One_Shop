@@ -60,6 +60,11 @@ public class BatchInventoryServiceImpl implements BatchInventoryService {
         StoreProductBatch batch = batchRepository
                 .findForUpdateByStoreProductIdAndLotNoAndCondition(storeProductId, normalizedLot, condition)
                 .orElse(null);
+        var existingLot = batch != null ? List.of(batch)
+                : batchRepository.findByStoreProductIdAndLotNoOrderByConditionAscIdAsc(storeProductId, normalizedLot);
+        if (existingLot.stream().anyMatch(row -> !expiryDate.equals(row.getExpiryDate()))) {
+            throw new BadRequestException("expiryDate", "Hạn sử dụng không khớp với lô đã nhập.");
+        }
         if (batch == null) {
             batch = new StoreProductBatch();
             batch.setStoreProduct(storeProduct);
@@ -72,9 +77,6 @@ public class BatchInventoryServiceImpl implements BatchInventoryService {
                 batch.setQty(Math.addExact(batch.getQty(), quantity));
             } catch (ArithmeticException ex) {
                 throw new BadRequestException("quantity", "Số lượng lô vượt giới hạn cho phép.");
-            }
-            if (!expiryDate.equals(batch.getExpiryDate())) {
-                batch.setExpiryDate(expiryDate);
             }
         }
         StoreProductBatch saved = batchRepository.save(batch);
@@ -158,6 +160,9 @@ public class BatchInventoryServiceImpl implements BatchInventoryService {
         long sellable = batchRepository.sumSellable(lockedStoreProduct.getId(), minimumSellableExpiryDate());
         if (sellable > Integer.MAX_VALUE) {
             throw new BadRequestException("quantity", "Tồn khả dụng vượt giới hạn cho phép.");
+        }
+        if (sellable < lockedStoreProduct.getReservedQuantity()) {
+            throw new BadRequestException("quantity", "Tồn bán được không được thấp hơn số lượng đã giữ chỗ.");
         }
         lockedStoreProduct.setQuantity((int) sellable);
     }

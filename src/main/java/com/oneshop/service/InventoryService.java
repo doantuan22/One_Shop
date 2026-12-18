@@ -63,6 +63,10 @@ public interface InventoryService {
     void restoreForUndeliverableFulfillment(Order lockedOrder, com.oneshop.entity.OrderFulfillment lockedFulfillment,
                                             String note, com.oneshop.entity.User actor);
 
+    /** Record non-sellable RTS units under the locked fulfillment without crediting available stock. */
+    void quarantineFulfillment(com.oneshop.entity.OrderFulfillment lockedFulfillment,
+                               com.oneshop.entity.OrderReturnCondition condition);
+
     /**
      * Post-delivery return: Staff chose to put one returned line back on the shelf. Locks the StoreProduct, checks it
      * belongs to {@code expectedStoreId} (the Store that delivered the line), adds {@code quantity} and records a

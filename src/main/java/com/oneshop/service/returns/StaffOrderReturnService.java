@@ -18,6 +18,7 @@ import com.oneshop.repository.OrderReturnItemRepository;
 import com.oneshop.repository.UserRepository;
 import com.oneshop.service.InventoryService;
 import com.oneshop.service.StaffStoreScopeService;
+import com.oneshop.service.inventory.batch.BatchReturnService;
 import com.oneshop.service.payment.PartialRefundService;
 import com.oneshop.service.query.Paging;
 import org.springframework.data.domain.Page;
@@ -45,17 +46,19 @@ public class StaffOrderReturnService {
     private final UserRepository users;
     private final StaffStoreScopeService scope;
     private final InventoryService inventory;
+    private final BatchReturnService batchReturns;
     private final Clock clock;
     private final PartialRefundService refunds;
 
     public StaffOrderReturnService(OrderReturnItemRepository items, OrderRepository orders, UserRepository users,
                                    StaffStoreScopeService scope, InventoryService inventory, Clock clock,
-                                   PartialRefundService refunds) {
+                                   PartialRefundService refunds, BatchReturnService batchReturns) {
         this.items = items;
         this.orders = orders;
         this.users = users;
         this.scope = scope;
         this.inventory = inventory;
+        this.batchReturns = batchReturns;
         this.clock = clock;
         this.refunds = refunds;
     }
@@ -131,6 +134,9 @@ public class StaffOrderReturnService {
                     + request.getId() + ")" + (cleanNote.isEmpty() ? "" : ": " + cleanNote);
             inventory.restoreReturnedItem(order, item.getStoreProduct().getId(), item.getStore().getId(),
                     item.getQuantity(), staff, stockNote.length() > 500 ? stockNote.substring(0, 500) : stockNote);
+        } else {
+            batchReturns.quarantine(order.getId(), item.getStoreProduct().getId(), item.getStore().getId(),
+                    item.getQuantity(), condition);
         }
         if (items.countByOrderReturnIdAndDisposition(request.getId(), ReturnDisposition.PENDING) == 0) {
             request.setStatus(OrderReturnStatus.INSPECTED);
