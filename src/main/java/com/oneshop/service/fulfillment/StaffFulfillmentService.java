@@ -184,7 +184,7 @@ public class StaffFulfillmentService {
         if (storeIds == null || storeIds.isEmpty()) {
             return List.of();
         }
-        return toQueueItems(fulfillments.searchForStaff(storeIds, OPEN_STATUSES,
+        return toQueueItems(fulfillments.searchForStaff(storeIds, QUEUE_OPEN_STATUSES,
                 List.of(FulfillmentType.values()), 0L, MIN_TIME, MAX_TIME, com.oneshop.service.query.Paging.page(0, size))).getContent();
     }
 
@@ -407,7 +407,7 @@ public class StaffFulfillmentService {
 
         if (condition == OrderReturnCondition.SEALED) {
             inventory.restoreForUndeliverableFulfillment(order, f, OrderStatusWriter.abbreviate(
-                    "Hoàn tồn RTS (nguyên seal) phần giao #" + f.getId() + " - Order #" + order.getId()));
+                    "Hoàn tồn RTS (nguyên seal) phần giao #" + f.getId() + " - Order #" + order.getId()), actor);
         }
 
         LocalDateTime now = gate.now().withNano(0);

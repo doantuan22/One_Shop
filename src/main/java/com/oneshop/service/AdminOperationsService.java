@@ -22,7 +22,7 @@ public class AdminOperationsService {
     private final StoreService stores;
     private static final List<OrderFulfillmentStatus> OPEN_FULFILLMENTS = List.of(OrderFulfillmentStatus.CONFIRMED,
             OrderFulfillmentStatus.PREPARING, OrderFulfillmentStatus.PACKED, OrderFulfillmentStatus.SHIPPING,
-            OrderFulfillmentStatus.READY_FOR_PICKUP);
+            OrderFulfillmentStatus.READY_FOR_PICKUP, OrderFulfillmentStatus.FAILED, OrderFulfillmentStatus.RETURNING);
     private final OrderViewService views;
     private final OrderFulfillmentRepository fulfillments;
     private final PaymentDeadlinePolicy deadlines;

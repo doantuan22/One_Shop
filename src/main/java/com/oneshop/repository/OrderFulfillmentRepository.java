@@ -57,8 +57,9 @@ public interface OrderFulfillmentRepository extends JpaRepository<OrderFulfillme
 
     /**
      * Staff queue: the Fulfillments of the assigned Stores. Collections are never empty (the caller passes every
-     * value when a filter is not used) and {@code orderId = 0} means "any Order". Open work comes first, oldest
-     * first; finished work follows, newest first.
+     * value when a filter is not used) and {@code orderId = 0} means "any Order". Open work (CONFIRMED, PREPARING,
+     * PACKED, SHIPPING, READY_FOR_PICKUP, FAILED, RETURNING) comes first, then finished work; within each group
+     * oldest first ({@code assignedAt}, {@code id}).
      */
     @EntityGraph(attributePaths = {"order", "order.user", "store"})
     @Query(value = "select f from OrderFulfillment f where f.store.id in :storeIds and f.status in :statuses"
@@ -67,7 +68,7 @@ public interface OrderFulfillmentRepository extends JpaRepository<OrderFulfillme
             + " order by case when f.status in (com.oneshop.entity.OrderFulfillmentStatus.CONFIRMED,"
             + " com.oneshop.entity.OrderFulfillmentStatus.PREPARING, com.oneshop.entity.OrderFulfillmentStatus.PACKED,"
             + " com.oneshop.entity.OrderFulfillmentStatus.SHIPPING, com.oneshop.entity.OrderFulfillmentStatus.READY_FOR_PICKUP,"
-            + " com.oneshop.entity.OrderFulfillmentStatus.RETURNING)"
+            + " com.oneshop.entity.OrderFulfillmentStatus.FAILED, com.oneshop.entity.OrderFulfillmentStatus.RETURNING)"
             + " then 0 else 1 end asc, f.assignedAt asc, f.id asc",
             countQuery = "select count(f) from OrderFulfillment f where f.store.id in :storeIds and f.status in :statuses"
             + " and f.fulfillmentType in :types and (:orderId = 0 or f.order.id = :orderId)"
@@ -95,7 +96,7 @@ public interface OrderFulfillmentRepository extends JpaRepository<OrderFulfillme
             + " order by case when f.status in (com.oneshop.entity.OrderFulfillmentStatus.CONFIRMED,"
             + " com.oneshop.entity.OrderFulfillmentStatus.PREPARING, com.oneshop.entity.OrderFulfillmentStatus.PACKED,"
             + " com.oneshop.entity.OrderFulfillmentStatus.SHIPPING, com.oneshop.entity.OrderFulfillmentStatus.READY_FOR_PICKUP,"
-            + " com.oneshop.entity.OrderFulfillmentStatus.RETURNING)"
+            + " com.oneshop.entity.OrderFulfillmentStatus.FAILED, com.oneshop.entity.OrderFulfillmentStatus.RETURNING)"
             + " then 0 else 1 end asc, f.assignedAt asc, f.id asc",
             countQuery = "select count(f) from OrderFulfillment f where f.store.id in :storeIds and f.status in :statuses"
             + " and f.fulfillmentType in :types and (:orderId = 0 or f.order.id = :orderId)"

@@ -54,10 +54,14 @@ public interface InventoryService {
      * OPEN-10: puts back ONLY the lines of one Fulfillment that an Administrator confirmed as undeliverable, and whose
      * goods are verified to be back at its Store (ascending StoreProduct locks, {@code CANCEL_ORDER} movements). The
      * caller holds the Order lock and has just moved that Fulfillment out of FAILED, which is what makes a second
-     * restoration impossible; this method never decides whether goods came back.
+     * restoration impossible; this method never decides whether goods came back. No actor is recorded on the movement.
      */
     void restoreForUndeliverableFulfillment(Order lockedOrder, com.oneshop.entity.OrderFulfillment lockedFulfillment,
                                             String note);
+
+    /** Same restoration with the Staff or Admin actor recorded on the {@code CANCEL_ORDER} movement; {@code actor} may be null. */
+    void restoreForUndeliverableFulfillment(Order lockedOrder, com.oneshop.entity.OrderFulfillment lockedFulfillment,
+                                            String note, com.oneshop.entity.User actor);
 
     /**
      * Post-delivery return: Staff chose to put one returned line back on the shelf. Locks the StoreProduct, checks it
