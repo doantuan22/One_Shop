@@ -43,6 +43,9 @@ class QaAuditRouteDatabaseIntegrationTest extends V3RegressionTestSupport {
                         .header("Content-Type","application/json").POST(java.net.http.HttpRequest.BodyPublishers.ofString("{}"));
                 response=java.net.http.HttpClient.newHttpClient().send(req.build(),java.net.http.HttpResponse.BodyHandlers.ofString());
                 expected=400;
+            } else if(post && path.startsWith("/api/shipping/")) {
+                // Carrier webhooks are public and CSRF-exempt by design: authenticity is the signature, so an empty body is a 400.
+                response=send("POST",path,"");expected=400;
             } else if(post) {response=send("POST",path,"");expected=403;}
             else {
                 if(path.equals("/health")||path.equals("/products/suggest")) {
