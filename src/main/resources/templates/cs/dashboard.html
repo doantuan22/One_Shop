@@ -12,4 +12,8 @@
     <h2 class="h5">Đánh giá sản phẩm</h2>
     <div><a class="btn btn-primary" th:href="@{/cs/reviews}">Quản lý đánh giá</a></div>
 </section>
+<nav class="d-flex gap-3 mt-3">
+    <a th:href="@{/cs/returns(status='REQUESTED')}">Duyệt trả hàng</a>
+    <a th:href="@{/cs/cancel-requests}">Duyệt hủy đơn</a>
+</nav>
 </body></html>

@@ -26,7 +26,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 
 /**
- * The Administrator decides every return request (Staff never do).
+ * Administrators and CS agents decide return requests. Only administrators receive the financial view.
  *
  * <ul>
  *   <li><b>Approve</b>: authorize shipment back to the delivering stores, without moving money.</li>
@@ -83,21 +83,39 @@ public class AdminOrderReturnService {
 
     @Transactional
     public OrderReturnResponse approve(Long returnId, String adminEmail) {
-        User admin = requireAdmin(adminEmail);
+        return view(approveRequest(returnId, reviewer(adminEmail, RoleName.ADMIN)));
+    }
+
+    @Transactional
+    @PreAuthorize("hasRole('CS_AGENT')")
+    public void approveForCs(Long returnId, String email) {
+        approveRequest(returnId, reviewer(email, RoleName.CS_AGENT));
+    }
+
+    private OrderReturn approveRequest(Long returnId, User actor) {
         Order order = lockOrder(returnId);
         OrderReturn request = lockedRequest(returnId);
         requireRequested(request);
         request.setStatus(OrderReturnStatus.APPROVED);
-        request.setReviewedBy(admin);
+        request.setReviewedBy(actor);
         request.setReviewedAt(LocalDateTime.now(clock).withNano(0));
         returns.saveAndFlush(request);
-        writer.audit(order, admin, "[RETURN_APPROVED] Duyệt yêu cầu trả hàng #" + returnId);
-        return view(request);
+        writer.audit(order, actor, "[RETURN_APPROVED] Duyệt yêu cầu trả hàng #" + returnId);
+        return request;
     }
 
     @Transactional
     public OrderReturnResponse reject(Long returnId, String note, String adminEmail) {
-        User admin = requireAdmin(adminEmail);
+        return view(rejectRequest(returnId, note, reviewer(adminEmail, RoleName.ADMIN)));
+    }
+
+    @Transactional
+    @PreAuthorize("hasRole('CS_AGENT')")
+    public void rejectForCs(Long returnId, String note, String email) {
+        rejectRequest(returnId, note, reviewer(email, RoleName.CS_AGENT));
+    }
+
+    private OrderReturn rejectRequest(Long returnId, String note, User actor) {
         String clean = note == null ? "" : note.trim();
         if (clean.length() < MIN_NOTE || clean.length() > MAX_NOTE) {
             throw new BadRequestException("note", "Vui lòng nhập lý do từ chối từ " + MIN_NOTE + " đến " + MAX_NOTE + " ký tự.");
@@ -106,12 +124,12 @@ public class AdminOrderReturnService {
         OrderReturn request = lockedRequest(returnId);
         requireRequested(request);
         request.setStatus(OrderReturnStatus.REJECTED);
-        request.setReviewedBy(admin);
+        request.setReviewedBy(actor);
         request.setReviewedAt(LocalDateTime.now(clock).withNano(0));
         request.setReviewNote(clean);
         returns.saveAndFlush(request);
-        writer.audit(order, admin, "[RETURN_REJECTED] Từ chối yêu cầu trả hàng #" + returnId + ": " + clean);
-        return view(request);
+        writer.audit(order, actor, "[RETURN_REJECTED] Từ chối yêu cầu trả hàng #" + returnId + ": " + clean);
+        return request;
     }
 
     // ------------------------------------------------------------------ helpers
@@ -138,9 +156,9 @@ public class AdminOrderReturnService {
                 images.findByOrderReturnIdOrderBySortOrderAscIdAsc(request.getId()), true);
     }
 
-    private User requireAdmin(String email) {
-        return users.findByEmail(email).filter(u -> u.isActive() && u.getRole().getName() == RoleName.ADMIN)
-                .orElseThrow(() -> new AccessDeniedException("Chỉ quản trị viên được duyệt yêu cầu trả hàng."));
+    private User reviewer(String email, RoleName role) {
+        return users.findByEmail(email).filter(u -> u.isActive() && u.getRole().getName() == role)
+                .orElseThrow(() -> new AccessDeniedException("Tài khoản không được duyệt yêu cầu trả hàng."));
     }
 
     private static ResourceNotFoundException notFound() {

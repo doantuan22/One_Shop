@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><title>Yêu cầu hủy đơn | CSKH</title></head>
+<body>
+<a th:href="@{/cs}">Chăm sóc khách hàng</a>
+<h1 class="h3 my-3">Yêu cầu hủy đơn chờ duyệt</h1>
+<p th:if="${requests.empty}">Không có yêu cầu hủy đơn chờ duyệt.</p>
+<article th:each="r : ${requests.content}" class="card card-body mb-3">
+    <a th:href="@{/cs/orders/{id}(id=${r.orderId})}" th:text="|Đơn hàng #${r.orderId}|"></a>
+    <time th:text="${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}"></time>
+    <p th:text="${r.reason}"></p>
+    <p th:unless="${r.canApprove}">Chỉ quản lý kho hoặc quản trị viên được duyệt hủy đơn này.</p>
+    <form method="post" th:action="@{/cs/cancel-requests/{id}/reject(id=${r.id})}">
+        <label>Ghi chú <input class="form-control" name="note" maxlength="500"></label>
+        <button class="btn btn-outline-danger">Từ chối</button>
+        <button th:if="${r.canApprove}" class="btn btn-primary"
+                th:formaction="@{/cs/cancel-requests/{id}/approve(id=${r.id})}">Duyệt hủy</button>
+    </form>
+</article>
+<nav class="d-flex gap-3">
+    <a th:unless="${requests.first}" th:href="@{/cs/cancel-requests(page=${requests.number - 1})}">Trước</a>
+    <a th:unless="${requests.last}" th:href="@{/cs/cancel-requests(page=${requests.number + 1})}">Sau</a>
+</nav>
+</body></html>

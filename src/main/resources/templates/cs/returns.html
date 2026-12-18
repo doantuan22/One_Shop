@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><title>Yêu cầu trả hàng | CSKH</title></head>
+<body>
+<a th:href="@{/cs}">Chăm sóc khách hàng</a>
+<h1 class="h3 my-3">Yêu cầu trả hàng</h1>
+<nav class="d-flex gap-3">
+    <a th:href="@{/cs/returns(status='REQUESTED')}">Chờ duyệt</a>
+    <a th:href="@{/cs/returns}">Tất cả</a>
+</nav>
+<div class="table-responsive">
+    <table class="table align-middle">
+        <thead><tr><th>Yêu cầu</th><th>Đơn hàng</th><th>Ngày gửi</th><th>Lý do</th><th>Tài khoản</th><th>Trạng thái</th></tr></thead>
+        <tbody>
+        <tr th:each="r : ${returns.content}">
+            <td><a th:href="@{/cs/returns/{id}(id=${r.id})}" th:text="|#${r.id}|"></a></td>
+            <td th:text="|#${r.orderId}|"></td>
+            <td th:text="${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}"></td>
+            <td th:text="${r.reasonCode?.label}"></td>
+            <td th:text="${r.maskedAccount}"></td>
+            <td th:text="${r.status.label}"></td>
+        </tr>
+        <tr th:if="${returns.empty}"><td colspan="6">Không có yêu cầu trả hàng.</td></tr>
+        </tbody>
+    </table>
+</div>
+<nav class="d-flex gap-3">
+    <a th:unless="${returns.first}" th:href="@{/cs/returns(page=${returns.number - 1},status=${status})}">Trước</a>
+    <a th:unless="${returns.last}" th:href="@{/cs/returns(page=${returns.number + 1},status=${status})}">Sau</a>
+</nav>
+</body></html>

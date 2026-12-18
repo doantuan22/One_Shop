@@ -34,7 +34,7 @@ import java.util.Set;
 
 /**
  * D5: after a Store started preparing (PREPARING / PACKED / READY_FOR_PICKUP) a customer can no longer self-cancel;
- * instead the customer files one {@code CANCEL_REQUESTED} request per Order. A WAREHOUSE_MANAGER or ADMIN (never the
+ * instead the customer files one {@code CANCEL_REQUESTED} request per Order. A manager, admin or eligible CS agent (never the
  * requester, four-eyes) approves or rejects it. Approval cancels the Order, restores stock, releases a promotion use
  * through {@link OrderStatusWriter}/{@code PromotionReleaseService}, and for a paid ONLINE Order requests a full refund.
  */
@@ -137,7 +137,7 @@ public class OrderCancelRequestService {
         return requestable(fulfillments.findByOrderIdOrderByAssignedAtAscIdAsc(orderId));
     }
 
-    // ------------------------------------------------------------------ manager / admin
+    // ------------------------------------------------------------------ decisions
 
     @Transactional
     public Decision approve(Long requestId, String actorEmail, String note) {
@@ -153,6 +153,9 @@ public class OrderCancelRequestService {
         if (!request.getOrder().getId().equals(order.getId())) {
             throw new FulfillmentConflictException(FulfillmentConflictException.INCONSISTENT_FULFILLMENT,
                     "Yêu cầu hủy không thuộc đơn hàng cần duyệt.");
+        }
+        if (actor.getRole().getName() == RoleName.CS_AGENT && !csApprovable(order)) {
+            throw new AccessDeniedException("CSKH chỉ được duyệt hủy đơn trả khi nhận hàng hoặc tại cửa hàng chưa thu tiền.");
         }
         if (request.getStatus() == OrderCancelRequestStatus.APPROVED) {
             return Decision.ALREADY_APPROVED;
@@ -224,6 +227,20 @@ public class OrderCancelRequestService {
 
     // ------------------------------------------------------------------ reads
 
+    public record CsRequest(Long id, Long orderId, String reason, LocalDateTime requestedAt, boolean canApprove) {}
+
+    @Transactional(readOnly = true)
+    public Page<CsRequest> pendingForCs(int page) {
+        return requests.search(OrderCancelRequestStatus.CANCEL_REQUESTED, Paging.page(page, PAGE_SIZE))
+                .map(r -> new CsRequest(r.getId(), r.getOrder().getId(), r.getReason(), r.getRequestedAt(),
+                        csApprovable(r.getOrder())));
+    }
+
+    private static boolean csApprovable(Order order) {
+        return (order.getPaymentMethod() == PaymentMethod.COD || order.getPaymentMethod() == PaymentMethod.PAY_AT_STORE)
+                && order.getPaymentStatus() == OrderPaymentStatus.UNPAID;
+    }
+
     @Transactional(readOnly = true)
     public Page<OrderCancelRequestResponse> list(OrderCancelRequestStatus status, int page) {
         return requests.search(status, Paging.page(page, PAGE_SIZE)).map(this::toResponse);
@@ -275,14 +292,15 @@ public class OrderCancelRequestService {
                 .orElseThrow(() -> new AccessDeniedException("Tài khoản khách hàng không hợp lệ."));
     }
 
-    /** Only an active WAREHOUSE_MANAGER or ADMIN may decide a cancel request. */
+    /** CS approval also requires the locked order to be offline and unpaid. */
     private User requireDecider(String email) {
         return users.findByEmail(email)
                 .filter(u -> u.isActive() && u.getRole() != null
                         && (u.getRole().getName() == RoleName.WAREHOUSE_MANAGER
+                        || u.getRole().getName() == RoleName.CS_AGENT
                         || u.getRole().getName() == RoleName.ADMIN))
                 .orElseThrow(() -> new AccessDeniedException(
-                        "Chỉ quản lý kho hoặc quản trị viên được duyệt yêu cầu hủy đơn."));
+                        "Tài khoản không được xử lý yêu cầu hủy đơn."));
     }
 
     private static void requireFourEyes(User actor, OrderCancelRequest request) {
