@@ -46,11 +46,8 @@ try{
   }
   await field(customer,'#receiverName','Browser E2E Customer');await field(customer,'#receiverPhone','0912345678');
   if(config.mode!=='PICKUP'){await field(customer,'#shippingAddress','1 Nguyen Trai, TP. Ho Chi Minh');await until(()=>evaluate(customer,`new URL(location.href).searchParams.get('shippingAddress')==='1 Nguyen Trai, TP. Ho Chi Minh'`),'address preview');await until(()=>has(customer,'#place-order'),'refreshed checkout');await pause(300);}
-  // Refresh the preview with the submitted address so the server-issued fingerprint matches.
-  if(config.mode==='COD_SPLIT'){
-    const query=await evaluate(customer,`'/checkout?'+[...document.querySelectorAll('input[name="cartItemIds"]')].map(e=>'cartItemIds='+e.value).join('&')+'&fulfillmentType=DELIVERY&paymentMethod=COD&shippingAddress='+encodeURIComponent('1 Nguyen Trai, TP. Ho Chi Minh')`);
-    await nav(customer,query);await field(customer,'#receiverName','Browser E2E Customer');await field(customer,'#receiverPhone','0912345678');await click(customer,'#splitCodConsent');if(!await evaluate(customer,`document.querySelector('#splitCodConsent').checked`)){await evaluate(customer,`document.querySelector('#splitCodConsent').focus()`);await call('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32},customer);await call('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32},customer);}if(!await evaluate(customer,`document.querySelector('#splitCodConsent').checked`))throw new Error('Customer consent checkbox not selected');
-  }
+  // Single-source checkout: never renders split consent controls.
+  if(await has(customer,'#splitCodConsent'))throw new Error('Unexpected splitCodConsent control in single-source checkout');
   await screenshot(customer,'01-checkout');await submit(customer,'#place-order');
   await until(()=>evaluate(customer,'/^\\/checkout\\/\\d+$/.test(location.pathname)'),'checkout created');
   const orderIds=await evaluate(customer,`[...new Set([...document.querySelectorAll('a[href]')].map(a=>a.getAttribute('href')).filter(x=>x.startsWith('/orders/') && Number(x.substring(8))>0).map(x=>Number(x.split('/')[2])))]`);
@@ -82,7 +79,7 @@ try{
   }
   if(config.mode==='REFUND') {await nav(customer,`/orders/${id}`);await submit(customer,`form[action="/orders/${id}/cancel"] button`);await screenshot(customer,'04-refund');}
   if(['PICKUP','ONLINE','REVIEW'].includes(config.mode)){
-    const staff=await login('staff.thuduc@example.com');const f=fulfillmentIds[0];await nav(staff,`/staff/fulfillments/${f}`);
+    const staff=await login(config.staffEmail||'staff.thuduc@example.com');const f=fulfillmentIds[0];await nav(staff,`/staff/fulfillments/${f}`);
     const actions=config.mode==='PICKUP'?['prepare','ready-for-pickup']:['prepare','pack','ship','complete-delivery'];
     for(const a of actions){await submit(staff,`form[data-action="${a}"] button`);await until(()=>evaluate(staff,'document.readyState==="complete"'),'staff transition');}
     if(config.mode==='PICKUP'){

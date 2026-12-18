@@ -24,7 +24,7 @@ class Phase12HistoryHardeningDatabaseIntegrationTest extends V3RegressionTestSup
 
     @ParameterizedTest @ValueSource(strings = {"COD", "PAY_AT_STORE", "ONLINE", "ONLINE_ATTEMPT", "DELIVERY_ONLINE", "LEGACY_COD", "LEGACY_PAY_AT_STORE"})
     void customerCancellationRestoresOnlyItsStoreAndKeepsSnapshotsAndSiblings(String method) throws Exception {
-        boolean on=method.contains("ONLINE");boolean pickup=method.contains("PAY_AT_STORE")||method.equals("ONLINE")||method.equals("ONLINE_ATTEMPT");long id=single(pickup?FulfillmentType.STORE_PICKUP:FulfillmentType.DELIVERY,on?PaymentMethod.ONLINE:pickup?PaymentMethod.PAY_AT_STORE:PaymentMethod.COD,false);var items=state(id).get("order_items");var before=data.stockSnapshot();cancel(id);assertThat(data.orderStatus(id)).isEqualTo("CANCELLED");assertThat(state(id).get("order_items")).isEqualTo(items);assertThat(data.cancelRestores(id)).isEqualTo(1);assertThat(data.orderHistory(id)).isEqualTo(2);assertThat(data.stockSnapshot().get(data.storeProduct(SERUM,"OS-THUDUC")).getFirst()).isEqualTo(before.get(data.storeProduct(SERUM,"OS-THUDUC")).getFirst()+1);cancel(id);assertThat(data.cancelRestores(id)).isEqualTo(1);
+        boolean on=method.contains("ONLINE");boolean pickup=method.contains("PAY_AT_STORE")||method.equals("ONLINE")||method.equals("ONLINE_ATTEMPT");long id=single(pickup?FulfillmentType.STORE_PICKUP:FulfillmentType.DELIVERY,on?PaymentMethod.ONLINE:pickup?PaymentMethod.PAY_AT_STORE:PaymentMethod.COD,false);String storeCode=pickup?"OS-THUDUC":WH_HCM;var items=state(id).get("order_items");var before=data.stockSnapshot();cancel(id);assertThat(data.orderStatus(id)).isEqualTo("CANCELLED");assertThat(state(id).get("order_items")).isEqualTo(items);assertThat(data.cancelRestores(id)).isEqualTo(1);assertThat(data.orderHistory(id)).isEqualTo(2);assertThat(data.stockSnapshot().get(data.storeProduct(SERUM,storeCode)).getFirst()).isEqualTo(before.get(data.storeProduct(SERUM,storeCode)).getFirst()+1);cancel(id);assertThat(data.cancelRestores(id)).isEqualTo(1);
     }
 
     @ParameterizedTest @ValueSource(strings = {"PREPARING", "PACKED", "SHIPPING", "COMPLETED", "READY_FOR_PICKUP", "PAID_ONLINE"})
@@ -56,12 +56,12 @@ class Phase12HistoryHardeningDatabaseIntegrationTest extends V3RegressionTestSup
 
     @ParameterizedTest @ValueSource(strings={"PAYMENT_SUCCESS","PAYMENT_FAILURE","STAFF_PREPARE","STOCK_ADJUST"})
     void cancellationRacesSerializePaymentFulfillmentAndInventoryWithoutDuplicateAudit(String rival) throws Exception {
-        long id=rival.equals("STAFF_PREPARE")||rival.equals("STOCK_ADJUST")?cod():online();long sp=data.storeProduct(SERUM,"OS-THUDUC");var r=race(()->{cancel(id);return null;},()->{switch(rival){case "PAYMENT_SUCCESS"->settle(id,true);case "PAYMENT_FAILURE"->settle(id,false);case "STAFF_PREPARE"->act(id,FulfillmentAction.PREPARE);default->data.asStaff(STAFF_THUDUC,()->staffInventory.adjust(sp,new StockAdjustRequest(30,"Race physical count")));}return null;});assertThat(r.stream().filter("ok"::equals).count()).isGreaterThanOrEqualTo(1);assertThat(data.cancelRestores(id)).isLessThanOrEqualTo(1);assertThat(data.successfulPayments(id)).isLessThanOrEqualTo(1);if(data.orderStatus(id).equals("CANCELLED")){assertThat(data.cancelRestores(id)).isEqualTo(1);assertThat(data.fulfillmentStatus(part(id))).isEqualTo("CANCELLED");}else assertThat(data.fulfillmentStatus(part(id))).isEqualTo("PREPARING");
+        long id=rival.equals("STAFF_PREPARE")||rival.equals("STOCK_ADJUST")?cod():online();long sp=data.storeProduct(SERUM,WH_HCM);var r=race(()->{cancel(id);return null;},()->{switch(rival){case "PAYMENT_SUCCESS"->settle(id,true);case "PAYMENT_FAILURE"->settle(id,false);case "STAFF_PREPARE"->act(id,FulfillmentAction.PREPARE);default->data.asStaff(STAFF_WH,()->staffInventory.adjust(sp,new StockAdjustRequest(30,"Race physical count")));}return null;});assertThat(r.stream().filter("ok"::equals).count()).isGreaterThanOrEqualTo(1);assertThat(data.cancelRestores(id)).isLessThanOrEqualTo(1);assertThat(data.successfulPayments(id)).isLessThanOrEqualTo(1);if(data.orderStatus(id).equals("CANCELLED")){assertThat(data.cancelRestores(id)).isEqualTo(1);assertThat(data.fulfillmentStatus(part(id))).isEqualTo("CANCELLED");}else assertThat(data.fulfillmentStatus(part(id))).isEqualTo("PREPARING");
     }
 
     @Test
     void cancellationAfterStoreIsInactiveStillRestoresTheOriginalStockAndPreservesHistory() throws Exception {
-        long id=online();var before=state(id).get("order_items");jdbc.update("update stores set status='INACTIVE' where store_id=?",data.storeId("OS-THUDUC"));cancel(id);assertThat(data.orderStatus(id)).isEqualTo("CANCELLED");assertThat(data.cancelRestores(id)).isEqualTo(1);assertThat(state(id).get("order_items")).isEqualTo(before);
+        long id=online();var before=state(id).get("order_items");jdbc.update("update stores set status='INACTIVE' where store_id=?",data.storeId(WH_HCM));cancel(id);assertThat(data.orderStatus(id)).isEqualTo("CANCELLED");assertThat(data.cancelRestores(id)).isEqualTo(1);assertThat(state(id).get("order_items")).isEqualTo(before);
     }
 
     @Test
@@ -71,7 +71,7 @@ class Phase12HistoryHardeningDatabaseIntegrationTest extends V3RegressionTestSup
 
     @Test
     void stockOverflowRejectsCancellationAndRollsBackClosedPendingAttempt() throws Exception {
-        long id=online();jdbc.update("update store_products set quantity=2147483647 where store_product_id=?",data.storeProduct(SERUM,"OS-THUDUC"));unchanged(id,()->cancel(id),BadRequestException.class);assertThat(data.payment(data.attemptId(id))).containsEntry("status","PENDING");
+        long id=online();jdbc.update("update store_products set quantity=2147483647 where store_product_id=?",data.storeProduct(SERUM,WH_HCM));unchanged(id,()->cancel(id),BadRequestException.class);assertThat(data.payment(data.attemptId(id))).containsEntry("status","PENDING");
     }
 
     @Test
@@ -81,7 +81,7 @@ class Phase12HistoryHardeningDatabaseIntegrationTest extends V3RegressionTestSup
 
     @Test
     void concurrentCancellationsOfMultiItemOrdersWithOppositeItemOrderRestoreEverySnapshotExactlyOnce() throws Exception {
-        data.isolate(SERUM,"OS-THUDUC",20);data.isolate(SHAMPOO,"OS-THUDUC",20);long a=line(ALICE,SERUM,1,true),b=line(ALICE,SHAMPOO,1,false);long first=place(List.of(a,b)).orders().getFirst().orderId();a=line(ALICE,SHAMPOO,1,true);b=line(ALICE,SERUM,1,false);long second=place(List.of(a,b)).orders().getFirst().orderId();var r=race(()->{cancel(first);return null;},()->{cancel(second);return null;});assertThat(r).containsOnly("ok");assertThat(data.cancelRestores(first)).isEqualTo(2);assertThat(data.cancelRestores(second)).isEqualTo(2);assertThat(jdbc.queryForList("select quantity from store_products where store_product_id in (?,?)",Integer.class,data.storeProduct(SERUM,"OS-THUDUC"),data.storeProduct(SHAMPOO,"OS-THUDUC"))).containsOnly(20);
+        data.isolate(SERUM,WH_HCM,20);data.isolate(SHAMPOO,WH_HCM,20);long a=line(ALICE,SERUM,1,true),b=line(ALICE,SHAMPOO,1,false);long first=place(List.of(a,b)).orders().getFirst().orderId();a=line(ALICE,SHAMPOO,1,true);b=line(ALICE,SERUM,1,false);long second=place(List.of(a,b)).orders().getFirst().orderId();var r=race(()->{cancel(first);return null;},()->{cancel(second);return null;});assertThat(r).containsOnly("ok");assertThat(data.cancelRestores(first)).isEqualTo(2);assertThat(data.cancelRestores(second)).isEqualTo(2);assertThat(jdbc.queryForList("select quantity from store_products where store_product_id in (?,?)",Integer.class,data.storeProduct(SERUM,WH_HCM),data.storeProduct(SHAMPOO,WH_HCM))).containsOnly(20);
     }
 
     @Test
@@ -101,6 +101,6 @@ class Phase12HistoryHardeningDatabaseIntegrationTest extends V3RegressionTestSup
 
     @Test
     void adminStockEditMustLockBeforeLoadingQuantityToPreserveConcurrentMovementLedger() throws Exception {
-        long l=selected(20,1);long sp=data.storeProduct(SERUM,"OS-THUDUC");long start=count("select coalesce(max(movement_id),0) from inventory_movements");var req=new StoreProductRequest();req.setPrice(new BigDecimal("129000"));req.setStatus(ActiveStatus.ACTIVE);req.setQuantity(29);var r=race(()->stockService.updateStoreProduct(sp,req,ADMIN),()->{inventory.adjustStock(sp,24,ADMIN,"Concurrent inventory count");return null;});assertThat(r).containsOnly("ok");var rows=jdbc.queryForList("select * from inventory_movements where store_product_id=? and movement_id>? order by movement_id",sp,start);assertThat(rows).hasSize(2);assertThat(rows.get(0).get("quantity_before")).isEqualTo(20);assertThat(rows.get(1).get("quantity_before")).isEqualTo(rows.get(0).get("quantity_after"));assertThat(jdbc.queryForObject("select quantity from store_products where store_product_id=?",Integer.class,sp)).isEqualTo(rows.get(1).get("quantity_after"));
+        long l=selected(20,1);long sp=data.storeProduct(SERUM,WH_HCM);long start=count("select coalesce(max(movement_id),0) from inventory_movements");var req=new StoreProductRequest();req.setPrice(new BigDecimal("129000"));req.setStatus(ActiveStatus.ACTIVE);req.setQuantity(29);var r=race(()->stockService.updateStoreProduct(sp,req,ADMIN),()->{inventory.adjustStock(sp,24,ADMIN,"Concurrent inventory count");return null;});assertThat(r).containsOnly("ok");var rows=jdbc.queryForList("select * from inventory_movements where store_product_id=? and movement_id>? order by movement_id",sp,start);assertThat(rows).hasSize(2);assertThat(rows.get(0).get("quantity_before")).isEqualTo(20);assertThat(rows.get(1).get("quantity_before")).isEqualTo(rows.get(0).get("quantity_after"));assertThat(jdbc.queryForObject("select quantity from store_products where store_product_id=?",Integer.class,sp)).isEqualTo(rows.get(1).get("quantity_after"));
     }
 }

@@ -50,6 +50,19 @@
                     <div class="invalid-feedback" th:errors="*{openingHours}">Lỗi</div>
                 </div>
                 <div class="col-12 col-md-6">
+                    <label class="form-label" for="storeType">Loại cơ sở <span class="text-danger">*</span></label>
+                    <select class="form-select" th:field="*{storeType}" th:errorclass="is-invalid">
+                        <option value="RETAIL_STORE">Cửa hàng bán lẻ (nhận tại cửa hàng)</option>
+                        <option value="WAREHOUSE">Kho tổng (giao hàng tận nơi)</option>
+                    </select>
+                    <div class="invalid-feedback" th:errors="*{storeType}">Lỗi</div>
+                </div>
+                <div class="col-12 col-md-6">
+                    <label class="form-label" for="shippingRegion">Vùng giao hàng</label>
+                    <input type="text" class="form-control" th:field="*{shippingRegion}" th:errorclass="is-invalid" maxlength="30" placeholder="Ví dụ: SOUTH, CENTRAL, NORTH">
+                    <div class="invalid-feedback" th:errors="*{shippingRegion}">Lỗi</div>
+                </div>
+                <div class="col-12 col-md-6">
                     <div class="form-check form-switch">
                         <input type="checkbox" class="form-check-input" th:field="*{deliveryEnabled}">
                         <label class="form-check-label" for="deliveryEnabled1">Hỗ trợ giao hàng tận nơi</label>

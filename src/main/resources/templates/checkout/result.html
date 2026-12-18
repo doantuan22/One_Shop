@@ -638,11 +638,8 @@
             </span>
             <div>
                 <h1 class="success-title">Đặt hàng thành công!</h1>
-                <p class="success-desc" id="checkout-note" th:if="${param.success != null and orderCount == 1}">
-                    Đơn hàng của bạn đã được ghi nhận. Hệ thống đã xác lập <strong class="text-dark">một đơn hàng duy nhất</strong> và tự động phân bổ từ chi nhánh còn hàng để giao nhanh nhất đến bạn.
-                </p>
-                <p class="success-desc" id="checkout-note-split" th:if="${param.success != null and orderCount > 1}">
-                    Theo xác nhận của bạn, hệ thống đã tạo <strong class="text-dark" th:text="${orderCount}">2</strong> đơn hàng độc lập; mỗi đơn do một chi nhánh giao và thu tiền riêng khi nhận hàng.
+                <p class="success-desc" id="checkout-note" th:if="${param.success != null}">
+                    Đơn hàng của bạn đã được ghi nhận. Hệ thống đã xác lập <strong class="text-dark">một đơn hàng duy nhất</strong> từ một nguồn hàng để xử lý nhanh nhất đến bạn.
                 </p>
                 <p class="success-desc" th:if="${param.success == null}">Thông tin phiên đặt hàng của bạn.</p>
             </div>
@@ -746,16 +743,13 @@
                     <circle cx="5.5" cy="18.5" r="2.5"></circle>
                     <circle cx="18.5" cy="18.5" r="2.5"></circle>
                 </svg>
-                <span>Phần giao hàng (<span th:text="${order.fulfillments.size()}">2</span>)</span>
+                <span>Nguồn xuất hàng (<span th:text="${order.fulfillments.size()}">1</span>)</span>
             </div>
-            <p class="fulfillment-note" th:if="${order.fulfillments.size() > 1}">
-                Đây vẫn là <strong>một đơn hàng</strong>, được giao theo từng chi nhánh nên các phần có thể đến vào những thời điểm khác nhau.
-            </p>
-            <div class="fulfillment-item os-fulfillment" th:each="part, row : ${order.fulfillments}"
+            <div class="fulfillment-item os-fulfillment" th:each="part : ${order.fulfillments}"
                  th:attr="data-fulfillment-id=${part.fulfillmentId}, data-store-id=${part.storeId}">
                 <div class="fulfillment-item__head">
                     <span class="fulfillment-item__name">
-                        <em th:if="${order.fulfillments.size() > 1}" th:text="'Phần ' + ${row.count}">Phần 1</em><span th:text="${part.storeName}">OneShop Thủ Đức</span>
+                        <span th:text="${part.storeName}">Kho Tổng TP.HCM</span>
                     </span>
                     <span th:replace="~{staff/fulfillments/fragments :: status(${part.status})}"></span>
                 </div>

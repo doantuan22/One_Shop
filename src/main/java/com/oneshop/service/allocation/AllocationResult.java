@@ -7,25 +7,36 @@ import java.util.HexFormat;
 import java.util.List;
 
 /**
- * Outcome of an allocation. On success {@code stores} covers the whole demand and {@code failure} is null; on failure
- * {@code stores} is empty and {@code unfulfilledProductIds} names the SKUs that could not be covered.
+ * Outcome of a single-source allocation. On success {@code stores} has exactly one element covering the whole demand
+ * and {@code failure} is null; on failure {@code stores} is empty, {@code unfulfilledProductIds} names the missing
+ * SKUs, and {@code shortages} reports requested vs available quantities at the closest candidate source.
  */
 public record AllocationResult(List<StoreAllocation> stores, AllocationFailure failure,
-                               List<Long> unfulfilledProductIds) {
+                               List<Long> unfulfilledProductIds, List<AllocationShortage> shortages) {
+
+    public AllocationResult(List<StoreAllocation> stores, AllocationFailure failure,
+                            List<Long> unfulfilledProductIds) {
+        this(stores, failure, unfulfilledProductIds, List.of());
+    }
 
     public static AllocationResult success(List<StoreAllocation> stores) {
-        return new AllocationResult(List.copyOf(stores), null, List.of());
+        return new AllocationResult(List.copyOf(stores), null, List.of(), List.of());
     }
 
     public static AllocationResult failure(AllocationFailure failure, List<Long> unfulfilledProductIds) {
-        return new AllocationResult(List.of(), failure, List.copyOf(unfulfilledProductIds));
+        return new AllocationResult(List.of(), failure, List.copyOf(unfulfilledProductIds), List.of());
+    }
+
+    public static AllocationResult failure(AllocationFailure failure, List<Long> unfulfilledProductIds,
+                                           List<AllocationShortage> shortages) {
+        return new AllocationResult(List.of(), failure, List.copyOf(unfulfilledProductIds), List.copyOf(shortages));
     }
 
     public boolean success() {
         return failure == null;
     }
 
-    /** Number of Fulfillments the allocation will create. */
+    /** Number of Fulfillments the allocation will create (always 1 when successful). */
     public int fulfillmentCount() {
         return stores.size();
     }
@@ -34,11 +45,7 @@ public record AllocationResult(List<StoreAllocation> stores, AllocationFailure f
         return success() && stores.size() == 1;
     }
 
-    /**
-     * Deterministic fingerprint of "which Store supplies which SKU in which quantity". The preview hands it to the
-     * customer and place-order recomputes it: a different value means what the customer agreed to has changed and
-     * they must confirm again (this is also what makes the COD split consent specific).
-     */
+    /** Deterministic fingerprint of which source supplies which SKU in which quantity. */
     public String signature() {
         StringBuilder plain = new StringBuilder();
         for (StoreAllocation store : stores) {

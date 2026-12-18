@@ -194,7 +194,6 @@ public class CheckoutServiceImpl implements CheckoutService {
         BigDecimal fee = shippingFees.feePerOrder(type).orElse(null);
         int orderCount = 1;
         BigDecimal grandTotal = null;
-        boolean splitConsent = false;
         PromotionService.Applied applied = null;
         String promotionProblem = null;
         List<PromotionService.Option> promotionOptions = List.of();
@@ -212,22 +211,18 @@ public class CheckoutServiceImpl implements CheckoutService {
         } else {
             AllocationResult result = allocationService.preview(demands, type, pickupStoreId, suggestedAddress);
             if (!result.success()) {
-                problem = failureMessage(result, productNames(selection));
+                problem = failureMessage(result, productLabels(selection));
             } else {
                 plan = planOf(result, selection);
-                splitConsent = method == PaymentMethod.COD && type == FulfillmentType.DELIVERY
-                        && result.fulfillmentCount() > 1;
-                orderCount = splitConsent ? result.fulfillmentCount() : 1;
-                // the promotion takes off the goods only; the shipping fee of every Order is added after it
+                // The promotion takes off the goods only; shipping fee is added after it.
                 promotionOptions = promotionService.options(user.getId(), plan.itemsTotal());
                 PromotionService.Check check = promotionService.check(user.getId(), promotionCode, plan.itemsTotal());
                 applied = check.applied();
                 promotionProblem = check.problem();
                 discount = applied == null ? BigDecimal.ZERO : applied.discount();
                 if (fee != null) {
-                    grandTotal = plan.itemsTotal().subtract(discount).add(fee.multiply(BigDecimal.valueOf(orderCount)));
+                    grandTotal = plan.itemsTotal().subtract(discount).add(fee);
                 }
-                // the fingerprint covers the whole plan the customer is shown: who, what, from where, how, how much
                 plan = new AllocationPlanResponse(contextSignature(user.getId(), type, method, pickupStoreId,
                         suggestedAddress, demands, result, fee, orderCount, grandTotal,
                         applied == null ? null : applied.code(), discount),
@@ -236,7 +231,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         }
         return new CheckoutPreviewResponse(selection, receiverName, receiverPhone, suggestedAddress, type, method,
                 pickupStoreId, onlineEnabled, deliveryBlocked == null, deliveryBlocked, pickupStores, plan, problem,
-                fee, orderCount, grandTotal, splitConsent, paymentProperties.getPendingTimeoutMinutes(), applied,
+                fee, orderCount, grandTotal, paymentProperties.getPendingTimeoutMinutes(), applied,
                 promotionProblem, promotionOptions, discount);
     }
 
@@ -276,20 +271,36 @@ public class CheckoutServiceImpl implements CheckoutService {
         return null;
     }
 
-    private static Map<Long, String> productNames(CartResponse selection) {
+    private static Map<Long, String> productLabels(CartResponse selection) {
         return selection.items().stream().collect(Collectors.toMap(CartItemResponse::productId,
-                CartItemResponse::productName, (a, b) -> a));
+                item -> item.productName() + " [" + item.sku() + "]", (a, b) -> a));
     }
 
-    private static String failureMessage(AllocationResult result, Map<Long, String> names) {
-        String which = result.unfulfilledProductIds().stream().map(id -> "\"" + names.getOrDefault(id, "#" + id) + "\"")
+    private static String failureMessage(AllocationResult result, Map<Long, String> labels) {
+        if (!result.shortages().isEmpty()) {
+            String details = result.shortages().stream()
+                    .map(s -> "\"" + labels.getOrDefault(s.productId(), "#" + s.productId()) + "\" (cần "
+                            + s.requested() + ", còn " + s.available() + ")")
+                    .collect(Collectors.joining(", "));
+            return switch (result.failure()) {
+                case OUT_OF_STOCK -> "Nguồn hàng không đủ số lượng cho: " + details
+                        + ". Vui lòng giảm số lượng hoặc điều chỉnh giỏ hàng.";
+                case INSUFFICIENT_AT_PICKUP_STORE -> "Chi nhánh nhận hàng đã chọn không đủ: " + details
+                        + ". Vui lòng chọn chi nhánh khác, điều chỉnh giỏ hàng hoặc chuyển sang giao hàng.";
+                default -> "Hiện chưa có nguồn hàng phù hợp để phục vụ đơn này.";
+            };
+        }
+        String which = result.unfulfilledProductIds().stream()
+                .map(id -> "\"" + labels.getOrDefault(id, "#" + id) + "\"")
                 .collect(Collectors.joining(", "));
         return switch (result.failure()) {
-            case OUT_OF_STOCK -> "Hiện không đủ hàng (tổng các chi nhánh có thể giao) cho: " + which
-                    + ". Vui lòng giảm số lượng hoặc bỏ sản phẩm này khỏi lựa chọn.";
+            case OUT_OF_STOCK -> "Nguồn hàng không đủ cho: " + which
+                    + ". Vui lòng giảm số lượng hoặc điều chỉnh giỏ hàng.";
             case INSUFFICIENT_AT_PICKUP_STORE -> "Chi nhánh nhận hàng đã chọn không đủ: " + which
                     + ". Vui lòng chọn chi nhánh khác, điều chỉnh giỏ hàng hoặc chuyển sang giao hàng.";
-            case NO_ELIGIBLE_STORE -> "Hiện chưa có chi nhánh phù hợp để phục vụ đơn này.";
+            case NO_ELIGIBLE_STORE -> which.isEmpty()
+                    ? "Hiện chưa có nguồn hàng phù hợp để phục vụ đơn này."
+                    : "Hiện chưa có kho tổng hoặc chi nhánh phù hợp để phục vụ: " + which + ".";
             case NO_DEMAND -> "Vui lòng chọn ít nhất một sản phẩm để đặt hàng.";
         };
     }
@@ -337,63 +348,34 @@ public class CheckoutServiceImpl implements CheckoutService {
         LockedAllocation locked = allocationService.allocateForUpdate(demands, type, request.pickupStoreId(),
                 request.shippingAddress());
         AllocationResult plan = locked.result();
-        if (!plan.success()) {
-            Map<Long, String> names = lineByProduct.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
-                    entry -> entry.getValue().getProduct().getName()));
+        if (!plan.success() || !plan.singleStore()) {
+            Map<Long, String> labels = lineByProduct.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
+                    entry -> entry.getValue().getProduct().getName() + " [" + entry.getValue().getProduct().getSku() + "]"));
             throw new CheckoutConflictException(CheckoutConflictException.CODE_NOT_ALLOCATABLE,
-                    failureMessage(plan, names));
+                    plan.success() ? "Đơn hàng phải được xuất từ một nguồn cung ứng duy nhất."
+                            : failureMessage(plan, labels));
         }
 
-        // 4. What the customer confirmed must still be what will be created.
-        boolean split = method == PaymentMethod.COD && type == FulfillmentType.DELIVERY && plan.fulfillmentCount() > 1;
-        if (split && (!request.consentsToSplit() || !StringUtils.hasText(request.planSignature()))) {
-            throw new CheckoutConflictException(CheckoutConflictException.CODE_COD_SPLIT_CONSENT_REQUIRED,
-                    "Đơn thanh toán khi nhận hàng cần lấy từ " + plan.fulfillmentCount()
-                            + " chi nhánh. Bạn có thể chuyển sang thanh toán trực tuyến (một đơn), hoặc đồng ý tách "
-                            + "thành " + plan.fulfillmentCount() + " đơn độc lập, mỗi đơn thu tiền riêng.");
-        }
+        // 4. What the customer confirmed must still be what will be created (always 1 Order, 1 Fulfillment, 1 fee).
         BigDecimal fee = shippingFees.feePerOrder(type).orElseThrow(this::deliveryPolicyPending);
-
-        // 5. Orders: one for everything, or (consented COD split) one per Store.
-        List<List<StoreAllocation>> groups = new ArrayList<>();
-        if (split) {
-            plan.stores().forEach(store -> groups.add(List.of(store)));
-        } else {
-            groups.add(plan.stores());
+        StoreAllocation allocation = plan.stores().getFirst();
+        BigDecimal goodsTotal = BigDecimal.ZERO;
+        for (AllocatedLine line : allocation.lines()) {
+            BigDecimal unitPrice = lineByProduct.get(line.productId()).getProduct().getPrice();
+            goodsTotal = goodsTotal.add(unitPrice.multiply(BigDecimal.valueOf(line.quantity())));
         }
-        Map<Long, BigDecimal> priceByProduct = lineByProduct.entrySet().stream().collect(Collectors.toMap(
-                Map.Entry::getKey, entry -> entry.getValue().getProduct().getPrice()));
-        List<BigDecimal> orderGoods = new ArrayList<>();
-        for (List<StoreAllocation> group : groups) {
-            BigDecimal items = BigDecimal.ZERO;
-            for (StoreAllocation store : group) {
-                for (AllocatedLine line : store.lines()) {
-                    items = items.add(priceByProduct.get(line.productId()).multiply(BigDecimal.valueOf(line.quantity())));
-                }
-            }
-            orderGoods.add(items);
-        }
-        BigDecimal goodsTotal = orderGoods.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        // 4b. The ONE promotion code of this checkout (a COD split spends a single use): locked last, decided again
-        // with the goods of this very checkout. The discount comes off the goods, never off the shipping fee.
+        // 4b. The ONE promotion code of this checkout: locked last, evaluated against the goods total.
         PromotionService.Evaluation promotion = promotionService.lockAndEvaluate(user, request.promotionCode(), goodsTotal);
         BigDecimal discount = promotion == null ? BigDecimal.ZERO : promotion.discount();
-        List<BigDecimal> orderDiscounts = PromotionCalculator.allocate(discount, orderGoods);
-        List<BigDecimal> orderTotals = new ArrayList<>();
-        BigDecimal sessionTotal = BigDecimal.ZERO;
-        for (int i = 0; i < groups.size(); i++) {
-            BigDecimal total = orderGoods.get(i).subtract(orderDiscounts.get(i)).add(fee);
-            orderTotals.add(total);
-            sessionTotal = sessionTotal.add(total);
-        }
+        BigDecimal sessionTotal = goodsTotal.subtract(discount).add(fee);
         if (request.expectedTotal() != null && request.expectedTotal().compareTo(sessionTotal) != 0) {
             throw new CheckoutConflictException(CheckoutConflictException.CODE_TOTAL_CHANGED,
                     "Tổng tiền đã thay đổi so với lúc bạn xem (giá hoặc phí cập nhật). Vui lòng kiểm tra và xác nhận lại.");
         }
         if (StringUtils.hasText(request.planSignature())) {
             String current = contextSignature(user.getId(), type, method, request.pickupStoreId(),
-                    request.shippingAddress(), demands, plan, fee, groups.size(), sessionTotal,
+                    request.shippingAddress(), demands, plan, fee, 1, sessionTotal,
                     promotion == null ? null : promotion.promotion().getCode(), discount);
             if (!current.equals(request.planSignature())) {
                 throw new CheckoutConflictException(CheckoutConflictException.CODE_PLAN_CHANGED,
@@ -411,10 +393,8 @@ public class CheckoutServiceImpl implements CheckoutService {
         if (promotion != null) {
             promotionService.commitUse(promotion, user, session);
         }
-        for (int i = 0; i < groups.size(); i++) {
-            createOrder(session, user, request, groups.get(i), orderTotals.get(i), fee, lineByProduct, locked,
-                    orderDiscounts.get(i), promotion == null ? null : promotion.promotion().getCode());
-        }
+        createOrder(session, user, request, allocation, sessionTotal, fee, lineByProduct, locked,
+                discount, promotion == null ? null : promotion.promotion().getCode());
 
         // 6. Only the lines that were checked out leave the cart.
         cartItemRepository.deleteAll(lines);
@@ -424,18 +404,16 @@ public class CheckoutServiceImpl implements CheckoutService {
     }
 
     private void createOrder(CheckoutSession session, User user, PlaceOrderRequest request,
-                             List<StoreAllocation> stores, BigDecimal total, BigDecimal fee,
+                             StoreAllocation allocation, BigDecimal total, BigDecimal fee,
                              Map<Long, CartItem> lineByProduct, LockedAllocation locked, BigDecimal orderDiscount,
                              String promotionCode) {
         PaymentMethod method = request.paymentMethod();
-        boolean single = stores.size() == 1;
-        Store onlyStore = single ? locked.lockedStoreProducts()
-                .get(stores.get(0).lines().get(0).storeProductId()).getStore() : null;
+        Store onlyStore = locked.lockedStoreProducts()
+                .get(allocation.lines().get(0).storeProductId()).getStore();
 
         Order order = new Order();
         order.setCheckoutSession(session);
         order.setUser(user);
-        // legacy column: kept for the single-Store case so V2 readers keep working; never an authorization source
         order.setStore(onlyStore);
         order.setFulfillmentType(request.fulfillmentType());
         order.setPaymentMethod(method);
@@ -455,46 +433,43 @@ public class CheckoutServiceImpl implements CheckoutService {
         orderRepository.save(order);
 
         // the Order discount is shared between its lines in proportion to their value, to the exact VND
-        List<AllocatedLine> allLines = stores.stream().flatMap(store -> store.lines().stream()).toList();
+        List<AllocatedLine> allLines = allocation.lines();
         List<BigDecimal> lineDiscounts = PromotionCalculator.allocate(orderDiscount, allLines.stream()
                 .map(line -> lineByProduct.get(line.productId()).getProduct().getPrice()
                         .multiply(BigDecimal.valueOf(line.quantity()))).toList());
         int lineNo = 0;
 
-        for (StoreAllocation allocation : stores) {
-            Store store = locked.lockedStoreProducts().get(allocation.lines().get(0).storeProductId()).getStore();
-            OrderFulfillment fulfillment = new OrderFulfillment();
-            fulfillment.setOrder(order);
-            fulfillment.setStore(store);
-            fulfillment.setFulfillmentType(request.fulfillmentType());
-            fulfillment.setStatus(OrderFulfillmentStatus.CONFIRMED);
-            fulfillmentRepository.save(fulfillment);
+        OrderFulfillment fulfillment = new OrderFulfillment();
+        fulfillment.setOrder(order);
+        fulfillment.setStore(onlyStore);
+        fulfillment.setFulfillmentType(request.fulfillmentType());
+        fulfillment.setStatus(OrderFulfillmentStatus.CONFIRMED);
+        fulfillmentRepository.save(fulfillment);
 
-            for (AllocatedLine line : allocation.lines()) {
-                StoreProduct storeProduct = locked.lockedStoreProducts().get(line.storeProductId());
-                Product product = lineByProduct.get(line.productId()).getProduct();
-                OrderItem item = new OrderItem();
-                item.setOrder(order);
-                item.setFulfillment(fulfillment);
-                item.setStoreProduct(storeProduct);
-                item.setProductName(product.getName());
-                item.setUnitPrice(product.getPrice());
-                item.setQuantity(line.quantity());
-                item.setSubtotal(product.getPrice().multiply(BigDecimal.valueOf(line.quantity())));
-                item.setDiscountAmount(lineDiscounts.get(lineNo++));
-                orderItemRepository.save(item);
-                // stock leaves the StoreProduct now, with an ORDER movement; no reservation, no later deduction
-                inventoryService.deductForOrder(storeProduct, line.quantity(), order);
-            }
-
-            OrderFulfillmentStatusHistory fulfillmentEntry = new OrderFulfillmentStatusHistory();
-            fulfillmentEntry.setFulfillment(fulfillment);
-            fulfillmentEntry.setOldStatus(null);
-            fulfillmentEntry.setNewStatus(OrderFulfillmentStatus.CONFIRMED);
-            fulfillmentEntry.setChangedBy(null);
-            fulfillmentEntry.setNote(NOTE_FULFILLMENT);
-            fulfillmentHistoryRepository.save(fulfillmentEntry);
+        for (AllocatedLine line : allLines) {
+            StoreProduct storeProduct = locked.lockedStoreProducts().get(line.storeProductId());
+            Product product = lineByProduct.get(line.productId()).getProduct();
+            OrderItem item = new OrderItem();
+            item.setOrder(order);
+            item.setFulfillment(fulfillment);
+            item.setStoreProduct(storeProduct);
+            item.setProductName(product.getName());
+            item.setUnitPrice(product.getPrice());
+            item.setQuantity(line.quantity());
+            item.setSubtotal(product.getPrice().multiply(BigDecimal.valueOf(line.quantity())));
+            item.setDiscountAmount(lineDiscounts.get(lineNo++));
+            orderItemRepository.save(item);
+            // stock leaves the StoreProduct now, with an ORDER movement; no reservation, no later deduction
+            inventoryService.deductForOrder(storeProduct, line.quantity(), order);
         }
+
+        OrderFulfillmentStatusHistory fulfillmentEntry = new OrderFulfillmentStatusHistory();
+        fulfillmentEntry.setFulfillment(fulfillment);
+        fulfillmentEntry.setOldStatus(null);
+        fulfillmentEntry.setNewStatus(OrderFulfillmentStatus.CONFIRMED);
+        fulfillmentEntry.setChangedBy(null);
+        fulfillmentEntry.setNote(NOTE_FULFILLMENT);
+        fulfillmentHistoryRepository.save(fulfillmentEntry);
 
         OrderStatusHistory entry = new OrderStatusHistory();
         entry.setOrder(order);

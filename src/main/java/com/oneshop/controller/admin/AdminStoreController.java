@@ -59,6 +59,7 @@ public class AdminStoreController {
     @GetMapping("/new")
     public String createForm(Model model) {
         model.addAttribute("form", new StoreRequest());
+        model.addAttribute("storeTypes", com.oneshop.entity.StoreType.values());
         model.addAttribute("editId", null);
         return FORM_VIEW;
     }
@@ -74,10 +75,13 @@ public class AdminStoreController {
         form.setArea(store.area());
         form.setPhone(store.phone());
         form.setOpeningHours(store.openingHours());
+        form.setStoreType(store.storeType());
+        form.setShippingRegion(store.shippingRegion());
         form.setDeliveryEnabled(store.deliveryEnabled());
         form.setPickupEnabled(store.pickupEnabled());
         form.setStatus(store.status());
         model.addAttribute("form", form);
+        model.addAttribute("storeTypes", com.oneshop.entity.StoreType.values());
         model.addAttribute("editId", id);
         return FORM_VIEW;
     }
@@ -92,6 +96,7 @@ public class AdminStoreController {
                 FormErrors.reject(bindingResult, ex);
             }
         }
+        model.addAttribute("storeTypes", com.oneshop.entity.StoreType.values());
         model.addAttribute("editId", null);
         return FORM_VIEW;
     }
@@ -107,6 +112,7 @@ public class AdminStoreController {
                 FormErrors.reject(bindingResult, ex);
             }
         }
+        model.addAttribute("storeTypes", com.oneshop.entity.StoreType.values());
         model.addAttribute("editId", id);
         return FORM_VIEW;
     }

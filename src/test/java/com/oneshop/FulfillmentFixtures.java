@@ -32,6 +32,8 @@ final class FulfillmentFixtures {
 
     static final String ALICE = "khachhang1@example.com";
     static final String BOB = "khachhang2@example.com";
+    static final String WH_HCM = "WH-HCM";
+    static final String STAFF_WH = "staff.whhcm@example.com";
     static final String STAFF_THUDUC = "staff.thuduc@example.com";
     static final String STAFF_GOVAP = "staff.govap@example.com";
     static final String STAFF_QUAN7 = "staff.quan7@example.com";
@@ -167,12 +169,12 @@ final class FulfillmentFixtures {
         return cartId(email, sku);
     }
 
-    /** One COD DELIVERY Order of one Store with one line. Returns the Order id. */
+    /** One COD DELIVERY Order from {@code storeCode} (must be an ACTIVE WAREHOUSE). */
     long codDelivery(String storeCode, String sku, int quantity) {
         isolate(sku, storeCode, quantity + 20);
         long line = addToCart(ALICE, sku, quantity);
         return place(ALICE, new PlaceOrderRequest(List.of(line), FulfillmentType.DELIVERY, PaymentMethod.COD,
-                "Người Nhận", "0912345678", ADDRESS, null, false, null, null));
+                "Người Nhận", "0912345678", ADDRESS, null, null, null));
     }
 
     /** One STORE_PICKUP Order paid at the Store. */
@@ -180,7 +182,7 @@ final class FulfillmentFixtures {
         isolate(sku, storeCode, quantity + 20);
         long line = addToCart(ALICE, sku, quantity);
         return place(ALICE, new PlaceOrderRequest(List.of(line), FulfillmentType.STORE_PICKUP,
-                PaymentMethod.PAY_AT_STORE, "Người Nhận", "0912345678", null, storeId(storeCode), false, null, null));
+                PaymentMethod.PAY_AT_STORE, "Người Nhận", "0912345678", null, storeId(storeCode), null, null));
     }
 
     /** One ONLINE STORE_PICKUP Order (PENDING_PAYMENT until {@link #markPaid}). */
@@ -188,17 +190,69 @@ final class FulfillmentFixtures {
         isolate(sku, storeCode, quantity + 20);
         long line = addToCart(ALICE, sku, quantity);
         return place(ALICE, new PlaceOrderRequest(List.of(line), FulfillmentType.STORE_PICKUP, PaymentMethod.ONLINE,
-                "Người Nhận", "0912345678", null, storeId(storeCode), false, null, null));
+                "Người Nhận", "0912345678", null, storeId(storeCode), null, null));
     }
 
-    /** One ONLINE DELIVERY Order whose two lines come from two Stores (PENDING_PAYMENT until {@link #markPaid}). */
+    /**
+     * Historical V3-shape fixture: one ONLINE DELIVERY Order with TWO Store Fulfillments (used by downstream
+     * return/refund/review/exception tests on legacy multi-fulfillment data; new checkouts are single-source).
+     */
     long onlineTwoStores(String storeA, String skuA, String storeB, String skuB) {
-        isolate(skuA, storeA, 20);
-        isolate(skuB, storeB, 20);
-        long first = addToCart(ALICE, skuA, 1);
-        long second = addMore(ALICE, skuB, 1);
-        return place(ALICE, new PlaceOrderRequest(List.of(first, second), FulfillmentType.DELIVERY,
-                PaymentMethod.ONLINE, "Người Nhận", "0912345678", ADDRESS, null, false, null, null));
+        return createLegacySplitOrder(storeA, skuA, 1, 20, storeB, skuB, 1, 20);
+    }
+
+    private long createLegacySplitOrder(String storeA, String skuA, int qA, int initQtyA,
+                                        String storeB, String skuB, int qB, int initQtyB) {
+        long spA = spIdEnsured(skuA, storeA);
+        long spB = spIdEnsured(skuB, storeB);
+        jdbc.update("update store_products set quantity = ?, reserved_quantity = 0, status = 'ACTIVE' where store_product_id = ?",
+                initQtyA, spA);
+        jdbc.update("update store_products set quantity = ?, reserved_quantity = 0, status = 'ACTIVE' where store_product_id = ?",
+                initQtyB, spB);
+
+        long spWhA = spIdEnsured(skuA, WH_HCM);
+        int whQtyBefore = quantityAt(skuA, WH_HCM);
+        if (whQtyBefore < qA) {
+            jdbc.update("update store_products set quantity = ?, reserved_quantity = 0, status = 'ACTIVE' where store_product_id = ?",
+                    qA + 20, spWhA);
+        }
+        long orderId = codDelivery(WH_HCM, skuA, qA);
+        long f1 = onlyFulfillment(orderId);
+        // Restore WH_HCM stock and remove temporary warehouse ORDER movement
+        jdbc.update("delete from inventory_movements where reference_order_id = ?", orderId);
+        jdbc.update("update store_products set quantity = quantity + ? where store_product_id = ?", qA, spWhA);
+
+        jdbc.update("update orders set store_id = null, payment_method = 'ONLINE', order_status = 'PENDING_PAYMENT' where order_id = ?", orderId);
+        jdbc.update("update order_status_history set new_status = 'PENDING_PAYMENT', note = 'Tạo đơn ONLINE legacy fixture' where order_id = ?", orderId);
+        jdbc.update("update order_fulfillments set store_id = ? where fulfillment_id = ?", storeId(storeA), f1);
+        jdbc.update("update order_items set store_product_id = ? where fulfillment_id = ?", spA, f1);
+        jdbc.update("insert into inventory_movements (store_product_id, type, quantity_change, quantity_before, quantity_after, reference_order_id, note) "
+                + "values (?, 'ORDER', ?, ?, ?, ?, 'Legacy fixture part 1')", spA, -qA, initQtyA, initQtyA - qA, orderId);
+        jdbc.update("update store_products set quantity = ? where store_product_id = ?", initQtyA - qA, spA);
+
+        java.math.BigDecimal priceB = jdbc.queryForObject("select price from products where sku = ?", java.math.BigDecimal.class, skuB);
+        String nameB = jdbc.queryForObject("select name from products where sku = ?", String.class, skuB);
+        java.math.BigDecimal subB = priceB.multiply(java.math.BigDecimal.valueOf(qB));
+        jdbc.update("insert into order_fulfillments (order_id, store_id, fulfillment_type, status) values (?, ?, 'DELIVERY', 'CONFIRMED')",
+                orderId, storeId(storeB));
+        long f2 = jdbc.queryForObject("select max(fulfillment_id) from order_fulfillments where order_id = ?", Long.class, orderId);
+        jdbc.update("insert into order_fulfillment_status_history (fulfillment_id, old_status, new_status, changed_by_user_id, note) values (?, null, 'CONFIRMED', null, 'Fixture part 2')",
+                f2);
+        jdbc.update("insert into order_items (order_id, fulfillment_id, store_product_id, product_name, unit_price, quantity, subtotal, discount_amount) values (?, ?, ?, ?, ?, ?, ?, 0)",
+                orderId, f2, spB, nameB, priceB, qB, subB);
+        jdbc.update("insert into inventory_movements (store_product_id, type, quantity_change, quantity_before, quantity_after, reference_order_id, note) "
+                + "values (?, 'ORDER', ?, ?, ?, ?, 'Legacy fixture part 2')", spB, -qB, initQtyB, initQtyB - qB, orderId);
+        jdbc.update("update store_products set quantity = ? where store_product_id = ?", initQtyB - qB, spB);
+
+        jdbc.update("update orders set total_amount = total_amount + ? where order_id = ?", subB, orderId);
+        jdbc.update("insert into payments (order_id, method, provider, amount, status, refund_status, transaction_code) "
+                + "select order_id, 'ONLINE', 'MOCK', total_amount, 'PENDING', 'NONE', concat('MOCK-FIX-', order_id) from orders where order_id = ?", orderId);
+        return orderId;
+    }
+
+    private long spIdEnsured(String sku, String storeCode) {
+        ensureStoreProduct(sku, storeCode);
+        return storeProduct(sku, storeCode);
     }
 
     private long place(String email, PlaceOrderRequest request) {
@@ -210,15 +264,12 @@ final class FulfillmentFixtures {
     }
 
     /**
-     * One ONLINE DELIVERY Order whose single SKU is split between two Stores because neither holds the whole
-     * quantity (PENDING_PAYMENT until paid).
+     * Historical V3-shape fixture: one ONLINE DELIVERY Order whose single SKU spans two Fulfillments.
      */
     long onlineSplitSameSku(String sku, String storeA, int qtyA, String storeB, int qtyB, int requested) {
-        isolate(sku, storeA, qtyA);
-        stockAt(sku, storeB, qtyB);
-        long line = addToCart(ALICE, sku, requested);
-        return place(ALICE, new PlaceOrderRequest(List.of(line), FulfillmentType.DELIVERY, PaymentMethod.ONLINE,
-                "Người Nhận", "0912345678", ADDRESS, null, false, null, null));
+        int qA = Math.min(qtyA, requested);
+        int qB = requested - qA;
+        return createLegacySplitOrder(storeA, sku, qA, qtyA, storeB, sku, qB, qtyB);
     }
 
     /** Moves the creation time of an Order back, which is how a payment deadline is brought closer in tests. */

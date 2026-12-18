@@ -1,6 +1,7 @@
 package com.oneshop.dto.request;
 
 import com.oneshop.entity.ActiveStatus;
+import com.oneshop.entity.StoreType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -34,6 +35,12 @@ public class StoreRequest {
 
     @Size(max = 200, message = "Giờ mở cửa tối đa 200 ký tự")
     private String openingHours;
+
+    @NotNull(message = "Vui lòng chọn loại cơ sở")
+    private StoreType storeType = StoreType.RETAIL_STORE;
+
+    @Size(max = 30, message = "Vùng giao hàng tối đa 30 ký tự")
+    private String shippingRegion;
 
     private boolean deliveryEnabled = true;
 
@@ -96,6 +103,22 @@ public class StoreRequest {
 
     public void setOpeningHours(String openingHours) {
         this.openingHours = openingHours;
+    }
+
+    public StoreType getStoreType() {
+        return storeType;
+    }
+
+    public void setStoreType(StoreType storeType) {
+        this.storeType = storeType == null ? StoreType.RETAIL_STORE : storeType;
+    }
+
+    public String getShippingRegion() {
+        return shippingRegion;
+    }
+
+    public void setShippingRegion(String shippingRegion) {
+        this.shippingRegion = shippingRegion;
     }
 
     public boolean isDeliveryEnabled() {

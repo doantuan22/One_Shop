@@ -2,6 +2,7 @@ package com.oneshop.repository;
 
 import com.oneshop.entity.ActiveStatus;
 import com.oneshop.entity.Store;
+import com.oneshop.entity.StoreType;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -23,10 +24,17 @@ public interface StoreRepository extends JpaRepository<Store, Long> {
     /** A Store the Client may select: it must exist and be ACTIVE. */
     Optional<Store> findByIdAndStatus(Long id, ActiveStatus status);
 
+    Optional<Store> findByIdAndStatusAndStoreType(Long id, ActiveStatus status, StoreType storeType);
+
     List<Store> findByStatusOrderByProvinceCityAscAreaAscNameAsc(ActiveStatus status);
 
-    /** Every Store whatever its status (Store Finder, Admin). */
+    List<Store> findByStatusAndStoreTypeOrderByProvinceCityAscAreaAscNameAsc(ActiveStatus status, StoreType storeType);
+
+    /** Every Store whatever its status (Admin). */
     List<Store> findAllByOrderByProvinceCityAscAreaAscNameAsc();
+
+    /** Every Store of a given operational type whatever its status (Store Finder lists RETAIL_STORE only). */
+    List<Store> findByStoreTypeOrderByProvinceCityAscAreaAscNameAsc(StoreType storeType);
 
     /** Store Finder filter by province/city and area. */
     List<Store> findByStatusAndProvinceCityAndAreaOrderByName(ActiveStatus status, String provinceCity, String area);

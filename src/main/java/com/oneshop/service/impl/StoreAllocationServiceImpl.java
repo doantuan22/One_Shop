@@ -4,6 +4,9 @@ import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.ProductStatus;
 import com.oneshop.entity.Store;
 import com.oneshop.entity.StoreProduct;
+import com.oneshop.entity.StoreType;
+import com.oneshop.entity.VisibilityStatus;
+import com.oneshop.repository.CheckoutOfferRow;
 import com.oneshop.repository.StoreProductRepository;
 import com.oneshop.service.StoreAllocationService;
 import com.oneshop.service.allocation.AllocationDemand;
@@ -18,6 +21,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +48,7 @@ public class StoreAllocationServiceImpl implements StoreAllocationService {
             return AllocationResult.failure(AllocationFailure.NO_DEMAND, List.of());
         }
         List<StoreProduct> candidates = storeProductRepository.findCheckoutCandidatesByProductIds(productIds);
-        return allocate(demands, candidates, type, pickupStoreId, shippingAddress);
+        return allocateFromEntities(demands, candidates, type, pickupStoreId, shippingAddress);
     }
 
     @Override
@@ -58,9 +62,10 @@ public class StoreAllocationServiceImpl implements StoreAllocationService {
         Map<Long, Store> stores = new LinkedHashMap<>();
         candidates.forEach(sp -> stores.putIfAbsent(sp.getStore().getId(), sp.getStore()));
         return stores.values().stream()
-                .filter(Store::isPickupEnabled)
-                .sorted(java.util.Comparator.comparing(Store::getName).thenComparing(Store::getId))
-                .filter(store -> allocate(demands, candidates, FulfillmentType.STORE_PICKUP, store.getId(), null).success())
+                .filter(store -> store.isRetailStore() && store.isPickupEnabled())
+                .sorted(Comparator.comparing(Store::getName).thenComparing(Store::getId))
+                .filter(store -> allocateFromEntities(
+                        demands, candidates, FulfillmentType.STORE_PICKUP, store.getId(), null).success())
                 .toList();
     }
 
@@ -72,29 +77,53 @@ public class StoreAllocationServiceImpl implements StoreAllocationService {
         if (productIds.isEmpty()) {
             return new LockedAllocation(AllocationResult.failure(AllocationFailure.NO_DEMAND, List.of()), Map.of());
         }
-        // ids only (no entity is loaded), then one locking read in ascending id order: the rows seen from here on are
-        // the committed rows of this moment and nobody else can change them until this transaction ends.
-        List<Long> ids = storeProductRepository.findCheckoutCandidateIdsByProductIds(productIds);
+        // Step 1: pick ONE source using scalar projection only (no entities cached before lock).
+        List<CheckoutOfferRow> rows = storeProductRepository.findCheckoutOfferRowsByProductIds(productIds);
+        AllocationResult initial = allocateFromRows(demands, rows, type, pickupStoreId, shippingAddress);
+        if (!initial.success()) {
+            return new LockedAllocation(initial, Map.of());
+        }
+        // Step 2: lock ONLY the chosen store's store_products in ascending id order, then re-verify under lock.
+        Long chosenStoreId = initial.stores().getFirst().storeId();
         Map<Long, StoreProduct> locked = new LinkedHashMap<>();
-        if (!ids.isEmpty()) {
-            for (StoreProduct storeProduct : storeProductRepository.findAllByIdForUpdate(ids)) {
-                locked.put(storeProduct.getId(), storeProduct);
-            }
+        for (StoreProduct storeProduct : storeProductRepository.findByStoreIdAndProductIdInForUpdate(chosenStoreId, productIds)) {
+            locked.put(storeProduct.getId(), storeProduct);
         }
         List<StoreProduct> stillSellable = locked.values().stream()
-                .filter(sp -> sp.isActive() && sp.getStore().isActive()
-                        && sp.getProduct().getStatus() == ProductStatus.ACTIVE)
+                .filter(sp -> sp.isActive()
+                        && sp.getStore().isActive()
+                        && sp.getProduct().getStatus() == ProductStatus.ACTIVE
+                        && sp.getProduct().getCategory().getStatus() == VisibilityStatus.ACTIVE
+                        && sp.getProduct().getBrand().getStatus() == VisibilityStatus.ACTIVE)
                 .toList();
-        return new LockedAllocation(allocate(demands, stillSellable, type, pickupStoreId, shippingAddress), locked);
+        return new LockedAllocation(
+                allocateFromEntities(demands, stillSellable, type, pickupStoreId, shippingAddress), locked);
     }
 
-    private AllocationResult allocate(Collection<AllocationDemand> demands, List<StoreProduct> candidates,
-                                      FulfillmentType type, Long pickupStoreId, String shippingAddress) {
+    private AllocationResult allocateFromRows(Collection<AllocationDemand> demands, List<CheckoutOfferRow> rows,
+                                              FulfillmentType type, Long pickupStoreId, String shippingAddress) {
+        List<StockOffer> offers = rows.stream()
+                .filter(row -> servesFulfillment(row.storeType(), row.deliveryEnabled(), row.pickupEnabled(),
+                        true, type, shippingAddress))
+                .map(row -> new StockOffer(row.storeProductId(), row.storeId(), row.productId(),
+                        row.availableQuantity()))
+                .toList();
+        return runAllocation(demands, offers, type, pickupStoreId);
+    }
+
+    private AllocationResult allocateFromEntities(Collection<AllocationDemand> demands, List<StoreProduct> candidates,
+                                                  FulfillmentType type, Long pickupStoreId, String shippingAddress) {
         List<StockOffer> offers = candidates.stream()
-                .filter(sp -> servesFulfillment(sp.getStore(), type, shippingAddress))
+                .filter(sp -> servesFulfillment(sp.getStore().getStoreType(), sp.getStore().isDeliveryEnabled(),
+                        sp.getStore().isPickupEnabled(), sp.getStore().isActive(), type, shippingAddress))
                 .map(sp -> new StockOffer(sp.getId(), sp.getStore().getId(), sp.getProduct().getId(),
                         sp.getAvailableQuantity()))
                 .toList();
+        return runAllocation(demands, offers, type, pickupStoreId);
+    }
+
+    private static AllocationResult runAllocation(Collection<AllocationDemand> demands, List<StockOffer> offers,
+                                                  FulfillmentType type, Long pickupStoreId) {
         if (type == FulfillmentType.STORE_PICKUP) {
             if (pickupStoreId == null) {
                 return AllocationResult.failure(AllocationFailure.NO_ELIGIBLE_STORE, List.of());
@@ -104,11 +133,12 @@ public class StoreAllocationServiceImpl implements StoreAllocationService {
         return AllocationEngine.allocate(demands, offers);
     }
 
-    private boolean servesFulfillment(Store store, FulfillmentType type, String shippingAddress) {
+    private boolean servesFulfillment(StoreType storeType, boolean deliveryEnabled, boolean pickupEnabled,
+                                      boolean active, FulfillmentType type, String shippingAddress) {
         if (type == FulfillmentType.STORE_PICKUP) {
-            return store.isPickupEnabled();
+            return active && storeType == StoreType.RETAIL_STORE && pickupEnabled;
         }
-        return store.isDeliveryEnabled() && areaPolicy.canServe(store, shippingAddress);
+        return areaPolicy.canServe(active, storeType, deliveryEnabled, shippingAddress);
     }
 
     private static List<Long> productIds(Collection<AllocationDemand> demands) {

@@ -74,7 +74,7 @@ class RepositoryHardeningDatabaseIntegrationTest extends V3RegressionTestSupport
 
     @Test void stockAdjustmentBelowLegacyReservationIsABusinessRefusal() {
         selected(10, 1);
-        long id = data.storeProduct(SERUM, "OS-THUDUC");
+        long id = data.storeProduct(SERUM, WH_HCM);
         jdbc.update("update store_products set reserved_quantity=2 where store_product_id=?", id);
         var before = jdbc.queryForList("select * from store_products where store_product_id=?", id);
         long movements = count("select count(*) from inventory_movements");

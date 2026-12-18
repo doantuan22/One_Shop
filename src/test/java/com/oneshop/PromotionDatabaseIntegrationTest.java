@@ -166,8 +166,12 @@ class PromotionDatabaseIntegrationTest {
 
     /** The two-Store online cart (SERUM at Thu Duc + SHAMPOO at Go Vap): the ids of its two lines. */
     private List<Long> twoStoreCart(String email) {
-        data.isolate(SERUM, "OS-THUDUC", 20);
-        data.isolate(SHAMPOO, "OS-GOVAP", 20);
+        return twoLineWarehouseCart(email);
+    }
+
+    private List<Long> twoLineWarehouseCart(String email) {
+        data.isolate(SERUM, FulfillmentFixtures.WH_HCM, 20);
+        data.isolate(SHAMPOO, FulfillmentFixtures.WH_HCM, 20);
         long first = cartLine(email, SERUM, 1, true);
         long second = cartLine(email, SHAMPOO, 1, false);
         return List.of(first, second);
@@ -176,7 +180,7 @@ class PromotionDatabaseIntegrationTest {
     private CheckoutResultResponse place(String email, List<Long> lines, FulfillmentType type, PaymentMethod method,
                                          String code) {
         return checkout.placeOrder(email, new PlaceOrderRequest(lines, type, method, "Người Nhận", "0912345678",
-                type == FulfillmentType.DELIVERY ? ADDRESS : null, null, false, null, null, code));
+                type == FulfillmentType.DELIVERY ? ADDRESS : null, null, null, null, code));
     }
 
     @Test
@@ -205,7 +209,7 @@ class PromotionDatabaseIntegrationTest {
     }
 
     private long onlineOrder(String email, String code) {
-        return place(email, twoStoreCart(email), FulfillmentType.DELIVERY, PaymentMethod.ONLINE, code).orders().get(0).orderId();
+        return place(email, twoLineWarehouseCart(email), FulfillmentType.DELIVERY, PaymentMethod.ONLINE, code).orders().get(0).orderId();
     }
 
     private BigDecimal money(String sql, Object... args) {
@@ -371,50 +375,37 @@ class PromotionDatabaseIntegrationTest {
         assertThat(jdbc.queryForObject("select count(*) from promotion_usages u join promotions p on p.promotion_id = "
                 + "u.promotion_id where p.code = ? and u.released_at is not null", Integer.class, code)).isEqualTo(1);
         // the one-use-per-customer limit no longer counts the cancelled order
-        List<Long> again = twoStoreCart(ALICE);
+        List<Long> again = twoLineWarehouseCart(ALICE);
         assertThat(checkout.preview(ALICE, again, FulfillmentType.DELIVERY, PaymentMethod.ONLINE, null, ADDRESS, code)
                 .appliedPromotion()).isNotNull();
     }
 
     @Test
-    @DisplayName("PROMO-06 a COD order split over two Stores spends ONE use, shares the discount exactly, and is released only when BOTH Orders are cancelled")
-    void codSplitSpendsOneUse() {
+    @DisplayName("PROMO-06 a COD multi-SKU order spends ONE use, allocates item discounts, and releases on cancel")
+    void codSingleOrderSpendsOneUse() {
         String code = promo("FIXED", 40001, null, 0, 10, 1, null, null, "ACTIVE");
-        data.isolate(SERUM, "OS-THUDUC", 2);
-        data.stockAt(SERUM, "OS-GOVAP", 2);
-        long line = cartLine(ALICE, SERUM, 4, true);
-        CheckoutPreviewResponse preview = checkout.preview(ALICE, List.of(line), FulfillmentType.DELIVERY, PaymentMethod.COD,
+        List<Long> lines = twoLineWarehouseCart(ALICE);
+        CheckoutPreviewResponse preview = checkout.preview(ALICE, lines, FulfillmentType.DELIVERY, PaymentMethod.COD,
                 null, ADDRESS, code);
-        assertThat(preview.splitConsentRequired()).isTrue();
-        assertThat(preview.orderCount()).isEqualTo(2);
+        assertThat(preview.orderCount()).isEqualTo(1);
 
-        CheckoutResultResponse result = checkout.placeOrder(ALICE, new PlaceOrderRequest(List.of(line), FulfillmentType.DELIVERY,
-                PaymentMethod.COD, "Người Nhận", "0912345678", ADDRESS, null, true, preview.plan().signature(),
+        CheckoutResultResponse result = checkout.placeOrder(ALICE, new PlaceOrderRequest(lines, FulfillmentType.DELIVERY,
+                PaymentMethod.COD, "Người Nhận", "0912345678", ADDRESS, null, preview.plan().signature(),
                 preview.grandTotal(), code));
 
-        assertThat(result.orders()).hasSize(2);
+        assertThat(result.orders()).hasSize(1);
         assertThat(used(code)).as("one use for the whole checkout").isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from promotion_usages", Integer.class)).isEqualTo(1);
-        BigDecimal discounts = BigDecimal.ZERO;
-        for (var summary : result.orders()) {
-            long id = summary.orderId();
-            BigDecimal share = money("select discount_amount from orders where order_id = ?", id);
-            discounts = discounts.add(share);
-            assertThat(money("select total_amount from orders where order_id = ?", id))
-                    .isEqualByComparingTo(goods(id).subtract(share).add(new BigDecimal("30000")));
-            assertThat(money("select coalesce(sum(discount_amount), 0) from order_items where order_id = ?", id)).isEqualByComparingTo(share);
-        }
-        assertThat(discounts).as("the shares add up to the whole discount").isEqualByComparingTo("40001");
+        long id = result.orders().get(0).orderId();
+        BigDecimal share = money("select discount_amount from orders where order_id = ?", id);
+        assertThat(share).isEqualByComparingTo("40001");
+        assertThat(money("select total_amount from orders where order_id = ?", id))
+                .isEqualByComparingTo(goods(id).subtract(share).add(new BigDecimal("30000")));
+        assertThat(money("select coalesce(sum(discount_amount), 0) from order_items where order_id = ?", id)).isEqualByComparingTo(share);
         assertThat(result.totalAmount()).isEqualByComparingTo(preview.grandTotal());
 
         asCustomer(ALICE, () -> {
-            customerOrders.cancelOrder(ALICE, result.orders().get(0).orderId());
-            return null;
-        });
-        assertThat(used(code)).as("one Order is still alive").isEqualTo(1);
-        assertThat(usageStatus(code)).isEqualTo("USED");
-        asCustomer(ALICE, () -> {
-            customerOrders.cancelOrder(ALICE, result.orders().get(1).orderId());
+            customerOrders.cancelOrder(ALICE, id);
             return null;
         });
         assertThat(used(code)).isZero();
@@ -437,8 +428,7 @@ class PromotionDatabaseIntegrationTest {
         jdbc.update("update payments set status = 'SUCCESS', paid_at = current_timestamp(6) where order_id = ?", order);
         data.markPaid(order);
         jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
-        completeDelivery(STAFF_THUDUC, data.fulfillmentOf(order, "OS-THUDUC"));
-        completeDelivery(STAFF_GOVAP, data.fulfillmentOf(order, "OS-GOVAP"));
+        completeDelivery(FulfillmentFixtures.STAFF_WH, data.fulfillmentOf(order, FulfillmentFixtures.WH_HCM));
         assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
         BigDecimal paid = money("select amount from payments where order_id = ? and status = 'SUCCESS'", order);
         BigDecimal net = goods(order).subtract(money("select discount_amount from orders where order_id = ?", order));
@@ -467,12 +457,15 @@ class PromotionDatabaseIntegrationTest {
     @Test
     @DisplayName("PROMO-08 an undeliverable part is refunded its DISCOUNTED goods: collected - refunded = the delivered part + the shipping fee")
     void undeliverablePartRefundsTheDiscountedGoods() {
-        String code = open("FIXED", 30000, null, 0, 10);
-        long order = onlineOrder(ALICE, code);
-        data.markPaid(order);
-        jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
+        long order = data.onlineTwoStores("OS-THUDUC", SERUM, "OS-GOVAP", SHAMPOO);
         long thuDuc = data.fulfillmentOf(order, "OS-THUDUC");
         long goVap = data.fulfillmentOf(order, "OS-GOVAP");
+        // Apply proportional discount (30.000 total) on the legacy 2-fulfillment fixture to verify discounted partial refund math.
+        jdbc.update("update order_items set discount_amount = 15000 where order_id = ?", order);
+        jdbc.update("update orders set discount_amount = 30000, total_amount = total_amount - 30000 where order_id = ?", order);
+        jdbc.update("update payments set amount = (select total_amount from orders where order_id = ?) where order_id = ?", order, order);
+        data.markPaid(order);
+        jdbc.update("update payments set refund_status = 'NONE' where order_id = ?", order);
         completeDelivery(STAFF_GOVAP, goVap);
         for (FulfillmentAction step : List.of(FulfillmentAction.PREPARE, FulfillmentAction.PACK, FulfillmentAction.SHIP)) {
             data.asStaff(STAFF_THUDUC, () -> staff.perform(thuDuc, step, step == FulfillmentAction.SHIP ? "TRK-" + thuDuc : null));
@@ -581,7 +574,7 @@ class PromotionDatabaseIntegrationTest {
     @DisplayName("PROMO-11 the signature the customer confirmed covers the code and the discount: another code is a different plan")
     void signatureCoversThePromotion() {
         String code = open("FIXED", 30000, null, 0, 10);
-        List<Long> lines = twoStoreCart(ALICE);
+        List<Long> lines = twoLineWarehouseCart(ALICE);
         CheckoutPreviewResponse with = checkout.preview(ALICE, lines, FulfillmentType.DELIVERY, PaymentMethod.ONLINE, null, ADDRESS, code);
         CheckoutPreviewResponse without = checkout.preview(ALICE, lines, FulfillmentType.DELIVERY, PaymentMethod.ONLINE, null, ADDRESS, null);
         assertThat(with.plan().signature()).isNotEqualTo(without.plan().signature());
@@ -589,7 +582,7 @@ class PromotionDatabaseIntegrationTest {
 
         // confirming the plan of "no code" while also sending a code is refused: the plan is not what was shown
         assertThatThrownBy(() -> checkout.placeOrder(ALICE, new PlaceOrderRequest(lines, FulfillmentType.DELIVERY,
-                PaymentMethod.ONLINE, "Người Nhận", "0912345678", ADDRESS, null, false, without.plan().signature(),
+                PaymentMethod.ONLINE, "Người Nhận", "0912345678", ADDRESS, null, without.plan().signature(),
                 without.grandTotal(), code))).isInstanceOf(CheckoutConflictException.class);
         assertThat(used(code)).isZero();
     }

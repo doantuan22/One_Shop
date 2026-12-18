@@ -27,7 +27,7 @@ class OrderStateDatabaseIntegrationTest extends V3RegressionTestSupport {
     void validTransitionHasOneHistoryActorTimestampNoteAndNoSideEffects(FulfillmentType type) throws Exception {
         long id=single(type,type==FulfillmentType.DELIVERY?PaymentMethod.COD:PaymentMethod.PAY_AT_STORE,false);var before=state(id);act(id,FulfillmentAction.PREPARE);
         assertThat(data.orderStatus(id)).isEqualTo("PROCESSING");assertThat(data.fulfillmentHistory(part(id))).isEqualTo(2);
-        assertThat(jdbc.queryForMap("select * from order_fulfillment_status_history where fulfillment_id=? order by history_id desc limit 1",part(id))).containsEntry("changed_by_user_id",userId(STAFF_THUDUC));
+        assertThat(jdbc.queryForMap("select * from order_fulfillment_status_history where fulfillment_id=? order by history_id desc limit 1",part(id))).containsEntry("changed_by_user_id",userId(staffForOrder(id)));
         assertThat(state(id).get("stock")).isEqualTo(before.get("stock"));assertThat(state(id).get("movements")).isEqualTo(before.get("movements"));
     }
 

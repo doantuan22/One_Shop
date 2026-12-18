@@ -18,12 +18,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FulfillmentExceptionHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     private long failedCod() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long part = data.onlyFulfillment(order);
         for (FulfillmentAction step : List.of(FulfillmentAction.PREPARE, FulfillmentAction.PACK, FulfillmentAction.SHIP)) {
-            data.asStaff(STAFF_THUDUC, () -> staff.perform(part, step, step == FulfillmentAction.SHIP ? "TRK-HTTP" : null));
+            data.asStaff(STAFF_WH, () -> staff.perform(part, step, step == FulfillmentAction.SHIP ? "TRK-HTTP" : null));
         }
-        data.asStaff(STAFF_THUDUC, () -> staff.perform(part, FulfillmentAction.FAIL_DELIVERY, "Khách không nhận, gọi 3 lần"));
+        data.asStaff(STAFF_WH, () -> staff.perform(part, FulfillmentAction.FAIL_DELIVERY, "Khách không nhận, gọi 3 lần"));
         assertThat(data.orderStatus(order)).isEqualTo("NEEDS_ATTENTION");
         return order;
     }

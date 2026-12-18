@@ -41,6 +41,8 @@ import static com.oneshop.FulfillmentFixtures.SERUM;
 import static com.oneshop.FulfillmentFixtures.SHAMPOO;
 import static com.oneshop.FulfillmentFixtures.STAFF_GOVAP;
 import static com.oneshop.FulfillmentFixtures.STAFF_THUDUC;
+import static com.oneshop.FulfillmentFixtures.STAFF_WH;
+import static com.oneshop.FulfillmentFixtures.WH_HCM;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -160,18 +162,18 @@ class FulfillmentConcurrencyDatabaseIntegrationTest {
     @DisplayName("BE04-49 a double click on PREPARE: exactly one succeeds, one history row, no error for the Order")
     void be04_49_doubleClick() throws Exception {
         for (int round = 1; round <= 3; round++) {
-            long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+            long order = data.codDelivery(WH_HCM, SERUM, 1);
             long fulfillment = data.onlyFulfillment(order);
             int historyBefore = data.fulfillmentHistory(fulfillment);
             int orderHistoryBefore = data.orderHistory(order);
 
             List<Object> outcomes = race(List.of(
                     () -> {
-                        act(STAFF_THUDUC, fulfillment, FulfillmentAction.PREPARE);
+                        act(STAFF_WH, fulfillment, FulfillmentAction.PREPARE);
                         return null;
                     },
                     () -> {
-                        act(STAFF_THUDUC, fulfillment, FulfillmentAction.PREPARE);
+                        act(STAFF_WH, fulfillment, FulfillmentAction.PREPARE);
                         return null;
                     }));
 
@@ -193,7 +195,7 @@ class FulfillmentConcurrencyDatabaseIntegrationTest {
         int cancelWon = 0;
         int prepareWon = 0;
         for (int round = 1; round <= 6; round++) {
-            long order = data.codDelivery("OS-THUDUC", SERUM, 2);
+            long order = data.codDelivery(WH_HCM, SERUM, 2);
             long fulfillment = data.onlyFulfillment(order);
             long movements = data.movements();
 
@@ -203,7 +205,7 @@ class FulfillmentConcurrencyDatabaseIntegrationTest {
                         return null;
                     },
                     () -> {
-                        act(STAFF_THUDUC, fulfillment, FulfillmentAction.PREPARE);
+                        act(STAFF_WH, fulfillment, FulfillmentAction.PREPARE);
                         return null;
                     }));
 
@@ -299,11 +301,11 @@ class FulfillmentConcurrencyDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-53 COD collection failing at completion rolls the whole step back")
     void be04_53_collectionFailureRollsBack() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
         for (FulfillmentAction step : List.of(FulfillmentAction.PREPARE, FulfillmentAction.PACK,
                 FulfillmentAction.SHIP)) {
-            act(STAFF_THUDUC, fulfillment, step);
+            act(STAFF_WH, fulfillment, step);
         }
         int history = data.fulfillmentHistory(fulfillment);
         int orderHistory = data.orderHistory(order);
@@ -311,7 +313,7 @@ class FulfillmentConcurrencyDatabaseIntegrationTest {
         doThrow(new IllegalStateException("simulated collection failure"))
                 .when(behindProxy).recordOfflineCollected(any(), any());
 
-        assertThatThrownBy(() -> act(STAFF_THUDUC, fulfillment, FulfillmentAction.COMPLETE_DELIVERY))
+        assertThatThrownBy(() -> act(STAFF_WH, fulfillment, FulfillmentAction.COMPLETE_DELIVERY))
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("SHIPPING");
@@ -325,14 +327,14 @@ class FulfillmentConcurrencyDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-54 a failing Order aggregation rolls the Fulfillment change back too")
     void be04_54_aggregationFailureRollsBack() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
         int history = data.fulfillmentHistory(fulfillment);
         OrderStatusAggregator behindProxy = AopTestUtils.getUltimateTargetObject(aggregator);
         doThrow(new IllegalStateException("simulated aggregation failure"))
                 .when(behindProxy).recompute(any(), any(), any());
 
-        assertThatThrownBy(() -> act(STAFF_THUDUC, fulfillment, FulfillmentAction.PREPARE))
+        assertThatThrownBy(() -> act(STAFF_WH, fulfillment, FulfillmentAction.PREPARE))
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("CONFIRMED");

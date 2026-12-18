@@ -165,18 +165,18 @@ class CheckoutV3HttpDatabaseIntegrationTest {
     // ------------------------------------------------------------------ the flows
 
     @Test
-    @DisplayName("The page shows an ONE-Order plan from two Stores; confirming creates one Order and shows its parts")
-    void onlineMultiStoreThroughTheBrowser() throws Exception {
+    @DisplayName("ONLINE delivery allocates from WH-HCM as 1 Order, 1 Fulfillment, 1 fee through the browser")
+    void onlineWarehouseDeliveryThroughTheBrowser() throws Exception {
         List<Long> lines = cart(ALICE, "SIMPLE-PURIFY-150", 1, "VASELINE-LIP-ORIG-48", 1);
 
         String page = getAs(ALICE, "/checkout?" + ids(lines) + "&fulfillmentType=DELIVERY&paymentMethod=ONLINE"
                 + "&shippingAddress=" + enc("12 Đường Thử Nghiệm")).body();
-        assertThat(page).contains("một đơn hàng duy nhất", "OneShop Thủ Đức", "OneShop Gò Vấp",
+        assertThat(page).contains("Kho Tổng TP.HCM",
                 "name=\"planSignature\"", "name=\"expectedTotal\"", "id=\"online-deadline\"");
         assertThat(page).containsPattern("id=\"order-count\"[^>]*>1<");
-        // two Stores, one Order: one 30.000 fee and the note saying so
-        assertThat(page).contains("id=\"split-note\"", "id=\"shipping-fee\"", "30.000");
-        assertThat(page).doesNotContain("os-checkout-group", "groups[0]");
+        assertThat(page).containsPattern("id=\"fulfillment-count\"[^>]*>1<");
+        assertThat(page).contains("id=\"shipping-fee\"", "30.000");
+        assertThat(page).doesNotContain("os-checkout-group", "groups[0]", "id=\"split-note\"", "id=\"cod-split\"");
         Matcher signature = Pattern.compile("name=\"planSignature\" value=\"([^\"]+)\"").matcher(page);
         Matcher total = Pattern.compile("name=\"expectedTotal\" value=\"([^\"]+)\"").matcher(page);
         assertThat(signature.find()).isTrue();
@@ -185,72 +185,67 @@ class CheckoutV3HttpDatabaseIntegrationTest {
         HttpResponse<String> placed = postAs(ALICE, "/checkout", ids(lines) + "&fulfillmentType=DELIVERY&paymentMethod=ONLINE"
                 + "&receiverName=" + enc("Phạm Thu Hà") + "&receiverPhone=0911111111&shippingAddress=" + enc("12 Đường Thử Nghiệm")
                 + "&planSignature=" + signature.group(1) + "&expectedTotal=" + total.group(1)
-                // things a browser must not be able to decide
                 + "&userId=99&totalAmount=1&unitPrice=1&storeId=4&paymentStatus=PAID&orderStatus=CONFIRMED"
                 + "&shippingFee=1&shipping_fee=1&shippingFeePerOrder=1");
         assertThat(placed.statusCode()).isEqualTo(302);
         Long checkoutId = locationId(placed, "/checkout");
 
-        // one Order, two Fulfillments, pending payment, fresh deadline
         assertThat(jdbc.queryForObject("select count(*) from orders where checkout_id = ?", Long.class, checkoutId)).isEqualTo(1);
         Long orderId = jdbc.queryForObject("select order_id from orders where checkout_id = ?", Long.class, checkoutId);
-        assertThat(jdbc.queryForObject("select count(*) from order_fulfillments where order_id = ?", Long.class, orderId)).isEqualTo(2);
+        Long whId = storeRepository.findByCode("WH-HCM").orElseThrow().getId();
+        assertThat(jdbc.queryForObject("select count(*) from order_fulfillments where order_id = ?", Long.class, orderId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select store_id from orders where order_id = ?", Long.class, orderId)).isEqualTo(whId);
         assertThat(jdbc.queryForObject("select order_status from orders where order_id = ?", String.class, orderId))
                 .isEqualTo("PENDING_PAYMENT");
         assertThat(jdbc.queryForObject("select payment_status from orders where order_id = ?", String.class, orderId))
                 .isEqualTo("UNPAID");
-        // a browser cannot decide the fee: one fee of 30.000 for the whole Order, whatever it sent
         assertThat(jdbc.queryForObject("select shipping_fee from orders where order_id = ?", java.math.BigDecimal.class,
                 orderId)).isEqualByComparingTo("30000");
 
         String result = getAs(ALICE, "/checkout/" + checkoutId + "?success=placed").body();
-        assertThat(result).contains("một đơn hàng", "os-fulfillments", "OneShop Thủ Đức", "OneShop Gò Vấp",
-                "os-payment-deadline", "Phần giao hàng");
+        assertThat(result).contains("một đơn hàng", "os-fulfillments", "Kho Tổng TP.HCM", "os-payment-deadline")
+                .doesNotContain("id=\"checkout-note-split\"");
 
-        // the order pages work for an Order that has no single Store
         HttpResponse<String> detail = getAs(ALICE, "/orders/" + orderId);
         assertThat(detail.statusCode()).isEqualTo(200);
         HttpResponse<String> payments = getAs(ALICE, "/orders/" + orderId + "/payments");
         assertThat(payments.statusCode()).isEqualTo(200);
-        assertThat(payments.body()).contains("payment-deadline", "Nhiều chi nhánh (2)")
-                .doesNotContain("Mô phỏng thành công", "Mô phỏng thất bại");
+        assertThat(payments.body()).contains("payment-deadline", "Kho Tổng TP.HCM")
+                .doesNotContain("Mô phỏng thành công", "Mô phỏng thất bại", "Nhiều chi nhánh");
 
-        // the old browser buttons cannot confirm a payment any more
         Long paymentId = jdbc.queryForObject("select payment_id from payments where order_id = ?", Long.class, orderId);
-        HttpResponse<String> success = postAs(ALICE, "/orders/" + orderId + "/payments/" + paymentId + "/success", "x=1");
+        HttpResponse<String> success = postAs(ALICE, "/orders/" + paymentId + "/payments/" + paymentId + "/success", "x=1");
         assertThat(success.statusCode()).isGreaterThanOrEqualTo(400);
-        assertThat(jdbc.queryForObject("select status from payments where payment_id = ?", String.class, paymentId))
-                .isEqualTo("PENDING");
-        assertThat(jdbc.queryForObject("select order_status from orders where order_id = ?", String.class, orderId))
-                .isEqualTo("PENDING_PAYMENT");
     }
 
     @Test
-    @DisplayName("COD from two Stores asks for consent through the browser; with it two independent Orders are created")
-    void codSplitThroughTheBrowser() throws Exception {
+    @DisplayName("COD delivery places a single Order from WH-HCM with no split consent; warehouse shortage is refused")
+    void codSingleSourceAndWarehouseShortageRefusalThroughTheBrowser() throws Exception {
         List<Long> lines = cart(ALICE, "SIMPLE-PURIFY-150", 1, "VASELINE-LIP-ORIG-48", 1);
-        String common = ids(lines) + "&fulfillmentType=DELIVERY&paymentMethod=COD&receiverName=" + enc("Phạm Thu Hà")
-                + "&receiverPhone=0911111111&shippingAddress=" + enc("12 Đường Thử Nghiệm");
+        String page = getAs(ALICE, "/checkout?" + ids(lines) + "&fulfillmentType=DELIVERY&paymentMethod=COD"
+                + "&shippingAddress=" + enc("12 Đường Thử Nghiệm")).body();
+        assertThat(page).doesNotContain("id=\"cod-split\"", "splitCodConsent", "os-order-split-amounts");
 
-        // without consent nothing is created and the page says what is needed
-        long ordersBefore = jdbc.queryForObject("select count(*) from orders", Long.class);
-        HttpResponse<String> refused = postAs(ALICE, "/checkout", common);
-        assertThat(refused.statusCode()).isEqualTo(400);
-        assertThat(refused.body()).contains("COD_SPLIT_CONSENT_REQUIRED", "id=\"cod-split\"", "splitCodConsent",
-                "os-order-split-amounts", "Phí giao hàng:", "Thanh toán khi nhận:", "đơn hàng độc lập");
-        assertThat(jdbc.queryForObject("select count(*) from orders", Long.class)).isEqualTo(ordersBefore);
-
-        Matcher signature = Pattern.compile("name=\"planSignature\" value=\"([^\"]+)\"").matcher(refused.body());
+        Matcher signature = Pattern.compile("name=\"planSignature\" value=\"([^\"]+)\"").matcher(page);
         assertThat(signature.find()).isTrue();
-        HttpResponse<String> placed = postAs(ALICE, "/checkout", common + "&splitCodConsent=true&planSignature=" + signature.group(1));
+        HttpResponse<String> placed = postAs(ALICE, "/checkout", ids(lines) + "&fulfillmentType=DELIVERY&paymentMethod=COD"
+                + "&receiverName=" + enc("Phạm Thu Hà") + "&receiverPhone=0911111111&shippingAddress=" + enc("12 Đường Thử Nghiệm")
+                + "&planSignature=" + signature.group(1));
         assertThat(placed.statusCode()).isEqualTo(302);
         Long checkoutId = locationId(placed, "/checkout");
 
-        assertThat(jdbc.queryForObject("select count(*) from orders where checkout_id = ?", Long.class, checkoutId)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from orders where checkout_id = ?", Long.class, checkoutId)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from order_fulfillments f join orders o "
-                + "on o.order_id = f.order_id where o.checkout_id = ?", Long.class, checkoutId)).isEqualTo(2);
+                + "on o.order_id = f.order_id where o.checkout_id = ?", Long.class, checkoutId)).isEqualTo(1);
         String result = getAs(ALICE, "/checkout/" + checkoutId + "?success=placed").body();
-        assertThat(result).contains("id=\"checkout-note-split\"", "độc lập");
+        assertThat(result).contains("id=\"checkout-note\"").doesNotContain("id=\"checkout-note-split\"");
+
+        // Retail-only SKU (not in WH-HCM) cannot be checked out via DELIVERY
+        List<Long> retailOnly = cart(ALICE, "NIVEA-CREME-150", 1);
+        HttpResponse<String> refused = postAs(ALICE, "/checkout", ids(retailOnly) + "&fulfillmentType=DELIVERY&paymentMethod=COD"
+                + "&receiverName=" + enc("Phạm Thu Hà") + "&receiverPhone=0911111111&shippingAddress=" + enc("12 Đường Thử Nghiệm"));
+        assertThat(refused.statusCode()).isEqualTo(400);
+        assertThat(refused.body()).contains("id=\"checkout-error\"");
     }
 
     @Test

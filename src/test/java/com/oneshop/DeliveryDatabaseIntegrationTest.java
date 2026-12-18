@@ -112,16 +112,16 @@ class DeliveryDatabaseIntegrationTest extends V3RegressionTestSupport {
     @ParameterizedTest
         @ValueSource(strings = {"ASSIGNMENT", "STORE", "USER"})
     void inactiveAssignmentStoreOrStaffRevokesReadAndMutationScope(String inactive) throws Exception {
-        long id=cod();revoke(inactive);unchanged(id,()->act(id,FulfillmentAction.PREPARE),AccessDeniedException.class);
-        assertThatThrownBy(()->data.asStaff(STAFF_THUDUC,()->staff.getFulfillment(part(id)))).isInstanceOf(AccessDeniedException.class);
+        long id=cod();revokeForOrder(id,inactive);unchanged(id,()->act(id,FulfillmentAction.PREPARE),AccessDeniedException.class);
+        assertThatThrownBy(()->data.asStaff(STAFF_WH,()->staff.getFulfillment(part(id)))).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
     void readScopeFollowsTheStaffsCurrentStoreAndOnlyDeliverySnapshots() throws Exception {
         long id=cod();
-        // the order belongs to Thủ Đức: a Gò Vấp Staff cannot read it until moved there (one Store per Staff)
+        // the order belongs to WH-HCM: a Gò Vấp Staff cannot read it until moved there (one Store per Staff)
         assertThatThrownBy(()->data.asStaff(STAFF_GOVAP,()->staff.getFulfillment(part(id)))).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
-        transfer(STAFF_GOVAP,"OS-THUDUC");
+        transfer(STAFF_GOVAP,WH_HCM);
         var detail=data.asStaff(STAFF_GOVAP,()->staff.getFulfillment(part(id)));assertThat(detail.summary().fulfillmentType()).isEqualTo(FulfillmentType.DELIVERY);
         assertThat(detail.items()).hasSize(1);assertThat(data.asStaff(STAFF_GOVAP,()->staff.getQueue(FulfillmentQueueFilter.none(),0)).getContent()).anyMatch(f->f.fulfillmentId().equals(part(id)));
     }
@@ -136,9 +136,9 @@ class DeliveryDatabaseIntegrationTest extends V3RegressionTestSupport {
     void realHttpRejectsCrossStorePickupPendingMissingCsrfAndGetMutations() throws Exception {
         long id=online();String path="/staff/fulfillments/"+part(id)+"/prepare";
         assertThat(postAs(STAFF_GOVAP,path,"storeId=1",true).statusCode()).isEqualTo(403);
-        assertThat(postAs(STAFF_THUDUC,path,"paymentStatus=PAID",true).statusCode()).isEqualTo(409);
-        assertThat(postAs(STAFF_THUDUC,path,"",false).statusCode()).isEqualTo(403);
-        assertThat(getAs(STAFF_THUDUC,path).statusCode()).isIn(404,405);assertThat(data.orderStatus(id)).isEqualTo("PENDING_PAYMENT");
+        assertThat(postAs(STAFF_WH,path,"paymentStatus=PAID",true).statusCode()).isEqualTo(409);
+        assertThat(postAs(STAFF_WH,path,"",false).statusCode()).isEqualTo(403);
+        assertThat(getAs(STAFF_WH,path).statusCode()).isIn(404,405);assertThat(data.orderStatus(id)).isEqualTo("PENDING_PAYMENT");
     }
 
     @Test

@@ -128,7 +128,7 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         var detail = getAs(ADMIN, "/admin/returns/" + id);
         assertThat(detail.body()).contains("id=\"return-approve\"", "id=\"return-reject\"", "Sản phẩm bị lỗi khi mở hộp");
         assertThat(getAs(ADMIN, "/admin/orders/" + order).body()).contains("id=\"order-return-link\"");
-        assertThat(getAs(STAFF_THUDUC, "/staff/returns").body()).doesNotContain("data-return-item=");
+        assertThat(getAs(STAFF_WH, "/staff/returns").body()).doesNotContain("data-return-item=");
 
         var approved = postAs(ADMIN, "/admin/returns/" + id + "/approve", "", true);
         assertThat(location(approved)).endsWith("/admin/returns/" + id + "?result=approved");
@@ -136,15 +136,15 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         var paid = getAs(ALICE, "/orders/" + order);
         assertThat(paid.body()).contains("data-return-status=\"APPROVED\"", "gửi hàng").doesNotContain("Hoàn tiền hàng trả lại");
 
-        var work = getAs(STAFF_THUDUC, "/staff/returns");
+        var work = getAs(STAFF_WH, "/staff/returns");
         assertThat(work.statusCode()).isEqualTo(200);
         assertThat(work.body()).contains("/receive", "Sản phẩm bị lỗi khi mở hộp");
         long item = jdbc.queryForObject("select return_item_id from order_return_items where return_id = ?", Long.class, id);
         String base = "/staff/returns/items/" + item;
-        assertThat(location(postAs(STAFF_THUDUC, base + "/receive", "", true))).endsWith("result=received");
-        assertThat(getAs(STAFF_THUDUC, "/staff/returns").body()).contains("SEALED", "OPENED", "DAMAGED");
+        assertThat(location(postAs(STAFF_WH, base + "/receive", "", true))).endsWith("result=received");
+        assertThat(getAs(STAFF_WH, "/staff/returns").body()).contains("SEALED", "OPENED", "DAMAGED");
         assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ?", Integer.class, order)).isZero();
-        var restocked = postAs(STAFF_THUDUC, base + "/inspect", "condition=SEALED&note=" + enc("Còn nguyên seal"), true);
+        var restocked = postAs(STAFF_WH, base + "/inspect", "condition=SEALED&note=" + enc("Còn nguyên seal"), true);
         assertThat(location(restocked)).endsWith("/staff/returns?result=restocked");
         assertThat(jdbc.queryForObject("select quantity from store_products where store_product_id = ?", Integer.class, storeProduct))
                 .isEqualTo(stock + jdbc.queryForObject("select quantity from order_items where order_id = ?", Integer.class, order));
@@ -154,8 +154,8 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         assertThat(location(postAs(ADMIN, "/admin/returns/" + id + "/confirm", "evidenceReference=BANK-" + id, true)))
                 .endsWith("?result=confirmed");
         assertThat(getAs(ALICE, "/orders/" + order).body()).contains("data-return-status=\"REFUNDED\"");
-        assertThat(getAs(STAFF_THUDUC, "/staff/returns?result=restocked").body()).contains("Đã nhập lại kho");
-        assertThat(location(postAs(STAFF_THUDUC, base + "/inspect", "condition=SEALED", true)))
+        assertThat(getAs(STAFF_WH, "/staff/returns?result=restocked").body()).contains("Đã nhập lại kho");
+        assertThat(location(postAs(STAFF_WH, base + "/inspect", "condition=SEALED", true)))
                 .endsWith("refused:RETURN_ALREADY_HANDLED");
         assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
     }

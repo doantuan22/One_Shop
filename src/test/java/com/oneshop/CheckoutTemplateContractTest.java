@@ -8,24 +8,31 @@ import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Fast, database-free regression checks for the V3 customer checkout's consent and submit controls. */
+/** Fast, database-free regression checks for the single-source customer checkout controls and templates. */
 class CheckoutTemplateContractTest {
 
-    private static final Path TEMPLATE = Path.of("src/main/resources/templates/checkout/index.html");
+    private static final Path CHECKOUT_TEMPLATE = Path.of("src/main/resources/templates/checkout/index.html");
+    private static final Path RESULT_TEMPLATE = Path.of("src/main/resources/templates/checkout/result.html");
+    private static final Path CART_TEMPLATE = Path.of("src/main/resources/templates/cart/index.html");
 
     @Test
-    void anUnconfirmedCodSplitCannotBeSubmittedFromTheInitialPage() throws Exception {
-        String html = Files.readString(TEMPLATE, StandardCharsets.UTF_8);
+    void checkoutTemplateIsSingleSourceWithoutCodSplitConsentControls() throws Exception {
+        String html = Files.readString(CHECKOUT_TEMPLATE, StandardCharsets.UTF_8);
 
-        assertThat(html).contains("th:disabled=\"${preview.plan == null or preview.splitConsentRequired}\"");
-        assertThat(html).contains("consent.addEventListener(\"change\", syncSubmitAvailability)");
-        assertThat(html).contains("submit.disabled = !isValidPlan || Boolean(consent && !consent.checked)");
-        assertThat(html).contains("splitCodConsentHelp").contains("os-order-split-amounts");
+        assertThat(html).contains("th:disabled=\"${preview.plan == null}\"");
+        assertThat(html).doesNotContain("splitConsentRequired", "splitCodConsent", "os-order-split-amounts",
+                "id=\"cod-split\"", "id=\"split-note\"");
+
+        String resultHtml = Files.readString(RESULT_TEMPLATE, StandardCharsets.UTF_8);
+        assertThat(resultHtml).doesNotContain("id=\"checkout-note-split\"");
+
+        String cartHtml = Files.readString(CART_TEMPLATE, StandardCharsets.UTF_8);
+        assertThat(cartHtml).contains("id=\"single-source-note\"");
     }
 
     @Test
     void changingAnAllocationChoiceRefreshesPreviewWithGetAndCannotAccidentallyOrderByEnter() throws Exception {
-        String html = Files.readString(TEMPLATE, StandardCharsets.UTF_8);
+        String html = Files.readString(CHECKOUT_TEMPLATE, StandardCharsets.UTF_8);
 
         assertThat(html).contains("type=\"button\" class=\"btn btn-outline-secondary btn-sm\"");
         assertThat(html).contains("refreshButton.addEventListener(\"click\", refreshPreview)");
@@ -36,7 +43,7 @@ class CheckoutTemplateContractTest {
 
     @Test
     void finalOrderSubmissionHasVisibleSingleSubmitFeedbackAndAStockFailureAlert() throws Exception {
-        String html = Files.readString(TEMPLATE, StandardCharsets.UTF_8);
+        String html = Files.readString(CHECKOUT_TEMPLATE, StandardCharsets.UTF_8);
 
         assertThat(html).contains("id=\"checkout-error\"", "role=\"alert\"");
         assertThat(html).contains("id=\"checkout-submitting\"", "aria-live=\"polite\"");
@@ -46,8 +53,8 @@ class CheckoutTemplateContractTest {
 
     @Test
     void onlinePaymentIsClearlyIdentifiedAsSimulatedBeforeTheCustomerChoosesIt() throws Exception {
-        String checkout = Files.readString(TEMPLATE, StandardCharsets.UTF_8);
-        String result = Files.readString(Path.of("src/main/resources/templates/checkout/result.html"), StandardCharsets.UTF_8);
+        String checkout = Files.readString(CHECKOUT_TEMPLATE, StandardCharsets.UTF_8);
+        String result = Files.readString(RESULT_TEMPLATE, StandardCharsets.UTF_8);
 
         assertThat(checkout).contains("Thanh toán trực tuyến");
         assertThat(result).contains("Tiến hành thanh toán trực tuyến");

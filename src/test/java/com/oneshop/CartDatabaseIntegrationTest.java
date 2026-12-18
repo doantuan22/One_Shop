@@ -85,7 +85,7 @@ class CartDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void updateReadsTheLatestStockNotTheOneThePageWasRenderedWith() throws Exception {
-        long l=selected(5,1);carts.getCart(ALICE);jdbc.update("update store_products set quantity=2 where store_product_id=?",data.storeProduct(SERUM,"OS-THUDUC"));assertThatThrownBy(()->carts.updateItemQuantity(ALICE,l,3)).isInstanceOf(BadRequestException.class);assertThat(carts.getCart(ALICE).items().getFirst().quantity()).isEqualTo(1);
+        long l=selected(5,1);carts.getCart(ALICE);jdbc.update("update store_products set quantity=2 where store_product_id=?",data.storeProduct(SERUM,WH_HCM));assertThatThrownBy(()->carts.updateItemQuantity(ALICE,l,3)).isInstanceOf(BadRequestException.class);assertThat(carts.getCart(ALICE).items().getFirst().quantity()).isEqualTo(1);
     }
 
     @Test
@@ -110,7 +110,7 @@ class CartDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void stockDroppingBelowTheCartQuantityIsFlaggedButTheLineIsNotChanged() throws Exception {
-        long l=selected(5,4);jdbc.update("update store_products set quantity=2 where store_product_id=?",data.storeProduct(SERUM,"OS-THUDUC"));var line=carts.getCart(ALICE).items().getFirst();assertThat(line.quantity()).isEqualTo(4);assertThat(line.status()).isEqualTo(CartItemStatus.INSUFFICIENT_STOCK);assertThat(line.selectable()).isFalse();
+        long l=selected(5,4);jdbc.update("update store_products set quantity=2 where store_product_id=?",data.storeProduct(SERUM,WH_HCM));var line=carts.getCart(ALICE).items().getFirst();assertThat(line.quantity()).isEqualTo(4);assertThat(line.status()).isEqualTo(CartItemStatus.INSUFFICIENT_STOCK);assertThat(line.selectable()).isFalse();
     }
 
     @Test

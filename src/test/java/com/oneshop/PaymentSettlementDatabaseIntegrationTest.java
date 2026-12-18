@@ -44,6 +44,8 @@ import static com.oneshop.FulfillmentFixtures.BOB;
 import static com.oneshop.FulfillmentFixtures.SERUM;
 import static com.oneshop.FulfillmentFixtures.SHAMPOO;
 import static com.oneshop.FulfillmentFixtures.STAFF_THUDUC;
+import static com.oneshop.FulfillmentFixtures.STAFF_WH;
+import static com.oneshop.FulfillmentFixtures.WH_HCM;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -300,7 +302,7 @@ class PaymentSettlementDatabaseIntegrationTest {
     @Test
     @DisplayName("BE05-08 COD and PAY_AT_STORE are not payment cases: no simulation, no timeout")
     void be05_08_offlineMethodsAreNotPaymentCases() {
-        long cod = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long cod = data.codDelivery(WH_HCM, SERUM, 1);
         long atStore = data.payAtStorePickup("OS-THUDUC", SHAMPOO, 1);
         data.ageOrder(cod, 60);
         data.ageOrder(atStore, 60);
@@ -723,7 +725,7 @@ class PaymentSettlementDatabaseIntegrationTest {
     @Test
     @DisplayName("BE05-30 COD and PAY_AT_STORE cancel keep their behaviour: restored, UNPAID, no refund row")
     void be05_30_offlineCancel() {
-        long cod = data.codDelivery("OS-THUDUC", SERUM, 2);
+        long cod = data.codDelivery(WH_HCM, SERUM, 2);
         long atStore = data.payAtStorePickup("OS-THUDUC", SHAMPOO, 1);
 
         cancel(cod);
@@ -845,7 +847,7 @@ class PaymentSettlementDatabaseIntegrationTest {
     void be05_36_noRevive() {
         long order = data.onlinePickup("OS-THUDUC", SERUM, 1);
         cancel(order);
-        long cod = data.codDelivery("OS-THUDUC", SHAMPOO, 1);
+        long cod = data.codDelivery(WH_HCM, SHAMPOO, 1);
 
         assertThat(asAdmin(() -> adminPayments.recheck(order))).isEqualTo(PaymentOutcome.ALREADY_CANCELLED);
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");

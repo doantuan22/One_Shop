@@ -319,5 +319,12 @@ SELECT CASE
     ELSE (SELECT 'Order history is discontinuous or out of time order.' UNION ALL SELECT 'abort')
 END AS chk_order_history_continuity;
 
+SELECT CASE
+    WHEN EXISTS (SELECT 1 FROM stores WHERE store_type = 'WAREHOUSE' AND status = 'ACTIVE')
+     AND NOT EXISTS (SELECT 1 FROM stores WHERE store_type = 'WAREHOUSE' AND (pickup_enabled <> 0 OR delivery_enabled <> 1))
+    THEN 'PASS'
+    ELSE (SELECT 'Active central warehouse missing or warehouse pickup/delivery flags violate constraints.' UNION ALL SELECT 'abort')
+END AS chk_warehouse_exists_and_flags;
+
 SELECT 'PASS' AS validation_status,
        'Constraints, ownership, stock ledgers and legal state histories checked' AS message;

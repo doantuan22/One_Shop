@@ -48,7 +48,8 @@ INSERT INTO users (user_id, role_id, email, user_name, password_hash, full_name,
  (7,  1, 'khachhang1@example.com',     'khachhang1',     '$2a$10$xEjHDcYoM7aBZJf/2Hm.ZO3NPCKEr93cG2fro4NH5CrMY2NP6ScvW', 'Phạm Thu Hà',                 '0911111111', 'ACTIVE'),
  (8,  1, 'khachhang2@example.com',     'khachhang2',     '$2a$10$xEjHDcYoM7aBZJf/2Hm.ZO3NPCKEr93cG2fro4NH5CrMY2NP6ScvW', 'Đặng Quốc Khánh',             '0922222222', 'ACTIVE'),
  (9,  1, 'khachhang3@example.com',     'khachhang3',     '$2a$10$xEjHDcYoM7aBZJf/2Hm.ZO3NPCKEr93cG2fro4NH5CrMY2NP6ScvW', 'Lê Hoàng Nam',                '0933333333', 'ACTIVE'),
- (10, 1, 'khachhang4@example.com',     'khachhang4',     '$2a$10$xEjHDcYoM7aBZJf/2Hm.ZO3NPCKEr93cG2fro4NH5CrMY2NP6ScvW', 'Trần Thị Mai',                '0944444444', 'ACTIVE');
+ (10, 1, 'khachhang4@example.com',     'khachhang4',     '$2a$10$xEjHDcYoM7aBZJf/2Hm.ZO3NPCKEr93cG2fro4NH5CrMY2NP6ScvW', 'Trần Thị Mai',                '0944444444', 'ACTIVE'),
+ (11, 2, 'staff.whhcm@example.com',    'staff_whhcm',    '$2a$10$xEjHDcYoM7aBZJf/2Hm.ZO3NPCKEr93cG2fro4NH5CrMY2NP6ScvW', 'Nguyễn Minh Kho (Kho Tổng HCM)', '0900000007', 'ACTIVE');
 
 /* ============================================================================
    3. customer_addresses
@@ -63,13 +64,14 @@ INSERT INTO customer_addresses (address_id, user_id, receiver_name, receiver_pho
 /* ============================================================================
    4. stores
    ========================================================================== */
-INSERT INTO stores (store_id, code, name, address, province_city, area, phone, opening_hours, delivery_enabled, pickup_enabled, status) VALUES
- (1, 'OS-THUDUC',   'OneShop Thủ Đức',   '101 Võ Văn Ngân, P. Linh Chiểu, TP. Thủ Đức', 'TP. Hồ Chí Minh', 'Thủ Đức',   '02811110001', '08:00 - 22:00 hằng ngày', 1, 1, 'ACTIVE'),
- (2, 'OS-GOVAP',    'OneShop Gò Vấp',    '202 Quang Trung, P.10, Q. Gò Vấp',             'TP. Hồ Chí Minh', 'Gò Vấp',    '02811110002', '08:00 - 22:00 hằng ngày', 1, 1, 'ACTIVE'),
- (3, 'OS-QUAN7',    'OneShop Quận 7',    '303 Nguyễn Thị Thập, P. Tân Phong, Q.7',       'TP. Hồ Chí Minh', 'Quận 7',    '02811110003', '09:00 - 22:00 hằng ngày', 1, 1, 'ACTIVE'),
- (4, 'OS-QUAN10',   'OneShop Quận 10',   '404 Ba Tháng Hai, P.12, Q.10',                 'TP. Hồ Chí Minh', 'Quận 10',   '02811110004', '09:00 - 21:30 hằng ngày', 0, 1, 'ACTIVE'),  -- Pickup only (Kich ban H)
- (5, 'OS-HAICHAU',  'OneShop Hải Châu',  '505 Nguyễn Văn Linh, Q. Hải Châu',             'Đà Nẵng',         'Hải Châu',  '02361110005', '08:30 - 21:30 hằng ngày', 1, 1, 'INACTIVE'),-- Tam ngung (Kich ban G)
- (6, 'OS-HOANKIEM', 'OneShop Hoàn Kiếm', '606 Tràng Tiền, Q. Hoàn Kiếm',                 'Hà Nội',          'Hoàn Kiếm', '02411110006', '08:30 - 22:00 hằng ngày', 1, 0, 'ACTIVE');  -- Delivery only (Kich ban H)
+INSERT INTO stores (store_id, code, name, address, province_city, area, phone, opening_hours, store_type, shipping_region, delivery_enabled, pickup_enabled, status) VALUES
+ (1, 'OS-THUDUC',   'OneShop Thủ Đức',   '101 Võ Văn Ngân, P. Linh Chiểu, TP. Thủ Đức', 'TP. Hồ Chí Minh', 'Thủ Đức',   '02811110001', '08:00 - 22:00 hằng ngày', 'RETAIL_STORE', 'SOUTH',   1, 1, 'ACTIVE'),
+ (2, 'OS-GOVAP',    'OneShop Gò Vấp',    '202 Quang Trung, P.10, Q. Gò Vấp',             'TP. Hồ Chí Minh', 'Gò Vấp',    '02811110002', '08:00 - 22:00 hằng ngày', 'RETAIL_STORE', 'SOUTH',   1, 1, 'ACTIVE'),
+ (3, 'OS-QUAN7',    'OneShop Quận 7',    '303 Nguyễn Thị Thập, P. Tân Phong, Q.7',       'TP. Hồ Chí Minh', 'Quận 7',    '02811110003', '09:00 - 22:00 hằng ngày', 'RETAIL_STORE', 'SOUTH',   1, 1, 'ACTIVE'),
+ (4, 'OS-QUAN10',   'OneShop Quận 10',   '404 Ba Tháng Hai, P.12, Q.10',                 'TP. Hồ Chí Minh', 'Quận 10',   '02811110004', '09:00 - 21:30 hằng ngày', 'RETAIL_STORE', 'SOUTH',   0, 1, 'ACTIVE'),  -- Pickup only (Kich ban H)
+ (5, 'OS-HAICHAU',  'OneShop Hải Châu',  '505 Nguyễn Văn Linh, Q. Hải Châu',             'Đà Nẵng',         'Hải Châu',  '02361110005', '08:30 - 21:30 hằng ngày', 'RETAIL_STORE', 'CENTRAL', 1, 1, 'INACTIVE'),-- Tam ngung (Kich ban G)
+ (6, 'OS-HOANKIEM', 'OneShop Hoàn Kiếm', '606 Tràng Tiền, Q. Hoàn Kiếm',                 'Hà Nội',          'Hoàn Kiếm', '02411110006', '08:30 - 22:00 hằng ngày', 'RETAIL_STORE', 'NORTH',   1, 0, 'ACTIVE'),  -- Delivery only (Kich ban H)
+ (7, 'WH-HCM',      'Kho Tổng TP.HCM',   'Lô E2, Khu Công Nghệ Cao, TP. Thủ Đức',        'TP. Hồ Chí Minh', 'Thủ Đức',   '02811110099', '00:00 - 24:00 (Kho tổng)','WAREHOUSE',    'SOUTH',   1, 0, 'ACTIVE');  -- Central warehouse
 
 /* ============================================================================
    5. staff_store_assignments
@@ -79,7 +81,8 @@ INSERT INTO staff_store_assignments (assignment_id, user_id, store_id, status) V
  (2, 3, 2, 'ACTIVE'),
  (3, 4, 3, 'ACTIVE'),
  (4, 5, 4, 'ACTIVE'),
- (5, 6, 6, 'ACTIVE');
+ (5, 6, 6, 'ACTIVE'),
+ (6, 11, 7, 'ACTIVE');
 
 /* ============================================================================
    6. categories
@@ -217,7 +220,31 @@ INSERT INTO store_products (store_product_id, store_id, product_id, price, quant
  (44, 1, 26, 115000, 30, 0, 'ACTIVE'),
  (45, 3, 26, 115000, 28, 0, 'ACTIVE'),
  (46, 6, 26, 115000, 20, 0, 'ACTIVE'),
- (47, 1, 20, 90000,  0,  0, 'INACTIVE');
+ (47, 1, 20, 90000,  0,  0, 'INACTIVE'),
+ -- WH-HCM (store_id = 7) central warehouse stock for DELIVERY allocation
+ (48, 7, 1,  450000, 100, 0, 'ACTIVE'),
+ (49, 7, 2,  370000, 100, 0, 'ACTIVE'),
+ (50, 7, 3,  180000, 100, 0, 'ACTIVE'),
+ (51, 7, 4,  340000, 100, 0, 'ACTIVE'),
+ (52, 7, 5,  510000, 100, 0, 'ACTIVE'),
+ (53, 7, 6,  433000, 100, 0, 'ACTIVE'),
+ (54, 7, 7,  765000, 100, 0, 'ACTIVE'),
+ (55, 7, 8,  435000, 100, 0, 'ACTIVE'),
+ (56, 7, 9,  445000, 100, 0, 'ACTIVE'),
+ (57, 7, 10, 515000, 100, 0, 'ACTIVE'),
+ (58, 7, 11, 138000, 100, 0, 'ACTIVE'),
+ (59, 7, 12, 138000, 100, 0, 'ACTIVE'),
+ (60, 7, 14, 178000, 100, 0, 'ACTIVE'),
+ (61, 7, 15, 218000, 100, 0, 'ACTIVE'),
+ (62, 7, 16, 268000, 100, 0, 'ACTIVE'),
+ (63, 7, 17, 268000, 100, 0, 'ACTIVE'),
+ (64, 7, 18, 268000, 100, 0, 'ACTIVE'),
+ (65, 7, 21, 71000,  100, 0, 'ACTIVE'),
+ (66, 7, 22, 71000,  100, 0, 'ACTIVE'),
+ (67, 7, 23, 71000,  100, 0, 'ACTIVE'),
+ (68, 7, 24, 71000,  100, 0, 'ACTIVE'),
+ (69, 7, 25, 129000, 100, 0, 'ACTIVE'),
+ (70, 7, 26, 115000, 100, 0, 'ACTIVE');
 
 /* ============================================================================
    11. carts & 12. cart_items
@@ -505,6 +532,8 @@ SELECT CASE
      AND EXISTS (SELECT 1 FROM stores WHERE status = 'INACTIVE')
      AND EXISTS (SELECT 1 FROM stores WHERE delivery_enabled = 0 AND pickup_enabled = 1)
      AND EXISTS (SELECT 1 FROM stores WHERE delivery_enabled = 1 AND pickup_enabled = 0)
+     AND EXISTS (SELECT 1 FROM stores WHERE store_type = 'WAREHOUSE' AND status = 'ACTIVE')
+     AND NOT EXISTS (SELECT 1 FROM stores WHERE store_type = 'WAREHOUSE' AND (pickup_enabled <> 0 OR delivery_enabled <> 1))
      AND EXISTS (SELECT order_id FROM order_fulfillments GROUP BY order_id HAVING COUNT(DISTINCT store_id) >= 3)
      AND NOT EXISTS (SELECT 1 FROM order_items oi JOIN order_fulfillments f ON f.fulfillment_id = oi.fulfillment_id JOIN store_products sp ON sp.store_product_id = oi.store_product_id WHERE f.store_id <> sp.store_id)
      AND NOT EXISTS (SELECT 1 FROM order_items oi JOIN order_fulfillments f ON f.fulfillment_id = oi.fulfillment_id WHERE f.order_id <> oi.order_id)

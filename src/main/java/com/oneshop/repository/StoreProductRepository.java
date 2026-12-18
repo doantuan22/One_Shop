@@ -161,6 +161,24 @@ public interface StoreProductRepository extends JpaRepository<StoreProduct, Long
             order by sp.id""")
     List<StoreProduct> findCheckoutCandidatesByProductIds(@Param("productIds") Collection<Long> productIds);
 
+    /**
+     * Scalar projection for single-source selection before acquiring {@code PESSIMISTIC_WRITE} locks.
+     * Avoids loading {@link StoreProduct} entities into the L1 cache under READ_COMMITTED before locking.
+     */
+    @Query("""
+            select new com.oneshop.repository.CheckoutOfferRow(
+                sp.id, s.id, s.storeType, s.deliveryEnabled, s.pickupEnabled, p.id, (sp.quantity - sp.reservedQuantity)
+            )
+            from StoreProduct sp join sp.store s join sp.product p join p.category c join p.brand b
+            where p.id in :productIds
+              and sp.status = com.oneshop.entity.ActiveStatus.ACTIVE
+              and s.status = com.oneshop.entity.ActiveStatus.ACTIVE
+              and p.status = com.oneshop.entity.ProductStatus.ACTIVE
+              and c.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+              and b.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+            order by s.id, sp.id""")
+    List<CheckoutOfferRow> findCheckoutOfferRowsByProductIds(@Param("productIds") Collection<Long> productIds);
+
     // ---- Admin: every status, exact quantity. ----
 
     /**
@@ -279,4 +297,16 @@ public interface StoreProductRepository extends JpaRepository<StoreProduct, Long
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select sp from StoreProduct sp where sp.id in :ids order by sp.id")
     List<StoreProduct> findAllByIdForUpdate(@Param("ids") Collection<Long> ids);
+
+    /**
+     * Locks only the chosen fulfillment source's {@code store_products} rows for the demanded SKUs in ascending
+     * {@code sp.id} order (GĐ 2 single-source locking).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select sp from StoreProduct sp
+            where sp.store.id = :storeId and sp.product.id in :productIds
+            order by sp.id""")
+    List<StoreProduct> findByStoreIdAndProductIdInForUpdate(@Param("storeId") Long storeId,
+                                                            @Param("productIds") Collection<Long> productIds);
 }

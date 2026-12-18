@@ -34,7 +34,7 @@ class StaffFulfillmentOperationsDatabaseIntegrationTest extends V3RegressionTest
 
     @ParameterizedTest @CsvSource({"DELIVERY,pack", "DELIVERY,ship", "DELIVERY,complete", "STORE_PICKUP,ready", "STORE_PICKUP,complete"})
     void jumpingAheadOfConfirmedIsRejectedRegardlessOfForgedTargetStatus(FulfillmentType type, String action) throws Exception {
-        long id=single(type,type==FulfillmentType.DELIVERY?PaymentMethod.COD:PaymentMethod.PAY_AT_STORE,false);String path=action.equals("complete")?(type==FulfillmentType.DELIVERY?"complete-delivery":"complete-pickup"):action.equals("ready")?"ready-for-pickup":action;var before=state(id);assertThat(postAs(STAFF_THUDUC,"/staff/fulfillments/"+part(id)+"/"+path,"targetStatus=COMPLETED&paymentStatus=PAID",true).statusCode()).isEqualTo(409);assertThat(state(id)).isEqualTo(before);
+        long id=single(type,type==FulfillmentType.DELIVERY?PaymentMethod.COD:PaymentMethod.PAY_AT_STORE,false);String path=action.equals("complete")?(type==FulfillmentType.DELIVERY?"complete-delivery":"complete-pickup"):action.equals("ready")?"ready-for-pickup":action;var before=state(id);assertThat(postAs(staffForOrder(id),"/staff/fulfillments/"+part(id)+"/"+path,"targetStatus=COMPLETED&paymentStatus=PAID",true).statusCode()).isEqualTo(409);assertThat(state(id)).isEqualTo(before);
     }
 
     @ParameterizedTest @EnumSource(FulfillmentType.class)
@@ -64,12 +64,12 @@ class StaffFulfillmentOperationsDatabaseIntegrationTest extends V3RegressionTest
 
     @ParameterizedTest @ValueSource(strings = {"delivery/prepare", "pickup/prepare"})
     void newActionsRequireCsrfForCookieBearerAndEncodedPaths(String action) throws Exception {
-        long id=action.startsWith("delivery")?cod():pickup(PaymentMethod.PAY_AT_STORE,false);String path="/staff/fulfillments/"+part(id)+"/prepare";var before=state(id);assertThat(postAs(STAFF_THUDUC,path,"",false).statusCode()).isEqualTo(403);assertThat(send("POST",path,"","Authorization","Bearer "+cookie(STAFF_THUDUC).substring(14)).statusCode()).isEqualTo(403);assertThat(send("POST",path.replace("/prepare","/%70repare"),"","Cookie",cookie(STAFF_THUDUC)).statusCode()).isIn(400,403);assertThat(state(id)).isEqualTo(before);
+        long id=action.startsWith("delivery")?cod():pickup(PaymentMethod.PAY_AT_STORE,false);String actor=staffForOrder(id);String path="/staff/fulfillments/"+part(id)+"/prepare";var before=state(id);assertThat(postAs(actor,path,"",false).statusCode()).isEqualTo(403);assertThat(send("POST",path,"","Authorization","Bearer "+cookie(actor).substring(14)).statusCode()).isEqualTo(403);assertThat(send("POST",path.replace("/prepare","/%70repare"),"","Cookie",cookie(actor)).statusCode()).isIn(400,403);assertThat(state(id)).isEqualTo(before);
     }
 
     @Test
     void absentAssignmentDeniesQueueAndMutationsUsingTheExistingJwt() throws Exception {
-        long id=cod();revoke("ASSIGNMENT");assertThat(getAs(STAFF_THUDUC,"/staff/fulfillments").statusCode()).isEqualTo(403);var before=state(id);assertThat(postAs(STAFF_THUDUC,"/staff/fulfillments/"+part(id)+"/prepare","storeId=1",true).statusCode()).isEqualTo(403);assertThat(state(id)).isEqualTo(before);
+        long id=cod();revokeForOrder(id,"ASSIGNMENT");assertThat(getAs(STAFF_WH,"/staff/fulfillments").statusCode()).isEqualTo(403);var before=state(id);assertThat(postAs(STAFF_WH,"/staff/fulfillments/"+part(id)+"/prepare","storeId=1",true).statusCode()).isEqualTo(403);assertThat(state(id)).isEqualTo(before);
     }
 
     @ParameterizedTest @ValueSource(strings = {"khachhang1@example.com", "admin@example.com"})
@@ -86,7 +86,7 @@ class StaffFulfillmentOperationsDatabaseIntegrationTest extends V3RegressionTest
 
     @Test
     void missingOrderActionReturns404WithoutMutation() throws Exception {
-        long id=cod();var before=state(id);assertThat(postAs(STAFF_THUDUC,"/staff/fulfillments/"+Long.MAX_VALUE+"/prepare","",true).statusCode()).isEqualTo(404);assertThat(state(id)).isEqualTo(before);
+        long id=cod();var before=state(id);assertThat(postAs(STAFF_WH,"/staff/fulfillments/"+Long.MAX_VALUE+"/prepare","",true).statusCode()).isEqualTo(404);assertThat(state(id)).isEqualTo(before);
     }
 
     @ParameterizedTest @ValueSource(strings = {"PICKUP_READY", "PAY_AT_STORE_COMPLETE", "COD_COMPLETE"})

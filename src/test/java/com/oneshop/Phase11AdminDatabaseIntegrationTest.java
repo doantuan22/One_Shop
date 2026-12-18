@@ -112,7 +112,9 @@ class Phase11AdminDatabaseIntegrationTest {
                 + "&address=" + Phase9IntegrationScenario.enc((String) s.get("address"))
                 + "&provinceCity=" + Phase9IntegrationScenario.enc((String) s.get("province_city"))
                 + "&area=" + Phase9IntegrationScenario.enc((String) s.get("area"))
-                + "&phone=0912345678&openingHours=08%3A00-21%3A00&deliveryEnabled=true&pickupEnabled=true&status=" + status;
+                + "&storeType=" + s.get("store_type")
+                + (s.get("shipping_region") != null ? "&shippingRegion=" + Phase9IntegrationScenario.enc((String) s.get("shipping_region")) : "")
+                + "&phone=0912345678&openingHours=08%3A00-21%3A00&deliveryEnabled=true&pickupEnabled=" + Boolean.TRUE.equals(s.get("pickup_enabled")) + "&status=" + status;
     }
     private String userForm(long id, String role, String status) {
         var u = jdbc.queryForMap("select email,full_name from users where user_id=?", id);
@@ -290,7 +292,8 @@ class Phase11AdminDatabaseIntegrationTest {
                 assertThat(row).contains("data-field=\"exact-quantity\">" + quantity + "</td>");
             }
         }
-        assertThat(ids(page("/admin/inventory"), "data-store-id")).contains(2L);
+        assertThat(ids(page("/admin/inventory"), "data-store-id")).isNotEmpty();
+        assertThat(ids(page("/admin/inventory?storeId=2"), "data-store-id")).contains(2L);
         assertThat(page("/admin/inventory?storeId=999999")).contains("id=\"stock-count\">0</strong>");
     }
     @Test void adminOrderFilterMatchesSqlAcrossAllStoresAndDetailReusesSnapshotPaymentHistory() throws Exception {
@@ -369,24 +372,28 @@ class Phase11AdminDatabaseIntegrationTest {
         var mixed = scenario.mixed(); // Production checkout creates Orders for Stores 1, 2 and 4.
         String customer = scenario.account(CUSTOMER);
         long sp = scalar("select store_product_id from order_items where order_id=?", mixed.a());
+        long store = scalar("select store_id from store_products where store_product_id=?", sp);
+        String storeStaff = jdbc.queryForObject("select u.email from staff_store_assignments a join users u on u.user_id=a.user_id where a.store_id=? and a.status='ACTIVE' limit 1", String.class, store);
         assertThat(scenario.post(customer, "/cart/items", "storeProductId=" + sp + "&quantity=1").statusCode()).isEqualTo(302);
         long cartLine = scalar("select ci.cart_item_id from cart_items ci join carts c on c.cart_id=ci.cart_id join users u on u.user_id=c.user_id"
                 + " where u.email=? and ci.product_id=(select product_id from store_products where store_product_id=?)", CUSTOMER, sp);
-        assertThat(post("/admin/stores/1", storeForm(1, "INACTIVE")).statusCode()).isEqualTo(302);
+        assertThat(post("/admin/stores/" + store, storeForm(store, "INACTIVE")).statusCode()).isEqualTo(302);
         var before = scenario.snapshot();
         var response = scenario.post(customer, "/checkout", "cartItemIds="+cartLine+"&fulfillmentType=DELIVERY&paymentMethod=COD&receiverName=Customer&receiverPhone=0912345678&shippingAddress=11+Test+Street+TP+Ho+Chi+Minh");
         assertThat(response.statusCode()).isEqualTo(400);
         assertThat(scenario.snapshot().equals(before)).isTrue();
         assertThat(scenario.post(customer, "/cart/items", "storeProductId=" + sp + "&quantity=1").statusCode()).isEqualTo(400);
-        assertThat(page("/admin/orders?storeId=1")).contains("data-order-id=\"" + mixed.a() + "\"");
+        assertThat(page("/admin/orders?storeId=" + store)).contains("data-order-id=\"" + mixed.a() + "\"");
         assertThat(page("/admin/orders/" + mixed.a())).contains("Sản phẩm đã đặt");
         assertThat(scenario.get("/orders/" + mixed.a(), customer).statusCode()).isEqualTo(200);
-        assertThat(scenario.get("/staff/orders", scenario.account(STAFF)).statusCode()).isEqualTo(403);
-        assertThat(ids(page("/admin/inventory?storeId=1"), "data-store-product-id")).contains(sp);
+        assertThat(scenario.get("/staff/orders", scenario.account(storeStaff)).statusCode()).isEqualTo(403);
+        String sku = jdbc.queryForObject("select p.sku from store_products sp join products p on p.product_id=sp.product_id where sp.store_product_id=?", String.class, sp);
+        assertThat(ids(page("/admin/inventory?storeId=" + store + "&q=" + sku), "data-store-product-id")).contains(sp);
     }
     @Test void productStoreAndStoreProductWithHistoryAreSoftDisabledAndNotHardDeleted() throws Exception {
         var mixed = scenario.mixed(); long order = mixed.a();
         long sp = scalar("select store_product_id from order_items where order_id=?", order);
+        long store = scalar("select store_id from store_products where store_product_id=?", sp);
         long p = scalar("select product_id from store_products where store_product_id=?", sp);
         var aggregate = scenario.aggregate(order);
         var product = jdbc.queryForMap("select * from products where product_id=?", p);
@@ -395,10 +402,10 @@ class Phase11AdminDatabaseIntegrationTest {
         var stock = jdbc.queryForMap("select * from store_products where store_product_id=?", sp);
         assertThat(post("/admin/store-products/" + sp, "storeId=2&productId=999&quantity=" + stock.get("quantity")
                 + "&status=INACTIVE&note=Phase11").statusCode()).isEqualTo(302);
-        assertThat(post("/admin/stores/1", storeForm(1, "INACTIVE")).statusCode()).isEqualTo(302);
+        assertThat(post("/admin/stores/" + store, storeForm(store, "INACTIVE")).statusCode()).isEqualTo(302);
         assertThat(scalar("select count(*) from products where product_id=? and status='HIDDEN'", p)).isEqualTo(1);
-        assertThat(scalar("select count(*) from store_products where store_product_id=? and store_id=1 and product_id=? and status='INACTIVE'", sp, p)).isEqualTo(1);
-        assertThat(scalar("select count(*) from stores where store_id=1 and status='INACTIVE'")).isEqualTo(1);
+        assertThat(scalar("select count(*) from store_products where store_product_id=? and store_id=? and product_id=? and status='INACTIVE'", sp, store, p)).isEqualTo(1);
+        assertThat(scalar("select count(*) from stores where store_id=? and status='INACTIVE'", store)).isEqualTo(1);
         assertThat(scenario.aggregate(order).equals(aggregate)).isTrue();
         assertThat(page("/admin/orders/" + order)).contains("Sản phẩm đã đặt");
         for (String path : List.of("/admin/products/" + p + "/delete", "/admin/stores/1/delete", "/admin/store-products/" + sp + "/delete")) {

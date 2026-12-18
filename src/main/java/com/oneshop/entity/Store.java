@@ -40,6 +40,13 @@ public class Store extends TimestampedEntity {
     @Column(name = "opening_hours", length = 200)
     private String openingHours;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "store_type", nullable = false, length = 20)
+    private StoreType storeType = StoreType.RETAIL_STORE;
+
+    @Column(name = "shipping_region", length = 30)
+    private String shippingRegion;
+
     @Column(name = "delivery_enabled", nullable = false)
     private boolean deliveryEnabled = true;
 
@@ -108,6 +115,30 @@ public class Store extends TimestampedEntity {
 
     public void setOpeningHours(String openingHours) {
         this.openingHours = openingHours;
+    }
+
+    public StoreType getStoreType() {
+        return storeType;
+    }
+
+    public void setStoreType(StoreType storeType) {
+        this.storeType = storeType == null ? StoreType.RETAIL_STORE : storeType;
+    }
+
+    public String getShippingRegion() {
+        return shippingRegion;
+    }
+
+    public void setShippingRegion(String shippingRegion) {
+        this.shippingRegion = shippingRegion;
+    }
+
+    public boolean isWarehouse() {
+        return storeType == StoreType.WAREHOUSE;
+    }
+
+    public boolean isRetailStore() {
+        return storeType == StoreType.RETAIL_STORE;
     }
 
     public boolean isDeliveryEnabled() {

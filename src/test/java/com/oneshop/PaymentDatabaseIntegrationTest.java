@@ -116,9 +116,9 @@ class PaymentDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void concurrentFailuresOfDifferentOrdersSharingStockDoNotLoseRestores() throws Exception {
-        data.isolate(SERUM,"OS-THUDUC",10);long a=line(ALICE,SERUM,1,true);long first=checkout.placeOrder(ALICE,request(List.of(a),FulfillmentType.DELIVERY,PaymentMethod.ONLINE,null,false,null,null)).orders().getFirst().orderId();
-        long b=line(ALICE,SERUM,1,true);long second=checkout.placeOrder(ALICE,request(List.of(b),FulfillmentType.DELIVERY,PaymentMethod.ONLINE,null,false,null,null)).orders().getFirst().orderId();assertThat(data.quantityAt(SERUM,"OS-THUDUC")).isEqualTo(8);
-        assertThat(race(()->{settle(first,false);return null;},()->{settle(second,false);return null;})).containsExactly("ok","ok");assertThat(data.quantityAt(SERUM,"OS-THUDUC")).isEqualTo(10);assertThat(data.cancelRestores(first)).isEqualTo(1);assertThat(data.cancelRestores(second)).isEqualTo(1);
+        data.isolate(SERUM,WH_HCM,10);long a=line(ALICE,SERUM,1,true);long first=checkout.placeOrder(ALICE,request(List.of(a),FulfillmentType.DELIVERY,PaymentMethod.ONLINE,null,null,null)).orders().getFirst().orderId();
+        long b=line(ALICE,SERUM,1,true);long second=checkout.placeOrder(ALICE,request(List.of(b),FulfillmentType.DELIVERY,PaymentMethod.ONLINE,null,null,null)).orders().getFirst().orderId();assertThat(data.quantityAt(SERUM,WH_HCM)).isEqualTo(8);
+        assertThat(race(()->{settle(first,false);return null;},()->{settle(second,false);return null;})).containsExactly("ok","ok");assertThat(data.quantityAt(SERUM,WH_HCM)).isEqualTo(10);assertThat(data.cancelRestores(first)).isEqualTo(1);assertThat(data.cancelRestores(second)).isEqualTo(1);
     }
 
     @Test

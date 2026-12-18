@@ -72,6 +72,8 @@ class PartialRefundDatabaseIntegrationTest {
     static final String ALICE = "khachhang1@example.com";
     static final String BOB = "khachhang2@example.com";
     static final String STAFF_THUDUC = "staff.thuduc@example.com";
+    static final String STAFF_WH = FulfillmentFixtures.STAFF_WH;
+    static final String WH_HCM = FulfillmentFixtures.WH_HCM;
     static final String STAFF_GOVAP = "staff.govap@example.com";
     static final String SERUM = "SIMPLE-PURIFY-150";
     static final String SHAMPOO = "VASELINE-LIP-ORIG-48";
@@ -512,9 +514,9 @@ class PartialRefundDatabaseIntegrationTest {
     @Test
     @DisplayName("OPEN101-11 COD and pay-at-store: no ledger row, ever (nothing was collected for an undelivered part)")
     void codHasNoLedger() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long part = data.onlyFulfillment(order);
-        failDelivery(STAFF_THUDUC, part, "Khách từ chối nhận");
+        failDelivery(STAFF_WH, part, "Khách từ chối nhận");
 
         Outcome outcome = undeliverable(order, part, GoodsStatus.RETURNED, "Hàng về kho");
 

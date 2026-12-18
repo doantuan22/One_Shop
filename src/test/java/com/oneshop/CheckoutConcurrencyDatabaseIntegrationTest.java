@@ -34,7 +34,7 @@ class CheckoutConcurrencyDatabaseIntegrationTest extends V3RegressionTestSupport
 
     @Test
     void customersBuyingTheSameSkusInOppositeOrderBothSucceedWithoutDeadlock() throws Exception {
-        data.isolate(SERUM,"OS-THUDUC",10);data.isolate(SHAMPOO,"OS-THUDUC",10);long a=line(ALICE,SERUM,1,true),b=line(ALICE,SHAMPOO,1,false),c=line(BOB,SHAMPOO,1,true),d=line(BOB,SERUM,1,false);var r=race(()->place(List.of(a,b)),()->checkout.placeOrder(BOB,request(List.of(c,d),FulfillmentType.DELIVERY,PaymentMethod.COD,null,false,null,null)));assertThat(r).containsOnly("ok");assertThat(jdbc.queryForList("select quantity from store_products where store_product_id in (?,?)",Integer.class,data.storeProduct(SERUM,"OS-THUDUC"),data.storeProduct(SHAMPOO,"OS-THUDUC"))).containsOnly(8);
+        data.isolate(SERUM,WH_HCM,10);data.isolate(SHAMPOO,WH_HCM,10);long a=line(ALICE,SERUM,1,true),b=line(ALICE,SHAMPOO,1,false),c=line(BOB,SHAMPOO,1,true),d=line(BOB,SERUM,1,false);var r=race(()->place(List.of(a,b)),()->checkout.placeOrder(BOB,request(List.of(c,d),FulfillmentType.DELIVERY,PaymentMethod.COD,null,null,null)));assertThat(r).containsOnly("ok");assertThat(jdbc.queryForList("select quantity from store_products where store_product_id in (?,?)",Integer.class,data.storeProduct(SERUM,WH_HCM),data.storeProduct(SHAMPOO,WH_HCM))).containsOnly(8);
     }
 
     @Test
@@ -43,8 +43,8 @@ class CheckoutConcurrencyDatabaseIntegrationTest extends V3RegressionTestSupport
     }
 
     @Test
-    void failureAfterTheFirstStoreGroupWasWrittenRollsBackTheWholeCheckout() throws Exception {
-        long l=selected(4,4);data.stockAt(SERUM,"OS-GOVAP",4);data.isolate(SHAMPOO,"OS-GOVAP",4);long b=line(ALICE,SHAMPOO,1,false);var before=checkoutState();var calls=new java.util.concurrent.atomic.AtomicInteger();doAnswer(i->{Object e=i.getArgument(0);entityManager.persist(e);entityManager.flush();if(calls.incrementAndGet()==2)throw new IllegalStateException("second deduction");return e;}).when(movementRows).save(any());assertThatThrownBy(()->checkout.placeOrder(ALICE,request(List.of(l,b),FulfillmentType.DELIVERY,PaymentMethod.ONLINE,null,false,null,null))).isInstanceOf(IllegalStateException.class);reset(movementRows);assertThat(checkoutState()).isEqualTo(before);
+    void failureAfterTheFirstLineWasWrittenRollsBackTheWholeCheckout() throws Exception {
+        long l=selected(4,4);data.isolate(SHAMPOO,WH_HCM,4);long b=line(ALICE,SHAMPOO,1,false);var before=checkoutState();var calls=new java.util.concurrent.atomic.AtomicInteger();doAnswer(i->{Object e=i.getArgument(0);entityManager.persist(e);entityManager.flush();if(calls.incrementAndGet()==2)throw new IllegalStateException("second deduction");return e;}).when(movementRows).save(any());assertThatThrownBy(()->checkout.placeOrder(ALICE,request(List.of(l,b),FulfillmentType.DELIVERY,PaymentMethod.ONLINE,null,null,null))).isInstanceOf(IllegalStateException.class);reset(movementRows);assertThat(checkoutState()).isEqualTo(before);
     }
 
     @Test
