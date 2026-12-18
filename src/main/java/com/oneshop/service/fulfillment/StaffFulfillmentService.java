@@ -361,6 +361,10 @@ public class StaffFulfillmentService {
     /** Register an already issued waybill locally. Never book with a carrier under the order lock. */
     private void registerShipment(Order order, OrderFulfillment f, ShippingCarrier carrier, String tracking,
                                   LocalDateTime now) {
+        // Even manual redelivery must not make an earlier carrier's webhook current again.
+        if (shipments.existsByFulfillmentIdAndTrackingCode(f.getId(), tracking)) {
+            throw new BadRequestException("trackingCode", "Mã vận đơn đã được sử dụng. Vui lòng nhập mã mới.");
+        }
         if (carrier == null) {
             return;
         }
