@@ -1,11 +1,14 @@
 package com.oneshop;
 
+import com.oneshop.dto.request.PlaceOrderRequest;
 import com.oneshop.dto.response.ImageUploadResult;
 import com.oneshop.dto.response.OrderReturnResponse;
 import com.oneshop.dto.response.StaffReturnItemResponse;
+import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.OrderReturnStatus;
 import com.oneshop.entity.OrderReturnCondition;
 import com.oneshop.entity.OrderReturnReason;
+import com.oneshop.entity.PaymentMethod;
 import com.oneshop.service.payment.ManualRefundService;
 import com.oneshop.entity.ReturnDisposition;
 import com.oneshop.exception.BadRequestException;
@@ -158,7 +161,8 @@ class OrderReturnDatabaseIntegrationTest {
     }
 
     private OrderReturnResponse request(String email, long order, String reason) {
-        return asCustomer(email, () -> customer.request(email, order, reason, List.of(photo())));
+        return asCustomer(email, () -> customer.request(email, order, reason, List.of(photo()),
+                OrderReturnReason.CHANGED_MIND, null, "Vietcombank", "0123456789", "Phạm Thu Hà"));
     }
 
     private BigDecimal money(String sql, Object... args) {
@@ -462,9 +466,10 @@ class OrderReturnDatabaseIntegrationTest {
         long id = jdbc.queryForObject("select order_item_id from order_items where order_id=?", Long.class, order);
         jdbc.update("update order_items set discount_amount=3000 where order_item_id=?", id);
         assertThatThrownBy(() -> asCustomer(ALICE, () -> customer.request(ALICE, order, "Wrong size", List.of(photo()),
-                OrderReturnReason.WRONG_ITEM, Map.of(id, 4)))).isInstanceOf(BadRequestException.class);
+                OrderReturnReason.WRONG_ITEM, Map.of(id, 4), "Vietcombank", "0123456789", "Phạm Thu Hà")))
+                .isInstanceOf(BadRequestException.class);
         var made = asCustomer(ALICE, () -> customer.request(ALICE, order, "Wrong size", List.of(photo()),
-                OrderReturnReason.WRONG_ITEM, Map.of(id, 1)));
+                OrderReturnReason.WRONG_ITEM, Map.of(id, 1), "Vietcombank", "0123456789", "Phạm Thu Hà"));
         assertThat(made.refundAmount()).isEqualByComparingTo(goods(order).divide(BigDecimal.valueOf(3)).subtract(BigDecimal.valueOf(1000)));
         assertThat(made.items().getFirst().discountAmount()).isEqualByComparingTo("1000");
         asAdmin(() -> admin.approve(made.returnId(), ADMIN));
@@ -512,5 +517,117 @@ class OrderReturnDatabaseIntegrationTest {
         inspect(STAFF_THUDUC, itemOfStore(made.returnId(), "OS-THUDUC"), OrderReturnCondition.OPENED);
         inspect(STAFF_GOVAP, itemOfStore(made.returnId(), "OS-GOVAP"), OrderReturnCondition.DAMAGED);
         assertThat(data.paymentStatus(order)).isEqualTo("REFUNDED");
+    }
+
+    /** A COD delivery created through real checkout with a promotion code, delivered just now. */
+    private long promotedCodDelivery(String sku, int quantity, String promotionCode) {
+        data.isolate(sku, FulfillmentFixtures.WH_HCM, quantity + 20);
+        long line = data.addToCart(ALICE, sku, quantity);
+        long order = checkoutService.placeOrder(ALICE, new PlaceOrderRequest(List.of(line), FulfillmentType.DELIVERY,
+                PaymentMethod.COD, "Người Nhận", "0912345678", FulfillmentFixtures.ADDRESS, null, null, null,
+                promotionCode)).orders().getFirst().orderId();
+        completeDelivery(FulfillmentFixtures.STAFF_WH, data.onlyFulfillment(order));
+        assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
+        return order;
+    }
+
+    private OrderReturnResponse requestReason(String email, long order, OrderReturnReason reason, Map<Long, Integer> quantities) {
+        return asCustomer(email, () -> customer.request(email, order, "Nội dung trả hàng đủ dài", List.of(photo()),
+                reason, quantities, "Vietcombank", "0123456789", "Phạm Thu Hà"));
+    }
+
+    @Test
+    @DisplayName("RET-12 changed-mind partial return below the voucher minimum claws the kept discount back from the refund")
+    void changedMindPartialReturnBelowVoucherMinimumClawsBackDiscount() {
+        long order = promotedCodDelivery(SERUM, 3, "GIAM30K");
+        long line = jdbc.queryForObject("select order_item_id from order_items where order_id=?", Long.class, order);
+        assertThat(money("select discount_amount from orders where order_id=?", order)).isEqualByComparingTo("30000");
+
+        OrderReturnResponse made = requestReason(ALICE, order, OrderReturnReason.CHANGED_MIND, Map.of(line, 1));
+
+        BigDecimal returnedGross = new BigDecimal("138000");
+        BigDecimal voucher = new BigDecimal("30000");
+        assertThat(made.refundAmount()).as("returned gross minus the whole voucher: kept goods fell below 300.000")
+                .isEqualByComparingTo(returnedGross.subtract(voucher));
+        assertThat(made.refundAmount()).isEqualByComparingTo("108000");
+        assertThat(made.items().getFirst().discountAmount()).isEqualByComparingTo("30000");
+        assertThat(made.items().getFirst().netRefundAmount()).isEqualByComparingTo("108000");
+        assertThat(money("select sum(net_refund_amount) from order_return_items where return_id=?", made.returnId()))
+                .isEqualByComparingTo(made.refundAmount());
+        assertThat(money("select refund_amount from order_returns where return_id=?", made.returnId()))
+                .isEqualByComparingTo(made.refundAmount());
+    }
+
+    @Test
+    @DisplayName("RET-13 changed-mind partial return that still reaches the voucher minimum keeps the normal prorated discount")
+    void changedMindPartialReturnAtOrAboveVoucherMinimumHasNoClawback() {
+        long order = promotedCodDelivery(SERUM, 3, "WELCOME10");
+        long line = jdbc.queryForObject("select order_item_id from order_items where order_id=?", Long.class, order);
+        assertThat(money("select discount_amount from orders where order_id=?", order)).isEqualByComparingTo("41400");
+
+        OrderReturnResponse made = requestReason(ALICE, order, OrderReturnReason.CHANGED_MIND, Map.of(line, 1));
+
+        assertThat(made.refundAmount()).as("kept gross 276.000 still reaches the 200.000 minimum")
+                .isEqualByComparingTo("124200");
+        assertThat(made.items().getFirst().discountAmount()).isEqualByComparingTo("13800");
+        assertThat(made.items().getFirst().netRefundAmount()).isEqualByComparingTo("124200");
+    }
+
+    @Test
+    @DisplayName("RET-15 Administrator approve and reject each write an audit row with the acting admin")
+    void adminDecisionsAreAudited() {
+        long adminId = jdbc.queryForObject("select user_id from users where email = ?", Long.class, ADMIN);
+        long approveOrder = deliveredTwoStores();
+        OrderReturnResponse approveMade = request(ALICE, approveOrder, "Sản phẩm bị lỗi khi mở hộp");
+        int approveHistory = data.orderHistory(approveOrder);
+
+        asAdmin(() -> admin.approve(approveMade.returnId(), ADMIN));
+
+        assertThat(data.orderHistory(approveOrder)).isEqualTo(approveHistory + 1);
+        var approved = jdbc.queryForMap("select * from order_status_history where order_id = ? "
+                + "order by history_id desc limit 1", approveOrder);
+        assertThat((String) approved.get("note")).contains("[RETURN_APPROVED]")
+                .contains("#" + approveMade.returnId());
+        assertThat(approved.get("old_status")).isEqualTo("COMPLETED");
+        assertThat(approved.get("new_status")).isEqualTo("COMPLETED");
+        assertThat(((Number) approved.get("changed_by_user_id")).longValue()).isEqualTo(adminId);
+
+        long rejectOrder = deliveredTwoStores();
+        OrderReturnResponse rejectMade = request(ALICE, rejectOrder, "Sản phẩm bị lỗi khi mở hộp");
+        int rejectHistory = data.orderHistory(rejectOrder);
+
+        asAdmin(() -> admin.reject(rejectMade.returnId(), "Ảnh không thể hiện lỗi của sản phẩm", ADMIN));
+
+        assertThat(data.orderHistory(rejectOrder)).isEqualTo(rejectHistory + 1);
+        var rejected = jdbc.queryForMap("select * from order_status_history where order_id = ? "
+                + "order by history_id desc limit 1", rejectOrder);
+        assertThat((String) rejected.get("note")).contains("[RETURN_REJECTED]")
+                .contains("Ảnh không thể hiện lỗi");
+        assertThat(rejected.get("old_status")).isEqualTo("COMPLETED");
+        assertThat(rejected.get("new_status")).isEqualTo("COMPLETED");
+        assertThat(((Number) rejected.get("changed_by_user_id")).longValue()).isEqualTo(adminId);
+    }
+
+    @Test
+    @DisplayName("RET-14 changed-mind keeps the shipping fee, shop-fault refunds it on a full return, partial returns never refund shipping")
+    void shippingPolicyByReasonAndCompleteness() {
+        long changed = promotedCodDelivery(SERUM, 2, null);
+        var changedFull = requestReason(ALICE, changed, OrderReturnReason.CHANGED_MIND, null);
+        assertThat(changedFull.refundAmount()).isEqualByComparingTo(goods(changed));
+        assertThat(fee(changed)).isEqualByComparingTo("30000");
+        assertThat(money("select sum(shipping_refund) from order_return_items where return_id=?", changedFull.returnId()))
+                .isZero();
+
+        long shopFault = promotedCodDelivery(SERUM, 2, null);
+        var shopFaultFull = requestReason(ALICE, shopFault, OrderReturnReason.SHOP_FAULT, null);
+        assertThat(shopFaultFull.refundAmount()).isEqualByComparingTo(goods(shopFault).add(fee(shopFault)));
+        assertThat(money("select sum(shipping_refund) from order_return_items where return_id=?", shopFaultFull.returnId()))
+                .isEqualByComparingTo("30000");
+
+        long wrongPartial = promotedCodDelivery(SERUM, 3, null);
+        long partialLine = jdbc.queryForObject("select order_item_id from order_items where order_id=?", Long.class, wrongPartial);
+        var wrong = requestReason(ALICE, wrongPartial, OrderReturnReason.WRONG_ITEM, Map.of(partialLine, 1));
+        assertThat(wrong.refundAmount()).as("kept part means the one shipping fee is not refunded").isEqualByComparingTo("138000");
+        assertThat(money("select sum(shipping_refund) from order_return_items where return_id=?", wrong.returnId())).isZero();
     }
 }

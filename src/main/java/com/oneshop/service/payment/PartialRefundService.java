@@ -159,6 +159,9 @@ public class PartialRefundService {
         row.setReason(OrderStatusWriter.abbreviate(reason));
         row.setRequestedBy(orderReturn.getReviewedBy());
         row.setRequestedAt(LocalDateTime.now().withNano(0));
+        row.setRefundBankName(orderReturn.getRefundBankName());
+        row.setRefundAccountNumber(orderReturn.getRefundAccountNumber());
+        row.setRefundAccountHolder(orderReturn.getRefundAccountHolder());
         refunds.saveAndFlush(row);
         if (!simulate(row)) {
             throw new FulfillmentConflictException(FulfillmentConflictException.INCONSISTENT_FULFILLMENT,

@@ -85,6 +85,22 @@ public class PaymentRefund {
     @Column(name = "processed_note", length = 500)
     private String processedNote;
 
+    @Column(name = "refund_bank_name", length = 100)
+    private String refundBankName;
+
+    @Column(name = "refund_account_number", length = 50)
+    private String refundAccountNumber;
+
+    @Column(name = "refund_account_holder", length = 150)
+    private String refundAccountHolder;
+
+    public String getRefundBankName() { return refundBankName; }
+    public void setRefundBankName(String refundBankName) { this.refundBankName = refundBankName; }
+    public String getRefundAccountNumber() { return refundAccountNumber; }
+    public void setRefundAccountNumber(String refundAccountNumber) { this.refundAccountNumber = refundAccountNumber; }
+    public String getRefundAccountHolder() { return refundAccountHolder; }
+    public void setRefundAccountHolder(String refundAccountHolder) { this.refundAccountHolder = refundAccountHolder; }
+
     public String getEvidenceReference() { return evidenceReference; }
     public void setEvidenceReference(String evidenceReference) { this.evidenceReference = evidenceReference; }
     public User getProcessedBy() { return processedBy; }

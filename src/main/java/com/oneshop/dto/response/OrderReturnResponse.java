@@ -19,7 +19,17 @@ public record OrderReturnResponse(Long returnId, Long orderId, String customerNa
                                   OrderReturnStatus status, String reason, LocalDateTime receivedAt,
                                   LocalDateTime requestedAt, BigDecimal refundAmount, String reviewerName,
                                   LocalDateTime reviewedAt, String reviewNote, LocalDateTime completedAt,
-                                  List<Item> items, List<String> imageUrls, OrderReturnReason reasonCode) {
+                                  List<Item> items, List<String> imageUrls, OrderReturnReason reasonCode,
+                                  String refundBankName, String refundAccountNumber, String refundAccountHolder) {
+
+    /** The account number shown in admin lists: only the last four characters are visible. */
+    public String maskedAccountNumber() {
+        if (refundAccountNumber == null || refundAccountNumber.isBlank()) {
+            return null;
+        }
+        String digits = refundAccountNumber.trim();
+        return digits.length() <= 4 ? "****" : "****" + digits.substring(digits.length() - 4);
+    }
 
     /** @param handlerName Staff who chose the disposition ({@code null} for the Customer and while PENDING) */
     public record Item(Long returnItemId, String productName, int quantity, BigDecimal unitPrice, BigDecimal subtotal,

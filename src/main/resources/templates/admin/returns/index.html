@@ -22,12 +22,19 @@
 <div class="card shadow-sm" th:unless="${returns.empty}">
     <div class="table-responsive">
         <table class="table align-middle os-table mb-0" id="returns-table">
-            <thead><tr><th>Yêu cầu</th><th>Đơn hàng</th><th>Khách hàng</th><th class="text-end">Tiền hàng hoàn</th><th>Trạng thái</th><th>Gửi lúc</th><th></th></tr></thead>
+            <thead><tr><th>Yêu cầu</th><th>Đơn hàng</th><th>Khách hàng</th><th>Tài khoản nhận hoàn</th><th class="text-end">Tiền hàng hoàn</th><th>Trạng thái</th><th>Gửi lúc</th><th></th></tr></thead>
             <tbody>
             <tr th:each="r : ${returns.content}" th:attr="data-return-id=${r.returnId}">
                 <td th:text="'#' + ${r.returnId}">#1</td>
                 <td><a th:href="@{/admin/orders/{id}(id=${r.orderId})}" th:text="'#' + ${r.orderId}">#1</a></td>
                 <td><div th:text="${r.customerName}">Khách</div><div class="small text-secondary" th:text="${r.customerEmail}"></div></td>
+                <td>
+                    <div th:if="${r.refundBankName != null}" class="small">
+                        <div th:text="${r.refundBankName} + ' · ' + ${r.refundAccountHolder}"></div>
+                        <div class="font-monospace" th:text="${r.maskedAccountNumber()}"></div>
+                    </div>
+                    <span th:if="${r.refundBankName == null}" class="text-secondary">—</span>
+                </td>
                 <td class="text-end"><span th:replace="~{fragments/components :: price(${r.refundAmount})}"></span></td>
                 <td><span th:replace="~{fragments/returns :: status(${r.status})}"></span></td>
                 <td th:text="${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}"></td>

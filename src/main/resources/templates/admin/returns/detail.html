@@ -37,6 +37,11 @@
         <dt class="col-sm-3">Tiền hàng hoàn</dt>
         <dd class="col-sm-9"><strong><span th:replace="~{fragments/components :: price(${orderReturn.refundAmount})}"></span></strong>
             <span class="text-secondary" th:text="${orderReturn.reasonCode.label}"></span></dd>
+        <dt class="col-sm-3" th:if="${orderReturn.refundBankName != null}">Ngân hàng nhận hoàn</dt>
+        <dd class="col-sm-9" id="refund-bank" th:if="${orderReturn.refundBankName != null}">
+            <span th:text="${orderReturn.refundBankName}"></span> ·
+            <span class="font-monospace" th:text="${orderReturn.refundAccountNumber}"></span> ·
+            <span th:text="${orderReturn.refundAccountHolder}"></span></dd>
         <dt class="col-sm-3">Lý do của khách</dt>
         <dd class="col-sm-9" style="white-space: pre-line" th:text="${orderReturn.reason}"></dd>
         <dt class="col-sm-3" th:if="${orderReturn.reviewedAt != null}">Quyết định</dt>

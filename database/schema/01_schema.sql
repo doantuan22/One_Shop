@@ -521,6 +521,9 @@ CREATE TABLE IF NOT EXISTS order_returns (
     received_at         DATETIME(6)   NOT NULL,      -- latest delivery starts the 7-day window
     inspected_at        DATETIME(6)   NULL,
     refund_amount       DECIMAL(18,2) NOT NULL,      -- sum of line net refunds, including eligible shipping
+    refund_bank_name    VARCHAR(100)  NULL,          -- bank account the customer asked the manual refund to be paid to
+    refund_account_number VARCHAR(50) NULL,
+    refund_account_holder VARCHAR(150) NULL,
     requested_at        DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     reviewed_by_user_id BIGINT        NULL,
     reviewed_at         DATETIME(6)   NULL,
@@ -536,6 +539,11 @@ CREATE TABLE IF NOT EXISTS order_returns (
     CONSTRAINT CK_order_returns_inspected CHECK (status NOT IN ('INSPECTED','REFUNDED') OR inspected_at IS NOT NULL),
     CONSTRAINT CK_order_returns_reason CHECK (CHAR_LENGTH(TRIM(reason)) > 0),
     CONSTRAINT CK_order_returns_amount CHECK (refund_amount > 0),
+    CONSTRAINT CK_order_returns_refund_bank CHECK (
+        (refund_bank_name IS NULL AND refund_account_number IS NULL AND refund_account_holder IS NULL)
+        OR (refund_bank_name IS NOT NULL AND refund_account_number IS NOT NULL AND refund_account_holder IS NOT NULL
+            AND CHAR_LENGTH(TRIM(refund_bank_name)) > 0 AND CHAR_LENGTH(TRIM(refund_account_number)) > 0
+            AND CHAR_LENGTH(TRIM(refund_account_holder)) > 0)),
     CONSTRAINT CK_order_returns_review CHECK (
         (status = 'REQUESTED' AND reviewed_by_user_id IS NULL AND reviewed_at IS NULL AND completed_at IS NULL)
         OR (status = 'REJECTED' AND reviewed_by_user_id IS NOT NULL AND reviewed_at IS NOT NULL
@@ -626,6 +634,9 @@ CREATE TABLE IF NOT EXISTS payment_refunds (
     processed_by_user_id   BIGINT        NULL,      -- REAL refund: who confirmed it
     processed_at           DATETIME(6)   NULL,
     processed_note         VARCHAR(500)  NULL,
+    refund_bank_name       VARCHAR(100)  NULL,      -- snapshot of the refund account captured on the return form
+    refund_account_number  VARCHAR(50)   NULL,
+    refund_account_holder  VARCHAR(150)  NULL,
     goods_fulfillment_id   BIGINT GENERATED ALWAYS AS (CASE WHEN component = 'GOODS' THEN fulfillment_id ELSE NULL END) VIRTUAL,
     shipping_order_id      BIGINT GENERATED ALWAYS AS (CASE WHEN component = 'SHIPPING' THEN order_id ELSE NULL END) VIRTUAL,
     whole_order_payment_id BIGINT GENERATED ALWAYS AS (CASE WHEN component = 'WHOLE_ORDER' THEN payment_id ELSE NULL END) VIRTUAL,
@@ -647,6 +658,11 @@ CREATE TABLE IF NOT EXISTS payment_refunds (
     CONSTRAINT CK_payment_refunds_component CHECK (component IN ('GOODS', 'SHIPPING', 'WHOLE_ORDER', 'RETURN')),
     CONSTRAINT CK_payment_refunds_status CHECK (status IN ('PENDING_SIMULATION', 'SIMULATED_REFUNDED', 'SIMULATION_FAILED', 'MANUAL_REQUESTED', 'REFUNDED')),
     CONSTRAINT CK_payment_refunds_amount CHECK (amount > 0),
+    CONSTRAINT CK_payment_refunds_refund_bank CHECK (
+        (refund_bank_name IS NULL AND refund_account_number IS NULL AND refund_account_holder IS NULL)
+        OR (refund_bank_name IS NOT NULL AND refund_account_number IS NOT NULL AND refund_account_holder IS NOT NULL
+            AND CHAR_LENGTH(TRIM(refund_bank_name)) > 0 AND CHAR_LENGTH(TRIM(refund_account_number)) > 0
+            AND CHAR_LENGTH(TRIM(refund_account_holder)) > 0)),
     CONSTRAINT CK_payment_refunds_target CHECK (
         (component = 'GOODS' AND fulfillment_id IS NOT NULL AND return_id IS NULL)
         OR (component = 'RETURN' AND fulfillment_id IS NULL AND return_id IS NOT NULL)

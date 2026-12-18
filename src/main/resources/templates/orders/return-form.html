@@ -9,6 +9,7 @@
     <span th:case="'size'">Ảnh quá lớn. Mỗi ảnh tối đa 5MB và tổng dung lượng tối đa 6MB.</span>
     <span th:case="'upload'">Không thể tải ảnh lên lúc này. Vui lòng thử lại sau.</span>
     <span th:case="'items'">Kiểm tra số lượng và chọn ít nhất một sản phẩm có giá trị hoàn tiền.</span>
+    <span th:case="'bank'">Vui lòng nhập đầy đủ thông tin tài khoản ngân hàng nhận hoàn tiền (ngân hàng, số tài khoản, chủ tài khoản).</span>
     <span th:case="*">Không thể gửi yêu cầu trả hàng. Đơn hàng có thể đã hết hạn trả hoặc đã có yêu cầu; vui lòng kiểm tra lại.</span>
 </div>
 
@@ -20,7 +21,7 @@
         <p>Chọn số lượng trả cho từng sản phẩm (0 nếu muốn giữ lại). Mỗi đơn chỉ gửi yêu cầu một lần. Hạn gửi:
             <strong th:text="${#temporals.format(eligibility.deadline, 'dd/MM/yyyy HH:mm')}"></strong>
             (<span th:text="${windowDays}">7</span> ngày kể từ khi nhận hàng).</p>
-        <p>Kho kiểm tra hàng trước khi hoàn tiền theo giá đã giảm. Phí giao hàng chỉ được hoàn khi bạn trả tất cả sản phẩm do lỗi của cửa hàng hoặc vận chuyển.</p>
+        <p>Kho kiểm tra hàng trước khi hoàn tiền theo giá đã giảm. Phí giao hàng chỉ được hoàn khi bạn trả tất cả sản phẩm do lỗi của cửa hàng hoặc vận chuyển. Nếu bạn đổi ý và trả một phần làm giá trị hàng giữ lại dưới ngưỡng mã khuyến mãi, phần chênh lệch giảm giá sẽ được khấu trừ vào tiền hoàn.</p>
         <div class="mb-3" th:each="line : ${eligibility.lines}">
             <label class="form-label" th:for="|quantity_${line.id}|">
                 <span th:text="${line.productName}"></span> · <span th:text="|Đã nhận ${line.quantity} · |"></span>
@@ -28,6 +29,18 @@
             </label>
             <input class="form-control" type="number" required min="0" th:max="${line.quantity}" th:value="${line.quantity}"
                    th:id="|quantity_${line.id}|" th:name="|quantity_${line.id}|">
+        </div>
+        <div class="mb-3" th:if="${eligibility.requiresBankAccount}" id="refund-bank-section">
+            <p class="small text-secondary mb-2">Đơn hàng thanh toán khi nhận hàng (COD) hoặc hoàn tiền thủ công: vui lòng nhập tài khoản ngân hàng để cửa hàng chuyển tiền hoàn.</p>
+            <label class="form-label" for="refundBankName">Ngân hàng <span class="text-danger">*</span></label>
+            <input class="form-control mb-2" id="refundBankName" name="refundBankName" required minlength="2" maxlength="100"
+                   placeholder="Ví dụ: Vietcombank">
+            <label class="form-label" for="refundAccountNumber">Số tài khoản <span class="text-danger">*</span></label>
+            <input class="form-control mb-2" id="refundAccountNumber" name="refundAccountNumber" required minlength="4" maxlength="50"
+                   pattern="[0-9A-Za-z ]{4,50}" placeholder="Ví dụ: 0123456789">
+            <label class="form-label" for="refundAccountHolder">Chủ tài khoản <span class="text-danger">*</span></label>
+            <input class="form-control" id="refundAccountHolder" name="refundAccountHolder" required minlength="2" maxlength="150"
+                   placeholder="Tên chủ tài khoản như trên thẻ/ngân hàng">
         </div>
         <label class="form-label" for="reasonCode">Nhóm lý do</label>
         <select class="form-select mb-3" id="reasonCode" name="reasonCode" required>

@@ -23,7 +23,8 @@ final class OrderReturnMapper {
                 withActors && r.getReviewedBy() != null ? r.getReviewedBy().getFullName() : null, r.getReviewedAt(),
                 r.getReviewNote(), r.getCompletedAt(),
                 items.stream().map(i -> item(i, withActors)).toList(),
-                images.stream().map(OrderReturnImage::getImageUrl).toList(), r.getReasonCode());
+                images.stream().map(OrderReturnImage::getImageUrl).toList(), r.getReasonCode(),
+                r.getRefundBankName(), r.getRefundAccountNumber(), r.getRefundAccountHolder());
     }
 
     private static OrderReturnResponse.Item item(OrderReturnItem i, boolean withActors) {

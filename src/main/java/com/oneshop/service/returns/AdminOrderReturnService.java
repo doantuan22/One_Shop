@@ -14,6 +14,7 @@ import com.oneshop.repository.OrderReturnImageRepository;
 import com.oneshop.repository.OrderReturnItemRepository;
 import com.oneshop.repository.OrderReturnRepository;
 import com.oneshop.repository.UserRepository;
+import com.oneshop.service.payment.OrderStatusWriter;
 import com.oneshop.service.query.Paging;
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.AccessDeniedException;
@@ -48,16 +49,18 @@ public class AdminOrderReturnService {
     private final OrderReturnImageRepository images;
     private final OrderRepository orders;
     private final UserRepository users;
+    private final OrderStatusWriter writer;
     private final Clock clock;
 
     public AdminOrderReturnService(OrderReturnRepository returns, OrderReturnItemRepository items,
                                    OrderReturnImageRepository images, OrderRepository orders, UserRepository users,
-                                   Clock clock) {
+                                   OrderStatusWriter writer, Clock clock) {
         this.returns = returns;
         this.items = items;
         this.images = images;
         this.orders = orders;
         this.users = users;
+        this.writer = writer;
         this.clock = clock;
     }
 
@@ -81,13 +84,14 @@ public class AdminOrderReturnService {
     @Transactional
     public OrderReturnResponse approve(Long returnId, String adminEmail) {
         User admin = requireAdmin(adminEmail);
-        lockOrder(returnId);
+        Order order = lockOrder(returnId);
         OrderReturn request = lockedRequest(returnId);
         requireRequested(request);
         request.setStatus(OrderReturnStatus.APPROVED);
         request.setReviewedBy(admin);
         request.setReviewedAt(LocalDateTime.now(clock).withNano(0));
         returns.saveAndFlush(request);
+        writer.audit(order, admin, "[RETURN_APPROVED] Duyệt yêu cầu trả hàng #" + returnId);
         return view(request);
     }
 
@@ -98,7 +102,7 @@ public class AdminOrderReturnService {
         if (clean.length() < MIN_NOTE || clean.length() > MAX_NOTE) {
             throw new BadRequestException("note", "Vui lòng nhập lý do từ chối từ " + MIN_NOTE + " đến " + MAX_NOTE + " ký tự.");
         }
-        lockOrder(returnId);
+        Order order = lockOrder(returnId);
         OrderReturn request = lockedRequest(returnId);
         requireRequested(request);
         request.setStatus(OrderReturnStatus.REJECTED);
@@ -106,6 +110,7 @@ public class AdminOrderReturnService {
         request.setReviewedAt(LocalDateTime.now(clock).withNano(0));
         request.setReviewNote(clean);
         returns.saveAndFlush(request);
+        writer.audit(order, admin, "[RETURN_REJECTED] Từ chối yêu cầu trả hàng #" + returnId + ": " + clean);
         return view(request);
     }
 
