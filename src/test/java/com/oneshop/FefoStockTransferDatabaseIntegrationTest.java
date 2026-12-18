@@ -7,6 +7,7 @@ import com.oneshop.entity.Order;
 import com.oneshop.entity.StoreProduct;
 import com.oneshop.entity.StoreProductBatch;
 import com.oneshop.entity.StockTransferStatus;
+import com.oneshop.exception.BadRequestException;
 import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.StoreProductBatchRepository;
 import com.oneshop.repository.StoreProductRepository;
@@ -33,6 +34,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(properties = {
         "app.jwt.secret=test-only-secret-test-only-secret-1234567890",
@@ -292,6 +294,169 @@ class FefoStockTransferDatabaseIntegrationTest {
                 .containsEntry("quantity_before", 5).containsEntry("quantity_after", 7);
         assertThat((String) inRows.get(1).get("note")).contains("#" + transferId);
         assertThat(batches.findQuantityMismatches()).doesNotContain(whSp);
+    }
+
+    @Test
+    @DisplayName("cancelling an IN_TRANSIT transfer restores a lot that aged past the shelf-life cutoff as non-sellable")
+    void cancellingTransferWithLotExpiredInTransitRestoresLotWithoutCreditingQuantity() {
+        long whSp = warehouseStoreProduct(PRODUCT);
+        LocalDate today = LocalDate.now();
+        StoreProductBatch lot = batches.addBatch(whSp, "LOT-EXP-CANCEL", today.plusDays(40), 5);
+        long maxMove = maxMovement();
+
+        long transferId = createApprovedTransfer(PRODUCT, 3);
+        ship(transferId);
+        assertThat(qty(whSp)).isEqualTo(2);
+        assertThat(batchQty(whSp, "LOT-EXP-CANCEL")).isEqualTo(2);
+
+        lot.setExpiryDate(today.plusDays(5));
+        batchRows.flush();
+
+        var cancelled = as(WH_MANAGER, "WAREHOUSE_MANAGER",
+                () -> transferService.cancel(transferId, "Hủy test lô hết hạn", WH_MANAGER));
+        assertThat(cancelled.status()).isEqualTo(StockTransferStatus.CANCELLED);
+
+        assertThat(qty(whSp)).isZero();
+        assertThat(batches.sellableTotal(whSp)).isZero();
+        assertThat(batchQty(whSp, "LOT-EXP-CANCEL")).isEqualTo(5);
+        assertThat(scalar("select count(*) from inventory_movements where movement_id > ? and store_product_id = ? "
+                + "and type = 'TRANSFER_IN'", maxMove, whSp)).isZero();
+        assertThat(scalar("select count(*) from inventory_movements where movement_id > ? "
+                + "and quantity_after <> quantity_before + quantity_change", maxMove)).isZero();
+        assertThat(batches.findQuantityMismatches()).doesNotContain(whSp);
+    }
+
+    @Test
+    @DisplayName("receiving a lot that aged past the shelf-life cutoff stores it as non-sellable without crediting stock")
+    void receivingLotExpiredInTransitStoresNonSellableLot() {
+        long whSp = warehouseStoreProduct(PRODUCT);
+        LocalDate today = LocalDate.now();
+        StoreProductBatch lot = batches.addBatch(whSp, "LOT-EXP-RECV", today.plusDays(40), 5);
+        long maxMove = maxMovement();
+
+        long transferId = createApprovedTransfer(PRODUCT, 3);
+        ship(transferId);
+        lot.setExpiryDate(today.plusDays(5));
+        batchRows.flush();
+
+        var received = as(STORE_MANAGER, "STORE_MANAGER", () -> transferService.receive(transferId, STORE_MANAGER));
+        assertThat(received.status()).isEqualTo(StockTransferStatus.RECEIVED);
+
+        long destSp = storeProduct(STORE, PRODUCT);
+        assertThat(batches.isBatchManaged(destSp)).isTrue();
+        assertThat(qty(destSp)).isZero();
+        assertThat(batches.sellableTotal(destSp)).isZero();
+        assertThat(batchQty(destSp, "LOT-EXP-RECV")).isEqualTo(3);
+        assertThat(batchRows.findByStoreProductIdAndLotNoAndCondition(destSp, "LOT-EXP-RECV", BatchCondition.SEALED)
+                .orElseThrow().getExpiryDate()).isEqualTo(today.plusDays(5));
+        assertThat(scalar("select count(*) from inventory_movements where movement_id > ? and store_product_id = ? "
+                + "and type = 'TRANSFER_IN'", maxMove, destSp)).isZero();
+        assertThat(scalar("select count(*) from inventory_movements where movement_id > ? "
+                + "and quantity_after <> quantity_before + quantity_change", maxMove)).isZero();
+        assertThat(batches.findQuantityMismatches()).doesNotContain(destSp);
+    }
+
+    @Test
+    @DisplayName("unswept expired SEALED stock at source does not block cancelling an IN_TRANSIT transfer")
+    void cancelDoesNotBlockOnUnsweptExpiredStockAtSource() {
+        long whSp = warehouseStoreProduct(PRODUCT);
+        LocalDate today = LocalDate.now();
+        StoreProductBatch expired = batches.addBatch(whSp, "LOT-UNSWEPT", today.plusDays(40), 2);
+        batches.addBatch(whSp, "LOT-FRESH", today.plusDays(90), 5);
+        expired.setExpiryDate(today.plusDays(5));
+        batchRows.flush();
+        assertThat(qty(whSp)).isEqualTo(7);
+        assertThat(batches.sellableTotal(whSp)).isEqualTo(5);
+
+        long transferId = createApprovedTransfer(PRODUCT, 3);
+        ship(transferId);
+        assertThat(qty(whSp)).isEqualTo(4);
+        assertThat(batchQty(whSp, "LOT-FRESH")).isEqualTo(2);
+        long maxMoveBeforeCancel = maxMovement();
+
+        var cancelled = as(WH_MANAGER, "WAREHOUSE_MANAGER",
+                () -> transferService.cancel(transferId, "Hủy test tồn quá hạn chưa quét", WH_MANAGER));
+        assertThat(cancelled.status()).isEqualTo(StockTransferStatus.CANCELLED);
+
+        assertThat(qty(whSp)).isEqualTo(5);
+        assertThat(batches.sellableTotal(whSp)).isEqualTo(5);
+        assertThat(batchQty(whSp, "LOT-FRESH")).isEqualTo(5);
+        assertThat(batchQty(whSp, "LOT-UNSWEPT")).isEqualTo(2);
+        var inRows = jdbc.queryForList("""
+                select b.lot_no, m.quantity_change, m.quantity_before, m.quantity_after
+                from inventory_movements m join store_product_batches b on b.batch_id = m.batch_id
+                where m.movement_id > ? and m.store_product_id = ? and m.type = 'TRANSFER_IN'
+                order by m.movement_id""", maxMoveBeforeCancel, whSp);
+        assertThat(inRows).hasSize(1);
+        assertThat(inRows.get(0)).containsEntry("lot_no", "LOT-FRESH").containsEntry("quantity_change", 3)
+                .containsEntry("quantity_before", 2).containsEntry("quantity_after", 5);
+        assertThat(batches.findQuantityMismatches()).doesNotContain(whSp);
+    }
+
+    @Test
+    @DisplayName("unswept expired SEALED stock at destination does not block receiving a batch-managed transfer")
+    void receiveDoesNotBlockOnUnsweptExpiredStockAtDestination() {
+        long whSp = warehouseStoreProduct(PRODUCT);
+        LocalDate today = LocalDate.now();
+        batches.addBatch(whSp, "LOT-DEST-EXP", today.plusDays(40), 4);
+
+        long first = createApprovedTransfer(PRODUCT, 4);
+        ship(first);
+        receive(first);
+        long destSp = storeProduct(STORE, PRODUCT);
+        StoreProductBatch destExpired = batchRows
+                .findByStoreProductIdAndLotNoAndCondition(destSp, "LOT-DEST-EXP", BatchCondition.SEALED).orElseThrow();
+        destExpired.setExpiryDate(today.plusDays(5));
+        batchRows.flush();
+        assertThat(qty(destSp)).isEqualTo(4);
+        assertThat(batches.sellableTotal(destSp)).isZero();
+
+        batches.addBatch(whSp, "LOT-DEST-FRESH", today.plusDays(60), 5);
+        long second = createApprovedTransfer(PRODUCT, 2);
+        ship(second);
+        long maxMoveBeforeReceive = maxMovement();
+        receive(second);
+
+        assertThat(qty(destSp)).isEqualTo(2);
+        assertThat(batches.sellableTotal(destSp)).isEqualTo(2);
+        assertThat(batchQty(destSp, "LOT-DEST-EXP")).isEqualTo(4);
+        assertThat(batchQty(destSp, "LOT-DEST-FRESH")).isEqualTo(2);
+        var inRows = jdbc.queryForList("""
+                select b.lot_no, m.quantity_change, m.quantity_before, m.quantity_after
+                from inventory_movements m join store_product_batches b on b.batch_id = m.batch_id
+                where m.movement_id > ? and m.store_product_id = ? and m.type = 'TRANSFER_IN'
+                order by m.movement_id""", maxMoveBeforeReceive, destSp);
+        assertThat(inRows).hasSize(1);
+        assertThat(inRows.get(0)).containsEntry("lot_no", "LOT-DEST-FRESH").containsEntry("quantity_change", 2)
+                .containsEntry("quantity_before", 0).containsEntry("quantity_after", 2);
+        assertThat(batches.findQuantityMismatches()).doesNotContain(destSp);
+    }
+
+    @Test
+    @DisplayName("receiving a batch-managed lot into a legacy destination with stock is rejected cleanly")
+    void receiveRejectsBatchManagedLotIntoLegacyDestinationWithQuantity() {
+        long whSp = warehouseStoreProduct(LEGACY_PRODUCT);
+        long destSp = storeProduct(STORE, LEGACY_PRODUCT);
+        assertThat(batches.isBatchManaged(destSp)).isFalse();
+        int destBefore = qty(destSp);
+        assertThat(destBefore).isPositive();
+        batches.addBatch(whSp, "LOT-INTO-LEGACY", LocalDate.now().plusDays(60), 10);
+
+        long transferId = createApprovedTransfer(LEGACY_PRODUCT, 4);
+        ship(transferId);
+        long maxMove = maxMovement();
+
+        assertThatThrownBy(() -> receive(transferId))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("không quản lý theo lô");
+
+        assertThat(jdbc.queryForObject("select status from stock_transfers where transfer_id = ?",
+                String.class, transferId)).isEqualTo(StockTransferStatus.IN_TRANSIT.name());
+        assertThat(qty(destSp)).isEqualTo(destBefore);
+        assertThat(batches.isBatchManaged(destSp)).isFalse();
+        assertThat(scalar("select count(*) from store_product_batches where store_product_id = ?", destSp)).isZero();
+        assertThat(scalar("select count(*) from inventory_movements where movement_id > ? and store_product_id = ?",
+                maxMove, destSp)).isZero();
     }
 
     @Test
