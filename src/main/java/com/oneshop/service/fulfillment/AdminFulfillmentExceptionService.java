@@ -46,7 +46,7 @@ import java.util.stream.Collectors;
 /**
  * OPEN-10 / OPEN-10.1: how an Administrator closes a failed delivery. Staff only report the failure (Fulfillment FAILED,
  * Order NEEDS_ATTENTION, nothing else moves; the hold on the Order stays until every failed part has a decision). Each
- * decision applies to ONE Fulfillment, has a written reason and records the Administrator:
+ * decision applies to ONE Fulfillment, has a written reason and records the actor (CS may only reopen delivery):
  *
  * <ul>
  *   <li><b>Redeliver</b> ({@code FAILED → PACKED} for DELIVERY, {@code FAILED → READY_FOR_PICKUP} for STORE_PICKUP): the
@@ -215,12 +215,13 @@ public class AdminFulfillmentExceptionService {
     // ------------------------------------------------------------------ decision A: redeliver
 
     /**
-     * @param goodsAtStore the Administrator confirms the goods are at the Store and fit to be handed over again
+     * @param goodsAtStore the actor confirms the goods are at the Store and fit to be handed over again
      * @param reason       why the delivery may be tried again ({@value #REASON_MIN} to {@value #REASON_MAX} characters)
      */
+    @PreAuthorize("hasAnyRole('ADMIN', 'CS_AGENT')")
     @Transactional
     public Outcome redeliver(Long orderId, Long fulfillmentId, boolean goodsAtStore, String reason) {
-        User admin = currentAdmin();
+        User actor = currentActor(RoleName.ADMIN, RoleName.CS_AGENT);
         String why = reason(reason);
         Locked locked = lock(orderId, fulfillmentId);
         Order order = locked.order();
@@ -236,19 +237,20 @@ public class AdminFulfillmentExceptionService {
 
         OrderFulfillmentStatus target = part.getFulfillmentType() == FulfillmentType.DELIVERY
                 ? OrderFulfillmentStatus.PACKED : OrderFulfillmentStatus.READY_FOR_PICKUP;
-        String note = OrderStatusWriter.abbreviate("[ADMIN_REDELIVER] " + admin.getFullName() + ": " + why);
+        String tag = "[" + actor.getRole().getName() + "_REDELIVER] ";
+        String note = OrderStatusWriter.abbreviate(tag + actor.getFullName() + ": " + why);
         if (target == OrderFulfillmentStatus.PACKED) {
             // the parcel is back and packed; Staff hand it to the carrier again (a new tracking code, a new SHIPPING time)
             part.setShippedAt(null);
             part.setTrackingCode(null);
         }
         part.setNote(note);
-        history(part, target, admin, note);
+        history(part, target, actor, note);
         part.setStatus(target);
         fulfillments.saveAndFlush(part);
 
-        OrderStatus status = settle(order, locked.parts(), admin,
-                "[ADMIN_REDELIVER] Phần giao #" + part.getId() + " được giao lại: " + why);
+        OrderStatus status = settle(order, locked.parts(), actor,
+                tag + "Phần giao #" + part.getId() + " được giao lại: " + why);
         return new Outcome(Kind.REDELIVERY_OPENED, status, false, false, false, null, failedLeft(locked.parts()));
     }
 
@@ -256,7 +258,7 @@ public class AdminFulfillmentExceptionService {
 
     @Transactional
     public Outcome markUndeliverable(Long orderId, Long fulfillmentId, GoodsStatus goods, String reason) {
-        User admin = currentAdmin();
+        User admin = currentActor(RoleName.ADMIN);
         String why = reason(reason);
         if (goods == null) {
             throw new BadRequestException("goods", "Vui lòng chọn tình trạng hàng hóa.");
@@ -500,13 +502,13 @@ public class AdminFulfillmentExceptionService {
         return text;
     }
 
-    private User currentAdmin() {
+    private User currentActor(RoleName... allowed) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null) {
-            throw new AccessDeniedException("Chỉ quản trị viên được xử lý ngoại lệ giao hàng.");
+            throw new AccessDeniedException("Vui lòng đăng nhập.");
         }
         return users.findByEmail(auth.getName())
-                .filter(u -> u.isActive() && u.getRole().getName() == RoleName.ADMIN)
-                .orElseThrow(() -> new AccessDeniedException("Tài khoản quản trị không hợp lệ."));
+                .filter(u -> u.isActive() && List.of(allowed).contains(u.getRole().getName()))
+                .orElseThrow(() -> new AccessDeniedException("Tài khoản không có quyền xử lý ngoại lệ giao hàng."));
     }
 }

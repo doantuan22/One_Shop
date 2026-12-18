@@ -2,6 +2,21 @@ package com.oneshop;
 
 import com.oneshop.dto.response.StoreResponse;
 import com.oneshop.dto.response.OrderDetailResponse;
+import com.oneshop.dto.response.FulfillmentSummaryResponse;
+import com.oneshop.entity.OrderFulfillment;
+import com.oneshop.entity.OrderFulfillmentStatus;
+import com.oneshop.entity.Store;
+import com.oneshop.repository.OrderFulfillmentRepository;
+import com.oneshop.repository.OrderFulfillmentStatusHistoryRepository;
+import com.oneshop.repository.OrderStatusHistoryRepository;
+import com.oneshop.service.InventoryService;
+import com.oneshop.service.fulfillment.AdminFulfillmentExceptionService;
+import com.oneshop.service.payment.PartialRefundService;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.util.ReflectionTestUtils;
 import com.oneshop.dto.response.OrderViewResponse;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.Order;
@@ -36,6 +51,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -73,6 +90,12 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
     @MockitoBean OrderRepository orders;
     @MockitoBean OrderReturnRepository returns;
     @MockitoBean OrderViewService views;
+    @MockitoBean OrderFulfillmentRepository parts;
+    @MockitoBean OrderFulfillmentStatusHistoryRepository partHistory;
+    @MockitoBean OrderStatusHistoryRepository orderHistory;
+    @MockitoBean InventoryService inventory;
+    @MockitoBean PartialRefundService refunds;
+    @Autowired AdminFulfillmentExceptionService exceptions;
 
     @BeforeEach
     void accounts() {
@@ -166,6 +189,61 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
                 "Cookie", cookie + "; " + csrfCookie(detail)).statusCode()).isEqualTo(405);
     }
 
+    @ParameterizedTest
+    @EnumSource(FulfillmentType.class)
+    void csReopensOnlyFailedPartsWithoutStockOrRefund(FulfillmentType type) throws Exception {
+        String cs = "cs@oneshop.test";
+        user(cs, RoleName.CS_AGENT);
+        Order order = new Order();
+        order.setOrderStatus(OrderStatus.NEEDS_ATTENTION);
+        order.setPaymentMethod(PaymentMethod.ONLINE);
+        order.setPaymentStatus(OrderPaymentStatus.PAID);
+        Store store = new Store();
+        store.setStatus(ActiveStatus.ACTIVE);
+        store.setDeliveryEnabled(true);
+        store.setPickupEnabled(true);
+        OrderFulfillment part = new OrderFulfillment();
+        ReflectionTestUtils.setField(part, "id", 7L);
+        part.setStore(store);
+        part.setFulfillmentType(type);
+        part.setStatus(OrderFulfillmentStatus.FAILED);
+        part.setReadyAt(LocalDateTime.now());
+        part.setPickupCode("123456");
+        when(orders.findById(42L)).thenReturn(Optional.of(order));
+        when(orders.findByIdForUpdate(42L)).thenReturn(Optional.of(order));
+        when(parts.findByOrderIdForUpdate(42L)).thenReturn(List.of(part));
+        var view = new OrderViewResponse(42L, 1L, "Store", null, LocalDateTime.now(), type,
+                PaymentMethod.ONLINE, OrderPaymentStatus.PAID, OrderStatus.NEEDS_ATTENTION, "Test", "0912345678",
+                "Street", BigDecimal.TEN, null, null, null, null);
+        when(views.detail(order, false, null)).thenReturn(new OrderDetailResponse(view, List.of(), List.of(), List.of(),
+                List.of(new FulfillmentSummaryResponse(7L, 1L, "Store", "Street", type, part.getStatus(), List.of()),
+                        new FulfillmentSummaryResponse(8L, 2L, "Other", "Street", type, OrderFulfillmentStatus.COMPLETED, List.of()))));
+        var page = get("/cs/orders/42", as(cs));
+        String path = "/cs/orders/42/fulfillments/7/redeliver";
+        assertThat(page.body()).contains(path).doesNotContain("/8/redeliver", "undeliverable", "real-refunds");
+        String cookie = as(cs)[1] + "; " + csrfCookie(page);
+        String form = "_csrf=" + csrfField(page) + "&reason=Tomorrow&goodsAtStore=true&goods=RETURNED";
+        var response = post(path, "application/x-www-form-urlencoded", form, "Cookie", cookie);
+        assertThat(response.statusCode()).isEqualTo(302);
+        assertThat(response.headers().firstValue("Location").orElseThrow()).endsWith("/cs/orders/42?redelivery=opened");
+        assertThat(part.getStatus()).isEqualTo(type == FulfillmentType.DELIVERY
+                ? OrderFulfillmentStatus.PACKED : OrderFulfillmentStatus.READY_FOR_PICKUP);
+        assertThat(part.getNote()).contains("[CS_AGENT_REDELIVER]", cs, "Tomorrow");
+        assertThat(post(path, "application/x-www-form-urlencoded", form, "Cookie", cookie)
+                .headers().firstValue("Location").orElseThrow()).endsWith("?redelivery=blocked");
+        verify(parts).saveAndFlush(part);
+        verifyNoInteractions(inventory, refunds);
+    }
+
+    @Test
+    @WithMockUser(roles = "CS_AGENT")
+    void csCannotAccessAdminPreviewOrMarkUndeliverable() {
+        assertThatThrownBy(() -> exceptions.getException(42L)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> exceptions.markUndeliverable(42L, 7L,
+                AdminFulfillmentExceptionService.GoodsStatus.RETURNED, "Returned")).isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(orders, inventory, refunds);
+    }
+
     @Test
     void customerSupportAndOtherWorkAreasAreIsolated() throws Exception {
         String cs = "cs@oneshop.test";
@@ -173,7 +251,11 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
         for (String path : List.of("/admin", "/admin/reviews", "/warehouse", "/store", "/staff")) {
             assertThat(status(path, as(cs))).as(path).isEqualTo(403);
         }
+        var form = get("/login");
         for (String email : List.of(ADMIN, CUSTOMER, STAFF, STORE_MANAGER, WAREHOUSE_STAFF, WAREHOUSE_MANAGER)) {
+            assertThat(post("/cs/orders/42/fulfillments/7/redeliver", "application/x-www-form-urlencoded",
+                    "_csrf=" + csrfField(form) + "&reason=Tomorrow&goodsAtStore=true",
+                    "Cookie", as(email)[1] + "; " + csrfCookie(form)).statusCode()).as(email).isEqualTo(403);
             for (String path : List.of("/cs", "/cs/orders", "/cs/orders/1", "/cs/reviews", "/api/cs/orders")) {
                 assertThat(status(path, as(email))).as("%s %s", email, path).isEqualTo(403);
             }
