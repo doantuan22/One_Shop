@@ -32,6 +32,9 @@ class AdminCodBlacklistDatabaseIntegrationTest extends V3RegressionTestSupport {
     private CodBlacklistRepository blacklistRepository;
 
     @Autowired
+    private com.oneshop.repository.UserRepository userRepository;
+
+    @Autowired
     private CodPolicyService codPolicyService;
 
     @Test
@@ -60,7 +63,7 @@ class AdminCodBlacklistDatabaseIntegrationTest extends V3RegressionTestSupport {
                 .endsWith("/admin/cod-blacklist?success=created");
 
         CodBlacklist entry = blacklistRepository.findExact(canonicalPhone, null).orElseThrow();
-        assertThat(entry.getCreatedBy().getEmail()).isEqualTo(ADMIN);
+        assertThat(entry.getCreatedBy().getId()).isEqualTo(userRepository.findByEmail(ADMIN).orElseThrow().getId());
         assertThat(entry.getReason()).isEqualTo("Bom hàng nhiều lần");
 
         // Duplicate via another phone format is rejected and does not insert a second row
@@ -118,7 +121,7 @@ class AdminCodBlacklistDatabaseIntegrationTest extends V3RegressionTestSupport {
         assertThat(created.statusCode()).isEqualTo(302);
 
         CodBlacklist entry = blacklistRepository.findExact("0977111222", expectedHash).orElseThrow();
-        assertThat(entry.getCreatedBy().getEmail()).isEqualTo(ADMIN);
+        assertThat(entry.getCreatedBy().getId()).isEqualTo(userRepository.findByEmail(ADMIN).orElseThrow().getId());
 
         long nextLine = line(ALICE, SERUM, 1, true);
         CheckoutPreviewResponse blockedPreview = checkout.preview(ALICE, List.of(nextLine), FulfillmentType.DELIVERY,
