@@ -15,6 +15,7 @@ import com.oneshop.repository.OrderFulfillmentRepository;
 import com.oneshop.repository.OrderFulfillmentStatusHistoryRepository;
 import com.oneshop.service.PaymentDeadlinePolicy;
 import com.oneshop.service.PaymentService;
+import com.oneshop.service.notification.OrderNotificationPublisher;
 import com.oneshop.service.payment.OrderStatusWriter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -44,6 +45,13 @@ public class DeliveryTransitionService {
         this.aggregator = aggregator;
         this.gate = gate;
         this.statusWriter = statusWriter;
+    }
+
+    private OrderNotificationPublisher notifications;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setOrderNotificationPublisher(OrderNotificationPublisher notifications) {
+        this.notifications = notifications;
     }
 
     /** A system event has a null actor. The payment check must run before changing SHIPPING. */
@@ -103,6 +111,11 @@ public class DeliveryTransitionService {
         fulfillments.saveAndFlush(f);
         histories.save(entry);
         settleOrderAfterStep(order, actor, "Tổng hợp từ phần giao #" + f.getId() + ": " + historyNote);
+        if (notifications != null && (targetStatus == OrderFulfillmentStatus.READY_FOR_PICKUP
+                || targetStatus == OrderFulfillmentStatus.SHIPPING
+                || targetStatus == OrderFulfillmentStatus.COMPLETED)) {
+            notifications.publishFulfillmentStatus(order, targetStatus);
+        }
     }
 
     /** The payment gate: the Order decides whether any of its Fulfillments may move (DEC-15, DEC-17, DEC-21). */

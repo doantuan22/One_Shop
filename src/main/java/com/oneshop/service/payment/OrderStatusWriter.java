@@ -7,6 +7,7 @@ import com.oneshop.entity.User;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.OrderStatusHistoryRepository;
+import com.oneshop.service.notification.OrderNotificationPublisher;
 import com.oneshop.service.promotion.PromotionReleaseService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -60,6 +61,20 @@ public class OrderStatusWriter {
         }
     }
 
+    /** Setter injection keeps the two-argument constructor usable without a publisher in unit tests. */
+    private OrderNotificationPublisher notifications;
+
+    @Autowired(required = false)
+    void setOrderNotificationPublisher(OrderNotificationPublisher notifications) {
+        this.notifications = notifications;
+    }
+
+    private void notifyStatus(Order order, OrderStatus target) {
+        if (notifications != null) {
+            notifications.publishOrderStatus(order, target);
+        }
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void write(Order lockedOrder, OrderStatus target, User actor, String note) {
         OrderStatus current = lockedOrder.getOrderStatus();
@@ -102,6 +117,7 @@ public class OrderStatusWriter {
         orders.saveAndFlush(lockedOrder);
         histories.save(history);
         releasePromotion(lockedOrder, target);
+        notifyStatus(lockedOrder, target);
     }
 
     /**
@@ -127,6 +143,7 @@ public class OrderStatusWriter {
         orders.saveAndFlush(lockedOrder);
         histories.save(history);
         releasePromotion(lockedOrder, target);
+        notifyStatus(lockedOrder, target);
     }
 
     /** An audit row for an action that changed no status (for example an Admin re-check that found nothing new). */
