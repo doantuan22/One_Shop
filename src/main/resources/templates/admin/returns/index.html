@@ -2,7 +2,7 @@
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head><title>Yêu cầu trả hàng</title></head>
 <body>
-<div th:replace="~{fragments/components :: pageHeader('Yêu cầu trả hàng', 'Khách trả cả đơn trong 3 ngày kể từ khi nhận hàng. Chỉ quản trị viên duyệt hoặc từ chối; khi duyệt, tiền hàng được hoàn ngay và hàng hoàn chuyển cho nhân viên chi nhánh đã giao.')}"></div>
+<div th:replace="~{fragments/components :: pageHeader('Yêu cầu trả hàng', 'Khách có 7 ngày để yêu cầu trả hàng. Sau khi duyệt, khách gửi hàng về kho để kiểm tra trước khi hoàn tiền.')}"></div>
 
 <div class="os-quick-chips mb-3">
     <ul class="nav nav-pills os-tabs" id="return-views" aria-label="Lọc theo trạng thái">
@@ -11,7 +11,7 @@
         </li>
         <li class="nav-item" th:each="s : ${statuses}">
             <a class="nav-link" th:classappend="${status == s} ? 'active'" th:href="@{/admin/returns(status=${s})}">
-                <span th:text="${s.name() == 'REQUESTED'} ? 'Chờ duyệt' : (${s.name() == 'APPROVED'} ? 'Đã duyệt' : (${s.name() == 'COMPLETED'} ? 'Hoàn tất' : 'Từ chối'))">Chờ duyệt</span>
+                <span th:text="${s.label}">Chờ duyệt</span>
                 <span class="badge text-bg-light border ms-1" id="return-waiting" th:if="${s.name() == 'REQUESTED'}" th:text="${waiting}">0</span>
             </a>
         </li>

@@ -9,9 +9,9 @@ public class DefaultRefundSimulator implements RefundSimulator {
 
     @Override
     public void simulate(Payment collected) {
-        if (collected.isPayos()) {
+        if (collected.requiresManualRefund()) {
             // a simulation must never stand in for a real refund of real money
-            throw new IllegalStateException("Khoản thanh toán payOS không thể hoàn tiền mô phỏng.");
+            throw new IllegalStateException("Khoản thanh toán thật không thể hoàn tiền mô phỏng.");
         }
         // intentionally empty: "Hoàn tiền mô phỏng"
     }

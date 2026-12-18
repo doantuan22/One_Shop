@@ -1,6 +1,8 @@
 package com.oneshop.controller.admin;
 
 import com.oneshop.entity.OrderReturnStatus;
+import com.oneshop.entity.PaymentRefundComponent;
+import com.oneshop.service.payment.ManualRefundService;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.exception.FulfillmentConflictException;
 import com.oneshop.service.returns.AdminOrderReturnService;
@@ -24,9 +26,11 @@ import java.security.Principal;
 public class AdminOrderReturnController {
 
     private final AdminOrderReturnService returns;
+    private final ManualRefundService refunds;
 
-    public AdminOrderReturnController(AdminOrderReturnService returns) {
+    public AdminOrderReturnController(AdminOrderReturnService returns, ManualRefundService refunds) {
         this.returns = returns;
+        this.refunds = refunds;
     }
 
     @GetMapping
@@ -68,6 +72,26 @@ public class AdminOrderReturnController {
             return back(id, "refused:" + ex.getCode());
         } catch (BadRequestException ex) {
             return back(id, "invalid:" + ex.getField());
+        }
+    }
+
+    /** COD and pickup orders do not have an online payment console. Resolve the ledger row server-side. */
+    @PostMapping("/{id}/confirm")
+    public String confirm(@PathVariable Long id, @RequestParam String evidenceReference) {
+        var request = returns.get(id);
+        if (request.status() != OrderReturnStatus.INSPECTED) {
+            return back(id, "refused:RETURN_ALREADY_DECIDED");
+        }
+        var pending = refunds.pending(request.orderId()).stream()
+                .filter(r -> r.component() == PaymentRefundComponent.RETURN).findFirst();
+        if (pending.isEmpty()) {
+            return back(id, "refused:RETURN_ALREADY_DECIDED");
+        }
+        try {
+            refunds.confirm(request.orderId(), pending.get().refundId(), evidenceReference, null);
+            return back(id, "confirmed");
+        } catch (BadRequestException ex) {
+            return back(id, "invalid:evidence");
         }
     }
 

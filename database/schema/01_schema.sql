@@ -417,6 +417,7 @@ CREATE TABLE IF NOT EXISTS payments (
     CONSTRAINT CK_payments_method CHECK (method IN ('ONLINE', 'COD', 'PAY_AT_STORE')),
     CONSTRAINT CK_payments_status CHECK (status IN ('PENDING', 'SUCCESS', 'FAILED')),
     CONSTRAINT CK_payments_amount CHECK (amount >= 0),
+    CONSTRAINT CK_payments_provider_amount CHECK (provider_amount_paid IS NULL OR provider_amount_paid >= 0),
     CONSTRAINT CK_payments_paid_at CHECK (status <> 'SUCCESS' OR paid_at IS NOT NULL),
     CONSTRAINT CK_payments_refund_status CHECK (refund_status IN (
         'NONE', 'PENDING_SIMULATION', 'SIMULATED_REFUNDED', 'SIMULATION_FAILED', 'MANUAL_REQUESTED', 'REFUNDED')),
@@ -451,10 +452,8 @@ CREATE TABLE IF NOT EXISTS payment_provider_events (
 
 /* ============================================================================
    18a. order_returns / order_return_images / order_return_items  - Tra hang sau khi da nhan hang
-   Customer returns the WHOLE completed Order within 3 days of the latest Fulfillment completion, with a reason and
-   photos. Only an Administrator approves or rejects. After approval the simulated refund of the goods (never the
-   shipping fee) is recorded at once, and each returned line waits for Staff of its own Store to choose
-   RESTOCKED (stock += quantity, RETURN_ORDER movement) or DISPOSED (real-world handling, stock untouched).
+   One request per Order, for selected delivered quantities. Approval permits shipment back.
+   Only SEALED items restock; refund follows inspection of every line.
    The Order and Fulfillment statuses stay COMPLETED: a return is a layer above them.
    ========================================================================== */
 CREATE TABLE IF NOT EXISTS order_returns (
@@ -463,8 +462,10 @@ CREATE TABLE IF NOT EXISTS order_returns (
     user_id             BIGINT        NOT NULL,
     reason              VARCHAR(500)  NOT NULL,
     status              VARCHAR(20)   NOT NULL DEFAULT 'REQUESTED',
-    received_at         DATETIME(6)   NOT NULL,      -- latest Fulfillment completed_at: the 3-day window starts here
-    refund_amount       DECIMAL(18,2) NOT NULL,      -- goods value of the returned lines; the shipping fee is kept
+    reason_code         VARCHAR(20)   NOT NULL,
+    received_at         DATETIME(6)   NOT NULL,      -- latest delivery starts the 7-day window
+    inspected_at        DATETIME(6)   NULL,
+    refund_amount       DECIMAL(18,2) NOT NULL,      -- sum of line net refunds, including eligible shipping
     requested_at        DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     reviewed_by_user_id BIGINT        NULL,
     reviewed_at         DATETIME(6)   NULL,
@@ -475,15 +476,17 @@ CREATE TABLE IF NOT EXISTS order_returns (
     CONSTRAINT FK_order_returns_order    FOREIGN KEY (order_id)            REFERENCES orders (order_id),
     CONSTRAINT FK_order_returns_user     FOREIGN KEY (user_id)             REFERENCES users (user_id),
     CONSTRAINT FK_order_returns_reviewer FOREIGN KEY (reviewed_by_user_id) REFERENCES users (user_id),
-    CONSTRAINT CK_order_returns_status CHECK (status IN ('REQUESTED', 'APPROVED', 'REJECTED', 'COMPLETED')),
+    CONSTRAINT CK_order_returns_status CHECK (status IN ('REQUESTED', 'APPROVED', 'RECEIVED', 'INSPECTED', 'REFUNDED', 'REJECTED')),
+    CONSTRAINT CK_order_returns_reason_code CHECK (reason_code IN ('SHOP_FAULT','WRONG_ITEM','CHANGED_MIND')),
+    CONSTRAINT CK_order_returns_inspected CHECK (status NOT IN ('INSPECTED','REFUNDED') OR inspected_at IS NOT NULL),
     CONSTRAINT CK_order_returns_reason CHECK (CHAR_LENGTH(TRIM(reason)) > 0),
     CONSTRAINT CK_order_returns_amount CHECK (refund_amount > 0),
     CONSTRAINT CK_order_returns_review CHECK (
         (status = 'REQUESTED' AND reviewed_by_user_id IS NULL AND reviewed_at IS NULL AND completed_at IS NULL)
         OR (status = 'REJECTED' AND reviewed_by_user_id IS NOT NULL AND reviewed_at IS NOT NULL
             AND review_note IS NOT NULL AND CHAR_LENGTH(TRIM(review_note)) > 0 AND completed_at IS NULL)
-        OR (status = 'APPROVED' AND reviewed_by_user_id IS NOT NULL AND reviewed_at IS NOT NULL AND completed_at IS NULL)
-        OR (status = 'COMPLETED' AND reviewed_by_user_id IS NOT NULL AND reviewed_at IS NOT NULL AND completed_at IS NOT NULL)),
+        OR (status IN ('APPROVED','RECEIVED','INSPECTED') AND reviewed_by_user_id IS NOT NULL AND reviewed_at IS NOT NULL AND completed_at IS NULL)
+        OR (status = 'REFUNDED' AND reviewed_by_user_id IS NOT NULL AND reviewed_at IS NOT NULL AND completed_at IS NOT NULL)),
     INDEX IX_order_returns_status_requested (status, requested_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -510,6 +513,12 @@ CREATE TABLE IF NOT EXISTS order_return_items (
     quantity           INT           NOT NULL,
     unit_price         DECIMAL(18,2) NOT NULL,
     subtotal           DECIMAL(18,2) NOT NULL,
+    discount_amount    DECIMAL(18,2) NOT NULL,
+    shipping_refund    DECIMAL(18,2) NOT NULL,
+    net_refund_amount  DECIMAL(18,2) NOT NULL,
+    received_at        DATETIME(6)   NULL,
+    received_by_user_id BIGINT       NULL,
+    item_condition     VARCHAR(20)   NULL,
     disposition        VARCHAR(20)   NOT NULL DEFAULT 'PENDING',
     handled_by_user_id BIGINT        NULL,
     handled_at         DATETIME(6)   NULL,
@@ -522,6 +531,15 @@ CREATE TABLE IF NOT EXISTS order_return_items (
     CONSTRAINT FK_order_return_items_store         FOREIGN KEY (store_id)           REFERENCES stores (store_id),
     CONSTRAINT FK_order_return_items_store_product FOREIGN KEY (store_product_id)   REFERENCES store_products (store_product_id),
     CONSTRAINT FK_order_return_items_handler       FOREIGN KEY (handled_by_user_id) REFERENCES users (user_id),
+    CONSTRAINT FK_order_return_items_receiver      FOREIGN KEY (received_by_user_id) REFERENCES users (user_id),
+    CONSTRAINT CK_order_return_items_receipt CHECK ((received_at IS NULL) = (received_by_user_id IS NULL)),
+    CONSTRAINT CK_order_return_items_amount CHECK (discount_amount BETWEEN 0 AND subtotal AND shipping_refund >= 0
+        AND net_refund_amount = subtotal - discount_amount + shipping_refund),
+    CONSTRAINT CK_order_return_items_condition CHECK (
+        (disposition = 'PENDING' AND item_condition IS NULL) OR
+        (received_at IS NOT NULL AND item_condition IS NOT NULL AND
+            ((disposition = 'RESTOCKED' AND item_condition = 'SEALED') OR
+             (disposition = 'DISPOSED' AND item_condition IN ('OPENED','DAMAGED'))))),
     CONSTRAINT CK_order_return_items_quantity CHECK (quantity > 0),
     CONSTRAINT CK_order_return_items_subtotal CHECK (subtotal = unit_price * quantity),
     CONSTRAINT CK_order_return_items_disposition CHECK (disposition IN ('PENDING', 'RESTOCKED', 'DISPOSED')),

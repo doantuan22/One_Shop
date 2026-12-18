@@ -3,6 +3,7 @@ package com.oneshop.service.returns;
 import com.oneshop.dto.response.StaffReturnItemResponse;
 import com.oneshop.entity.Order;
 import com.oneshop.entity.OrderReturn;
+import com.oneshop.entity.OrderReturnCondition;
 import com.oneshop.entity.OrderReturnImage;
 import com.oneshop.entity.OrderReturnItem;
 import com.oneshop.entity.OrderReturnStatus;
@@ -17,6 +18,7 @@ import com.oneshop.repository.OrderReturnItemRepository;
 import com.oneshop.repository.UserRepository;
 import com.oneshop.service.InventoryService;
 import com.oneshop.service.StaffStoreScopeService;
+import com.oneshop.service.payment.PartialRefundService;
 import com.oneshop.service.query.Paging;
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.AccessDeniedException;
@@ -28,17 +30,8 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 
 /**
- * The returned goods of an approved return, as the Staff of the delivering Store see them: only lines of their own
- * assigned Stores, and only after an Administrator approved the return. For each line Staff choose, once:
- *
- * <ul>
- *   <li><b>RESTOCKED</b>: the StoreProduct stock grows by the returned quantity ({@code RETURN_ORDER} movement);</li>
- *   <li><b>DISPOSED</b>: handled in the real world (disposal, supplier); stock and money are not touched.</li>
- * </ul>
- *
- * <p>Money is not touched here at all: the refund was recorded when the Administrator approved. When the last line is
- * handled the return becomes COMPLETED. Everything runs under the Order lock, so a repeated or concurrent choice finds
- * the line no longer PENDING and changes nothing.
+ * Staff receive their own lines. After all receipts, each inspection records a condition.
+ * The final inspection and refund request share the Order lock and transaction.
  */
 @Service
 @PreAuthorize("hasRole('STAFF')")
@@ -53,15 +46,18 @@ public class StaffOrderReturnService {
     private final StaffStoreScopeService scope;
     private final InventoryService inventory;
     private final Clock clock;
+    private final PartialRefundService refunds;
 
     public StaffOrderReturnService(OrderReturnItemRepository items, OrderRepository orders, UserRepository users,
-                                   StaffStoreScopeService scope, InventoryService inventory, Clock clock) {
+                                   StaffStoreScopeService scope, InventoryService inventory, Clock clock,
+                                   PartialRefundService refunds) {
         this.items = items;
         this.orders = orders;
         this.users = users;
         this.scope = scope;
         this.inventory = inventory;
         this.clock = clock;
+        this.refunds = refunds;
     }
 
     /** @param disposition PENDING for lines waiting for a decision, another value for that outcome, null for all */
@@ -75,34 +71,55 @@ public class StaffOrderReturnService {
     }
 
     @Transactional
-    public StaffReturnItemResponse handle(Long returnItemId, ReturnDisposition target, String note, String staffEmail) {
-        if (target != ReturnDisposition.RESTOCKED && target != ReturnDisposition.DISPOSED) {
-            throw new BadRequestException("action", "Vui lòng chọn nhập lại kho hoặc xử lý.");
+    public StaffReturnItemResponse receive(Long returnItemId, String staffEmail) {
+        User staff = requireStaff(staffEmail);
+        OrderReturnItem item = lockItem(returnItemId);
+        OrderReturn request = item.getOrderReturn();
+        if (request.getStatus() != OrderReturnStatus.APPROVED || item.getReceivedAt() != null) {
+            throw new BadRequestException("Không thể nhận dòng hàng này.");
+        }
+        item.receive(staff, LocalDateTime.now(clock).withNano(0));
+        items.flush();
+        if (!items.existsByOrderReturnIdAndReceivedAtIsNull(request.getId())) {
+            request.setStatus(OrderReturnStatus.RECEIVED);
+        }
+        return view(item);
+    }
+
+    private OrderReturnItem lockItem(Long id) {
+        Long orderId = items.findOrderIdById(id).orElseThrow(StaffOrderReturnService::notFound);
+        orders.findByIdForUpdate(orderId).orElseThrow(StaffOrderReturnService::notFound);
+        OrderReturnItem item = items.findByIdForUpdate(id).orElseThrow(StaffOrderReturnService::notFound);
+        scope.requireAssignedStore(item.getStore().getId());
+        return item;
+    }
+
+    @Transactional
+    public StaffReturnItemResponse inspect(Long returnItemId, OrderReturnCondition condition, boolean reject,
+                                           String note, String staffEmail) {
+        if (condition == null) {
+            throw new BadRequestException("condition", "Vui lòng chọn tình trạng hàng.");
         }
         String cleanNote = note == null ? "" : note.trim();
-        if (cleanNote.length() > MAX_NOTE) {
-            throw new BadRequestException("note", "Ghi chú tối đa " + MAX_NOTE + " ký tự.");
+        if (cleanNote.length() > MAX_NOTE || (reject && cleanNote.length() < AdminOrderReturnService.MIN_NOTE)) {
+            throw new BadRequestException("note", "Vui lòng kiểm tra ghi chú.");
         }
         User staff = requireStaff(staffEmail);
-        // authorization on the Store of the line first, before anything is locked
-        OrderReturnItem peek = items.findById(returnItemId).orElseThrow(StaffOrderReturnService::notFound);
-        scope.requireAssignedStore(peek.getStore().getId());
-
-        Long orderId = items.findOrderIdById(returnItemId).orElseThrow(StaffOrderReturnService::notFound);
-        Order order = orders.findByIdForUpdate(orderId).orElseThrow(StaffOrderReturnService::notFound);
-        OrderReturnItem item = items.findByIdForUpdate(returnItemId).orElseThrow(StaffOrderReturnService::notFound);
-        scope.requireAssignedStore(item.getStore().getId());
+        OrderReturnItem item = lockItem(returnItemId);
         OrderReturn request = item.getOrderReturn();
-        // a line that was already handled answers the same way even after its return became COMPLETED
+        Order order = request.getOrder();
         if (item.getDisposition() != ReturnDisposition.PENDING) {
             throw new FulfillmentConflictException(FulfillmentConflictException.RETURN_ALREADY_HANDLED,
                     "Dòng hàng hoàn này đã được xử lý trước đó; không có thay đổi nào được thực hiện lại.");
         }
-        if (request.getStatus() != OrderReturnStatus.APPROVED) {
-            throw new BadRequestException("Yêu cầu trả hàng chưa được duyệt; không thể xử lý dòng hàng này.");
+        if (request.getStatus() != OrderReturnStatus.RECEIVED || item.getReceivedAt() == null) {
+            throw new BadRequestException("Cần nhận đủ hàng trước khi kiểm tra.");
         }
 
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
+        ReturnDisposition target = condition == OrderReturnCondition.SEALED
+                ? ReturnDisposition.RESTOCKED : ReturnDisposition.DISPOSED;
+        item.setCondition(condition);
         item.setDisposition(target);
         item.setHandledBy(staff);
         item.setHandledAt(now);
@@ -116,8 +133,17 @@ public class StaffOrderReturnService {
                     item.getQuantity(), staff, stockNote.length() > 500 ? stockNote.substring(0, 500) : stockNote);
         }
         if (items.countByOrderReturnIdAndDisposition(request.getId(), ReturnDisposition.PENDING) == 0) {
-            request.setStatus(OrderReturnStatus.COMPLETED);
-            request.setCompletedAt(now);
+            request.setStatus(OrderReturnStatus.INSPECTED);
+            request.setInspectedAt(now);
+            items.flush();
+            if (reject) {
+                request.setReviewNote(cleanNote);
+                request.setStatus(OrderReturnStatus.REJECTED);
+            } else {
+                refunds.refundReturn(order, request, "Hoàn tiền hàng trả lại - yêu cầu trả hàng #" + request.getId());
+            }
+        } else if (reject) {
+            throw new BadRequestException("Chỉ từ chối sau khi kiểm tra đủ hàng.");
         }
         return view(item);
     }
@@ -132,7 +158,7 @@ public class StaffOrderReturnService {
                 request.getImages().stream().map(OrderReturnImage::getImageUrl).toList(), request.getReviewedAt(),
                 item.getDisposition(),
                 item.getHandledBy() == null ? null : item.getHandledBy().getFullName(), item.getHandledAt(),
-                item.getHandleNote());
+                item.getHandleNote(), item.getReceivedAt(), request.getStatus(), item.getCondition());
     }
 
     private User requireStaff(String email) {

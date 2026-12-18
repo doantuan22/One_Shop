@@ -439,8 +439,10 @@ public class CheckoutServiceImpl implements CheckoutService {
         order.setStore(onlyStore);
         order.setFulfillmentType(request.fulfillmentType());
         order.setPaymentMethod(method);
-        order.setPaymentStatus(OrderPaymentStatus.UNPAID);
-        order.setOrderStatus(method == PaymentMethod.ONLINE ? OrderStatus.PENDING_PAYMENT : OrderStatus.CONFIRMED);
+        boolean free = total.signum() == 0;
+        boolean needsGateway = !free && method == PaymentMethod.ONLINE;
+        order.setPaymentStatus(free ? OrderPaymentStatus.PAID : OrderPaymentStatus.UNPAID);
+        order.setOrderStatus(needsGateway ? OrderStatus.PENDING_PAYMENT : OrderStatus.CONFIRMED);
         order.setReceiverName(request.receiverName().trim());
         order.setReceiverPhone(request.receiverPhone().trim());
         order.setShippingAddress(request.fulfillmentType() == FulfillmentType.DELIVERY
@@ -498,12 +500,12 @@ public class CheckoutServiceImpl implements CheckoutService {
         entry.setOldStatus(null);
         entry.setNewStatus(order.getOrderStatus());
         entry.setChangedBy(null);
-        entry.setNote(method == PaymentMethod.ONLINE
+        entry.setNote(needsGateway
                 ? "Tạo đơn ONLINE; chờ thanh toán trong " + paymentProperties.getPendingTimeoutMinutes() + " phút"
                 : NOTE_CONFIRMED);
         historyRepository.save(entry);
 
-        if (method == PaymentMethod.ONLINE) {
+        if (needsGateway) {
             paymentService.initializeOnlineAttempt(order);
         }
     }

@@ -21,10 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The customer's request to give back a whole completed Order. One per Order (database unique key). Only an
- * Administrator decides; the Order and Fulfillment statuses never change because of it. {@code receivedAt} is the
- * completion time of the latest Fulfillment and is the start of the 3-day window; {@code refundAmount} is the goods
- * value of the returned lines (the shipping fee is kept).
+ * One request per Order. receivedAt is customer delivery, distinct from warehouse receipt on each line.
  */
 @Entity
 @Table(name = "order_returns")
@@ -45,6 +42,18 @@ public class OrderReturn {
 
     @Column(nullable = false, length = 500)
     private String reason;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reason_code", nullable = false, length = 20)
+    private OrderReturnReason reasonCode;
+
+    @Column(name = "inspected_at")
+    private LocalDateTime inspectedAt;
+
+    public OrderReturnReason getReasonCode() { return reasonCode; }
+    public void setReasonCode(OrderReturnReason reasonCode) { this.reasonCode = reasonCode; }
+    public LocalDateTime getInspectedAt() { return inspectedAt; }
+    public void setInspectedAt(LocalDateTime inspectedAt) { this.inspectedAt = inspectedAt; }
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

@@ -121,7 +121,11 @@ public class Payment extends CreatedAtEntity {
     public LocalDateTime getLastSyncedAt() { return lastSyncedAt; }
     public void setLastSyncedAt(LocalDateTime lastSyncedAt) { this.lastSyncedAt = lastSyncedAt; }
 
-    public boolean isPayos() { return provider == PaymentProvider.PAYOS; }
+    public boolean isRealMoneyGateway() { return provider == PaymentProvider.PAYOS; }
+
+    public boolean requiresManualRefund() {
+        return isRealMoneyGateway() || method != PaymentMethod.ONLINE;
+    }
 
     public Order getOrder() {
         return order;

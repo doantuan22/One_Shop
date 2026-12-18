@@ -27,6 +27,8 @@ import com.oneshop.service.fulfillment.StaffFulfillmentService;
 import com.oneshop.service.promotion.AdminPromotionService;
 import com.oneshop.service.returns.AdminOrderReturnService;
 import com.oneshop.service.returns.CustomerOrderReturnService;
+import com.oneshop.service.returns.StaffOrderReturnService;
+import com.oneshop.entity.OrderReturnCondition;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -94,6 +96,7 @@ class PromotionDatabaseIntegrationTest {
     @Autowired StaffFulfillmentService staff;
     @Autowired CustomerOrderReturnService customerReturns;
     @Autowired AdminOrderReturnService adminReturns;
+    @Autowired StaffOrderReturnService staffReturns;
     @MockitoBean CloudinaryService cloudinary;
     @Autowired JdbcTemplate jdbc;
 
@@ -174,6 +177,19 @@ class PromotionDatabaseIntegrationTest {
                                          String code) {
         return checkout.placeOrder(email, new PlaceOrderRequest(lines, type, method, "Người Nhận", "0912345678",
                 type == FulfillmentType.DELIVERY ? ADDRESS : null, null, false, null, null, code));
+    }
+
+    @Test
+    void freePickupIsPaidWithoutGatewayAttempt() {
+        data.isolate(SERUM, "OS-THUDUC", 10);
+        long line = cartLine(ALICE, SERUM, 1, true);
+        String code = open("PERCENT", 100, null, 0, 10);
+        long order = checkout.placeOrder(ALICE, new PlaceOrderRequest(List.of(line), FulfillmentType.STORE_PICKUP,
+                PaymentMethod.ONLINE, "Người Nhận", "0912345678", null, data.storeId("OS-THUDUC"),
+                false, null, null, code)).orders().getFirst().orderId();
+        assertThat(data.orderStatus(order)).isEqualTo("CONFIRMED");
+        assertThat(data.paymentStatus(order)).isEqualTo("PAID");
+        assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ?", Integer.class, order)).isZero();
     }
 
     private long onlineOrder(String email, String code) {
@@ -395,6 +411,12 @@ class PromotionDatabaseIntegrationTest {
 
     // ================================================================== refunds stay inside what was paid
 
+    private String returnStaff(long itemId) {
+        String store = jdbc.queryForObject("select s.code from stores s join order_return_items i on "
+                + "s.store_id=i.store_id where i.return_item_id=?", String.class, itemId);
+        return "OS-THUDUC".equals(store) ? STAFF_THUDUC : STAFF_GOVAP;
+    }
+
     @Test
     @DisplayName("PROMO-07 a returned discounted Order is refunded the DISCOUNTED goods (never the full price); the use stays spent")
     void returnRefundsTheDiscountedGoods() {
@@ -414,6 +436,14 @@ class PromotionDatabaseIntegrationTest {
                 List.of(new MockMultipartFile("images", "p.jpg", "image/jpeg", new byte[]{1, 2, 3}))));
         assertThat(made.refundAmount()).as("net of the promotion").isEqualByComparingTo(net);
         asAdmin(() -> adminReturns.approve(made.returnId(), ADMIN));
+        for (var item : made.items()) {
+            String staffEmail = returnStaff(item.returnItemId());
+            data.asStaff(staffEmail, () -> staffReturns.receive(item.returnItemId(), staffEmail));
+        }
+        for (var item : made.items()) {
+            String staffEmail = returnStaff(item.returnItemId());
+            data.asStaff(staffEmail, () -> staffReturns.inspect(item.returnItemId(), OrderReturnCondition.OPENED, false, null, staffEmail));
+        }
 
         assertThat(money("select amount from payment_refunds where order_id = ? and component = 'RETURN'", order))
                 .isEqualByComparingTo(net);

@@ -1,6 +1,8 @@
 package com.oneshop.dto.response;
 
 import com.oneshop.entity.OrderReturnStatus;
+import com.oneshop.entity.OrderReturnReason;
+import com.oneshop.entity.OrderReturnCondition;
 import com.oneshop.entity.ReturnDisposition;
 
 import java.math.BigDecimal;
@@ -11,18 +13,19 @@ import java.util.List;
  * A return request as the screens show it. The Customer view carries no Administrator or Staff names
  * ({@code reviewerName}, {@code handlerName} are {@code null}); the Admin view carries both.
  *
- * @param refundAmount goods value that is (or will be) refunded in simulation; the shipping fee is kept
+ * @param refundAmount sum of line net amounts including any shipping refund
  */
 public record OrderReturnResponse(Long returnId, Long orderId, String customerName, String customerEmail,
                                   OrderReturnStatus status, String reason, LocalDateTime receivedAt,
                                   LocalDateTime requestedAt, BigDecimal refundAmount, String reviewerName,
                                   LocalDateTime reviewedAt, String reviewNote, LocalDateTime completedAt,
-                                  List<Item> items, List<String> imageUrls) {
+                                  List<Item> items, List<String> imageUrls, OrderReturnReason reasonCode) {
 
     /** @param handlerName Staff who chose the disposition ({@code null} for the Customer and while PENDING) */
     public record Item(Long returnItemId, String productName, int quantity, BigDecimal unitPrice, BigDecimal subtotal,
                        String storeName, ReturnDisposition disposition, String handlerName, LocalDateTime handledAt,
-                       String handleNote) {
+                       String handleNote, BigDecimal discountAmount, BigDecimal shippingRefund,
+                       BigDecimal netRefundAmount, OrderReturnCondition condition) {
     }
 
     public long pendingItems() {

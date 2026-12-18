@@ -67,6 +67,11 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
             cookie = cookie + "; " + xsrf;
         }
         StringBuilder body = new StringBuilder();
+        body.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"reasonCode\"\r\n\r\nCHANGED_MIND\r\n");
+        long order = Long.parseLong(path.split("/")[2]);
+        var line = jdbc.queryForMap("select order_item_id, quantity from order_items where order_id = ?", order);
+        body.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"quantity_")
+                .append(line.get("order_item_id")).append("\"\r\n\r\n").append(line.get("quantity")).append("\r\n");
         if (reason != null) {
             body.append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"reason\"\r\n\r\n")
                     .append(reason).append("\r\n");
@@ -95,7 +100,7 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
     }
 
     @Test
-    @DisplayName("RETH-1 the whole flow over HTTP: request, Admin approval with simulated refund, Staff restock")
+    @DisplayName("RETH-1 COD: receipt and inspection precede manual refund")
     void fullFlow() throws Exception {
         long order = delivered();
         long storeProduct = jdbc.queryForObject("select store_product_id from order_items where order_id = ?", Long.class, order);
@@ -103,7 +108,7 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
 
         var page = getAs(ALICE, "/orders/" + order);
         assertThat(page.statusCode()).isEqualTo(200);
-        assertThat(page.body()).contains("id=\"order-return\"", "id=\"return-start\"", "id=\"return-deadline\"", "3 ngày");
+        assertThat(page.body()).contains("id=\"order-return\"", "id=\"return-start\"", "id=\"return-deadline\"", "7 ngày");
         var form = getAs(ALICE, "/orders/" + order + "/return");
         assertThat(form.statusCode()).isEqualTo(200);
         assertThat(form.body()).contains("id=\"return-form\"", "enctype=\"multipart/form-data\"", "name=\"images\"", "name=\"reason\"");
@@ -129,19 +134,28 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         assertThat(location(approved)).endsWith("/admin/returns/" + id + "?result=approved");
         assertThat(getAs(ADMIN, "/admin/returns/" + id + "?result=approved").body()).contains("Đã duyệt yêu cầu").doesNotContain("id=\"return-approve\"");
         var paid = getAs(ALICE, "/orders/" + order);
-        assertThat(paid.body()).contains("data-return-status=\"APPROVED\"", "hoàn", "Hoàn tiền hàng trả lại");
+        assertThat(paid.body()).contains("data-return-status=\"APPROVED\"", "gửi hàng").doesNotContain("Hoàn tiền hàng trả lại");
 
         var work = getAs(STAFF_THUDUC, "/staff/returns");
         assertThat(work.statusCode()).isEqualTo(200);
-        assertThat(work.body()).contains("Nhập lại kho", "Xử lý (không nhập kho)", "Sản phẩm bị lỗi khi mở hộp");
+        assertThat(work.body()).contains("/receive", "Sản phẩm bị lỗi khi mở hộp");
         long item = jdbc.queryForObject("select return_item_id from order_return_items where return_id = ?", Long.class, id);
-        var restocked = postAs(STAFF_THUDUC, "/staff/returns/items/" + item + "/restock", "note=" + enc("Còn nguyên seal"), true);
+        String base = "/staff/returns/items/" + item;
+        assertThat(location(postAs(STAFF_THUDUC, base + "/receive", "", true))).endsWith("result=received");
+        assertThat(getAs(STAFF_THUDUC, "/staff/returns").body()).contains("SEALED", "OPENED", "DAMAGED");
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ?", Integer.class, order)).isZero();
+        var restocked = postAs(STAFF_THUDUC, base + "/inspect", "condition=SEALED&note=" + enc("Còn nguyên seal"), true);
         assertThat(location(restocked)).endsWith("/staff/returns?result=restocked");
         assertThat(jdbc.queryForObject("select quantity from store_products where store_product_id = ?", Integer.class, storeProduct))
                 .isEqualTo(stock + jdbc.queryForObject("select quantity from order_items where order_id = ?", Integer.class, order));
-        assertThat(jdbc.queryForObject("select status from order_returns where return_id = ?", String.class, id)).isEqualTo("COMPLETED");
+        assertThat(jdbc.queryForObject("select status from order_returns where return_id = ?", String.class, id)).isEqualTo("INSPECTED");
+        assertThat(jdbc.queryForObject("select status from payment_refunds where order_id = ?", String.class, order)).isEqualTo("MANUAL_REQUESTED");
+        assertThat(getAs(ADMIN, "/admin/returns/" + id).body()).contains("name=\"evidenceReference\"");
+        assertThat(location(postAs(ADMIN, "/admin/returns/" + id + "/confirm", "evidenceReference=BANK-" + id, true)))
+                .endsWith("?result=confirmed");
+        assertThat(getAs(ALICE, "/orders/" + order).body()).contains("data-return-status=\"REFUNDED\"");
         assertThat(getAs(STAFF_THUDUC, "/staff/returns?result=restocked").body()).contains("Đã nhập lại kho");
-        assertThat(location(postAs(STAFF_THUDUC, "/staff/returns/items/" + item + "/restock", "", true)))
+        assertThat(location(postAs(STAFF_THUDUC, base + "/inspect", "condition=SEALED", true)))
                 .endsWith("refused:RETURN_ALREADY_HANDLED");
         assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
     }
@@ -182,25 +196,25 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
                 .endsWith("?result=approved");
         long item = jdbc.queryForObject("select return_item_id from order_return_items where return_id = ?", Long.class, id);
         for (String who : new String[] {ALICE, ADMIN}) {
-            assertThat(postAs(who, "/staff/returns/items/" + item + "/restock", "", true).statusCode()).as(who).isEqualTo(403);
+            assertThat(postAs(who, "/staff/returns/items/" + item + "/receive", "", true).statusCode()).as(who).isEqualTo(403);
         }
         assertThat(getAs(ALICE, "/staff/returns").statusCode()).isEqualTo(403);
         // Staff of another Store: refused without touching anything
-        assertThat(location(postAs(STAFF_GOVAP, "/staff/returns/items/" + item + "/restock", "", true))).endsWith("result=forbidden");
+        assertThat(location(postAs(STAFF_GOVAP, "/staff/returns/items/" + item + "/receive", "", true))).endsWith("result=forbidden");
         assertThat(jdbc.queryForObject("select disposition from order_return_items where return_item_id = ?", String.class, item))
                 .isEqualTo("PENDING");
         assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = 'RETURN'",
-                Integer.class, order)).isEqualTo(1);
+                Integer.class, order)).isZero();
     }
 
     @Test
-    @DisplayName("RETH-3 after 3 days the order page says so, offers no way to start, and a forced POST is refused")
+    @DisplayName("RETH-3 after 7 days the order page says so, offers no way to start, and a forced POST is refused")
     void windowOverHttp() throws Exception {
         long order = delivered();
-        jdbc.update("update order_fulfillments set completed_at = date_sub(current_timestamp(6), interval 4 day) where order_id = ?", order);
+        jdbc.update("update order_fulfillments set completed_at = date_sub(current_timestamp(6), interval 8 day) where order_id = ?", order);
 
         var page = getAs(ALICE, "/orders/" + order);
-        assertThat(page.body()).contains("id=\"return-blocked\"", "Đã quá 3 ngày").doesNotContain("id=\"return-start\"");
+        assertThat(page.body()).contains("id=\"return-blocked\"", "Đã quá 7 ngày").doesNotContain("id=\"return-start\"");
         assertThat(getAs(ALICE, "/orders/" + order + "/return").body()).contains("id=\"return-blocked\"").doesNotContain("id=\"return-form\"");
         assertThat(location(multipart(ALICE, "/orders/" + order + "/return", "Quá hạn nhưng vẫn gửi", 1, true, null)))
                 .endsWith("/return?error=refused");

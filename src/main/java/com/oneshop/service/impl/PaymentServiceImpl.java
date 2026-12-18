@@ -70,7 +70,7 @@ public class PaymentServiceImpl implements PaymentService {
         boolean reconciling = false;
         if (order.getPaymentMethod() == PaymentMethod.ONLINE) {
             // the state of the attempt the customer can act on: the latest one that is still pending
-            LedgerState state = rows.stream().filter(p -> p.getStatus() == PaymentStatus.PENDING && !p.isPayos())
+            LedgerState state = rows.stream().filter(p -> p.getStatus() == PaymentStatus.PENDING && !p.isRealMoneyGateway())
                     .map(MockLedger::stateOf).findFirst().orElse(null);
             ledger = state == null ? null : state.name();
             reconciling = state == LedgerState.IN_DOUBT && order.getOrderStatus() == OrderStatus.PENDING_PAYMENT
