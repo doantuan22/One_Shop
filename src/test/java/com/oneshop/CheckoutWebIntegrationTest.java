@@ -137,7 +137,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void checkoutPageHasNoStoreGroupsAndShowsSingleSourceOrderWithOneFulfillment() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.ONLINE, true, true));
 
         String html = get("/checkout?cartItemIds=11&cartItemIds=12&fulfillmentType=DELIVERY&paymentMethod=ONLINE",
@@ -153,12 +153,12 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
         assertThat(html).containsPattern("id=\"fulfillment-count\"[^>]*>1<");
         assertThat(html).contains("id=\"online-deadline\"");
         verify(checkoutService).preview(CUSTOMER, List.of(11L, 12L), FulfillmentType.DELIVERY, PaymentMethod.ONLINE,
-                null, null, null, null, null);
+                null, null, null, null, com.oneshop.entity.DeliveryMode.STANDARD, null);
     }
 
     @Test
     void codDeliveryShowsOneOrderAndNoSplitConsent() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true));
 
         String html = get("/checkout?cartItemIds=11&cartItemIds=12", "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).body();
@@ -170,7 +170,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void closedFlowsAreShownAsClosedNotHidden() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, false, false));
 
         String html = get("/checkout?cartItemIds=11", "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).body();
@@ -189,7 +189,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void codOtpBoxIsShownOnlyWhenOtpIsRequiredAndCarriesHiddenFormValues() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true,
                         CodPolicyService.Decision.OTP_REQUIRED));
 
@@ -209,7 +209,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void codOtpBoxIsAbsentWhenCodDoesNotRequireOtp() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true,
                         CodPolicyService.Decision.ALLOWED));
 
@@ -221,7 +221,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void onlineUnavailableDoesNotAdviseBlockedCod() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, false,
                         CodPolicyService.Decision.BLOCKED));
 
@@ -273,7 +273,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aRefusalShowsTheCheckoutPageAgainWithTheReasonAndTheChoicesMade() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true));
         when(checkoutService.placeOrder(eq(CUSTOMER), any(PlaceOrderRequest.class)))
                 .thenThrow(new CheckoutConflictException(CheckoutConflictException.CODE_PLAN_CHANGED,
@@ -292,7 +292,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
     void aBusinessRefusalWithoutAPreviewFallsBackToTheCart() throws Exception {
         when(checkoutService.placeOrder(eq(CUSTOMER), any(PlaceOrderRequest.class)))
                 .thenThrow(new BadRequestException("cartItemIds", "Có sản phẩm đã chọn không còn trong giỏ hàng."));
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new BadRequestException("cartItemIds", "Có sản phẩm đã chọn không còn trong giỏ hàng."));
 
         HttpResponse<String> response = postAs(cookieOf(CUSTOMER, RoleName.CUSTOMER), delivery());
@@ -303,7 +303,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aLockConflictIsReportedAsBusyNotAsAnError() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true));
         when(checkoutService.placeOrder(eq(CUSTOMER), any(PlaceOrderRequest.class)))
                 .thenThrow(new CannotAcquireLockException("deadlock victim"));
@@ -317,7 +317,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void invalidFormValuesNeverReachTheService() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true));
         String jwt = cookieOf(CUSTOMER, RoleName.CUSTOMER);
 
