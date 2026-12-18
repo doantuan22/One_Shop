@@ -7,6 +7,7 @@ import com.oneshop.dto.response.CheckoutResultResponse;
 import com.oneshop.dto.response.OrderPaymentResponse;
 import com.oneshop.dto.response.OrderSummaryResponse;
 import com.oneshop.entity.DeliveryMode;
+import com.oneshop.entity.AddressCodes;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.PaymentMethod;
 import com.oneshop.exception.BadRequestException;
@@ -59,6 +60,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  */
 @SpringBootTest(properties = {
         "app.jwt.secret=test-only-secret-test-only-secret-1234567890",
+        "oneshop.express.cutoff-hour=24",
         "oneshop.checkout.online-enabled=true"})
 @ActiveProfiles("dev")
 @EnabledIf("com.oneshop.DatabaseFoundationIntegrationTest#databaseConfigured")
@@ -819,11 +821,7 @@ class CheckoutV3DatabaseIntegrationTest {
                 "Người Nhận", "0912345678", "12 Đường Thử Nghiệm, Quận 1", null,
                 null, null, null, null, null, null, null, null, DeliveryMode.EXPRESS_2H);
         assertThat(expressRequest.deliveryMode()).isEqualTo(DeliveryMode.EXPRESS_2H);
-        long expressOrderId = place(ALICE, expressRequest).orders().get(0).orderId();
-        assertThat(jdbc.queryForObject("select delivery_mode from orders where order_id = ?",
-                String.class, expressOrderId)).isEqualTo("STANDARD");
-        assertThat(jdbc.queryForList("select delivery_mode from order_fulfillments where order_id = ?",
-                String.class, expressOrderId)).containsExactly("STANDARD");
+        assertThatThrownBy(() -> place(ALICE, expressRequest)).isInstanceOf(CheckoutConflictException.class);
 
         Map<String, Long> pickupLines = cart(BOB, SERUM, 1);
         long pickupOrderId = place(BOB, request(pickupLines.values(), FulfillmentType.STORE_PICKUP,
@@ -832,5 +830,88 @@ class CheckoutV3DatabaseIntegrationTest {
                 String.class, pickupOrderId)).isEqualTo("STANDARD");
         assertThat(jdbc.queryForList("select delivery_mode from order_fulfillments where order_id = ?",
                 String.class, pickupOrderId)).containsExactly("STANDARD");
+    }
+
+    private void enableExpress() {
+        jdbc.update("update stores set express_delivery_enabled = 1 where store_id = ?", storeId(THU_DUC));
+        sync();
+    }
+
+    private PlaceOrderRequest expressRequest(Collection<Long> ids, AddressCodes codes, CheckoutPreviewResponse preview) {
+        return new PlaceOrderRequest(List.copyOf(ids), FulfillmentType.DELIVERY, PaymentMethod.ONLINE,
+                "Người Nhận", "0912345678", "12 Võ Văn Ngân", null,
+                preview.plan() == null ? null : preview.plan().signature(), preview.grandTotal(), null,
+                codes.provinceCode(), codes.districtCode(), codes.wardCode(), null, false, DeliveryMode.EXPRESS_2H);
+    }
+
+    @Test
+    void expressReservesOneLocalRetailStoreAndChargesFlatFeeEvenAboveFreeShippingThreshold() {
+        enableExpress();
+        var ids = cart(ALICE, SERUM, 5).values();
+        long retail = sp(SERUM, THU_DUC);
+        long warehouse = sp(SERUM, WH_HCM);
+        int before = stock(retail);
+        var standard = checkoutService.prepare(ALICE, ids);
+        assertThat(standard.expressAvailable()).isTrue();
+        assertThat(standard.expressFee()).isEqualByComparingTo("45000");
+        assertThat(standard.expressEta()).contains("2 giờ");
+        assertThat(standard.shippingFeePerOrder()).isZero();
+        assertThat(standard.plan().parts().getFirst().storeId()).isEqualTo(storeId(WH_HCM));
+
+        var codes = new AddressCodes("79", "769", "26815");
+        var preview = checkoutService.preview(ALICE, ids, FulfillmentType.DELIVERY, PaymentMethod.ONLINE,
+                null, "12 Võ Văn Ngân", null, codes, DeliveryMode.EXPRESS_2H);
+        assertThat(preview.shippingFeePerOrder()).isEqualByComparingTo("45000");
+        assertThat(preview.stock().get(productId(SERUM)).delivery()).isEqualTo(before);
+        assertThat(preview.plan().parts().getFirst().storeId()).isEqualTo(storeId(THU_DUC));
+        var result = place(ALICE, expressRequest(ids, codes, preview));
+        assertThat(result.orders()).hasSize(1);
+        long id = result.orders().getFirst().orderId();
+        assertThat(fulfillments(id)).singleElement().satisfies(row -> assertThat(row.get("store_id")).isEqualTo(storeId(THU_DUC)));
+        assertThat(jdbc.queryForObject("select count(*) from orders o join order_fulfillments f using(order_id) "
+                + "where o.order_id=? and o.delivery_mode='EXPRESS_2H' and f.delivery_mode='EXPRESS_2H' "
+                + "and o.shipping_fee=45000", Integer.class, id)).isOne();
+        assertThat(stock(retail)).isEqualTo(before);
+        assertThat(reserved(retail)).isEqualTo(5);
+        assertThat(reserved(warehouse)).isZero();
+    }
+
+    @Test
+    void expressRequiresDeliveryButDoesNotRequirePickup() {
+        enableExpress();
+        var ids = cart(ALICE, SERUM, 1).values();
+        jdbc.update("update stores set pickup_enabled=0 where store_id=?", storeId(THU_DUC));
+        sync();
+        assertThat(checkoutService.prepare(ALICE, ids).expressAvailable()).isTrue();
+        jdbc.update("update stores set delivery_enabled=0, pickup_enabled=1 where store_id=?", storeId(THU_DUC));
+        sync();
+        assertThat(checkoutService.prepare(ALICE, ids).expressAvailable()).isFalse();
+    }
+
+    @Test
+    void expressRejectsOtherProvinceEvenWithEnoughStock() {
+        enableExpress();
+        var ids = cart(ALICE, SERUM, 1).values();
+        var codes = new AddressCodes("01", "002", "00079");
+        var preview = checkoutService.preview(ALICE, ids, FulfillmentType.DELIVERY, PaymentMethod.ONLINE,
+                null, "12 Võ Văn Ngân", null, codes, DeliveryMode.EXPRESS_2H);
+        assertThat(preview.expressAvailable()).isFalse();
+        assertThat(preview.plan()).isNull();
+        assertThatThrownBy(() -> place(ALICE, expressRequest(ids, codes, preview)))
+                .isInstanceOf(CheckoutConflictException.class);
+    }
+
+    @Test
+    void expressRechecksWholeCartOnPlaceWithoutFallingBackToWarehouse() {
+        enableExpress();
+        var ids = cart(ALICE, SERUM, 2, TONER, 1).values();
+        var codes = new AddressCodes("79", "769", "26815");
+        var preview = checkoutService.preview(ALICE, ids, FulfillmentType.DELIVERY, PaymentMethod.ONLINE,
+                null, "12 Võ Văn Ngân", null, codes, DeliveryMode.EXPRESS_2H);
+        assertThat(preview.expressAvailable()).isTrue();
+        setStock(sp(SERUM, THU_DUC), 1);
+        assertThat(checkoutService.prepare(ALICE, ids).expressAvailable()).isFalse();
+        assertThatThrownBy(() -> place(ALICE, expressRequest(ids, codes, preview)))
+                .isInstanceOf(CheckoutConflictException.class);
     }
 }

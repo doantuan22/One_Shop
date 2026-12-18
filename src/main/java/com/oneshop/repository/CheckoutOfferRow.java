@@ -8,5 +8,6 @@ import com.oneshop.entity.StoreType;
  */
 public record CheckoutOfferRow(Long storeProductId, Long storeId, StoreType storeType,
                                boolean deliveryEnabled, boolean pickupEnabled, String shippingRegion,
+                               boolean expressDeliveryEnabled, String provinceCity,
                                Long productId, int availableQuantity) {
 }

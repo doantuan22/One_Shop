@@ -27,6 +27,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 
 @Service
 public class StoreAllocationServiceImpl implements StoreAllocationService {
@@ -46,13 +47,25 @@ public class StoreAllocationServiceImpl implements StoreAllocationService {
     @Transactional(readOnly = true)
     public AllocationResult preview(Collection<AllocationDemand> demands, FulfillmentType type, Long pickupStoreId,
                                     String shippingAddress) {
+        return preview(demands, type, pickupStoreId, shippingAddress, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AllocationResult preview(Collection<AllocationDemand> demands, FulfillmentType type, Long pickupStoreId,
+                                    String shippingAddress, String provinceCode) {
         List<Long> productIds = productIds(demands);
         if (productIds.isEmpty()) {
             return AllocationResult.failure(AllocationFailure.NO_DEMAND, List.of());
         }
         List<StoreProduct> candidates = storeProductRepository.findCheckoutCandidatesByProductIds(productIds);
         return allocateFromEntities(demands, candidates, type, pickupStoreId, shippingAddress,
-                addressCatalogue.regionFromAddress(shippingAddress));
+                destinationRegion(type, shippingAddress, provinceCode));
+    }
+
+    private String destinationRegion(FulfillmentType type, String address, String provinceCode) {
+        if (type == FulfillmentType.STORE_PICKUP) return null;
+        return provinceCode == null ? addressCatalogue.regionFromAddress(address) : addressCatalogue.region(provinceCode);
     }
 
     @Override
@@ -74,19 +87,64 @@ public class StoreAllocationServiceImpl implements StoreAllocationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public AllocationResult previewExpress(Collection<AllocationDemand> demands, String provinceCode) {
+        List<Long> ids = productIds(demands);
+        if (ids.isEmpty()) return AllocationResult.failure(AllocationFailure.NO_DEMAND, List.of());
+        var offers = storeProductRepository.findCheckoutOfferRowsByProductIds(ids).stream()
+                .filter(row -> servesExpress(row.storeType(), row.deliveryEnabled(), row.expressDeliveryEnabled(),
+                        row.provinceCity(), provinceCode))
+                .map(row -> new StockOffer(row.storeProductId(), row.storeId(), row.productId(), row.availableQuantity()))
+                .toList();
+        return AllocationEngine.allocate(demands, offers);
+    }
+
+    private boolean servesExpress(StoreType type, boolean delivery, boolean express, String city, String provinceCode) {
+        return areaPolicy.isDecided() && type == StoreType.RETAIL_STORE && delivery && express
+                && addressCatalogue.matches(provinceCode, city);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LockedAllocation allocateExpressForUpdate(Collection<AllocationDemand> demands, String provinceCode) {
+        AllocationResult initial = previewExpress(demands, provinceCode);
+        return lockAndRecheck(initial, productIds(demands), sellable -> {
+            var offers = sellable.stream().filter(sp -> {
+                Store store = sp.getStore();
+                return servesExpress(store.getStoreType(), store.isDeliveryEnabled(), store.isExpressDeliveryEnabled(),
+                        store.getProvinceCity(), provinceCode);
+            }).map(sp -> new StockOffer(sp.getId(), sp.getStore().getId(), sp.getProduct().getId(),
+                    sp.getAvailableQuantity())).toList();
+            return AllocationEngine.allocate(demands, offers);
+        });
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public LockedAllocation allocateForUpdate(Collection<AllocationDemand> demands, FulfillmentType type,
                                               Long pickupStoreId, String shippingAddress) {
+        return allocateForUpdate(demands, type, pickupStoreId, shippingAddress, null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LockedAllocation allocateForUpdate(Collection<AllocationDemand> demands, FulfillmentType type,
+                                              Long pickupStoreId, String shippingAddress, String provinceCode) {
         List<Long> productIds = productIds(demands);
         if (productIds.isEmpty()) {
             return new LockedAllocation(AllocationResult.failure(AllocationFailure.NO_DEMAND, List.of()), Map.of());
         }
         // Step 1: pick ONE source using scalar projection only (no entities cached before lock).
         List<CheckoutOfferRow> rows = storeProductRepository.findCheckoutOfferRowsByProductIds(productIds);
-        String destinationRegion = type == FulfillmentType.STORE_PICKUP ? null
-                : addressCatalogue.regionFromAddress(shippingAddress);
+        String destinationRegion = destinationRegion(type, shippingAddress, provinceCode);
         AllocationResult initial = allocateFromRows(demands, rows, type, pickupStoreId, shippingAddress,
                 destinationRegion);
+        return lockAndRecheck(initial, productIds, sellable ->
+                allocateFromEntities(demands, sellable, type, pickupStoreId, shippingAddress, destinationRegion));
+    }
+
+    private LockedAllocation lockAndRecheck(AllocationResult initial, List<Long> productIds,
+                                             Function<List<StoreProduct>, AllocationResult> recheck) {
         if (!initial.success()) {
             return new LockedAllocation(initial, Map.of());
         }
@@ -103,9 +161,7 @@ public class StoreAllocationServiceImpl implements StoreAllocationService {
                         && sp.getProduct().getCategory().getStatus() == VisibilityStatus.ACTIVE
                         && sp.getProduct().getBrand().getStatus() == VisibilityStatus.ACTIVE)
                 .toList();
-        return new LockedAllocation(
-                allocateFromEntities(demands, stillSellable, type, pickupStoreId, shippingAddress, destinationRegion),
-                locked);
+        return new LockedAllocation(recheck.apply(stillSellable), locked);
     }
 
     private AllocationResult allocateFromRows(Collection<AllocationDemand> demands, List<CheckoutOfferRow> rows,

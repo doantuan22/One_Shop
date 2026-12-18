@@ -50,6 +50,9 @@ public class Store extends TimestampedEntity {
     @Column(name = "delivery_enabled", nullable = false)
     private boolean deliveryEnabled = true;
 
+    @Column(name = "express_delivery_enabled", nullable = false)
+    private boolean expressDeliveryEnabled;
+
     @Column(name = "pickup_enabled", nullable = false)
     private boolean pickupEnabled = true;
 
@@ -147,6 +150,14 @@ public class Store extends TimestampedEntity {
 
     public void setDeliveryEnabled(boolean deliveryEnabled) {
         this.deliveryEnabled = deliveryEnabled;
+    }
+
+    public boolean isExpressDeliveryEnabled() {
+        return expressDeliveryEnabled;
+    }
+
+    public void setExpressDeliveryEnabled(boolean expressDeliveryEnabled) {
+        this.expressDeliveryEnabled = expressDeliveryEnabled;
     }
 
     public boolean isPickupEnabled() {

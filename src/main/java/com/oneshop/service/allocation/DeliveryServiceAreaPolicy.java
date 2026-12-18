@@ -6,9 +6,8 @@ import com.oneshop.entity.StoreType;
 import org.springframework.stereotype.Component;
 
 /**
- * Decides which sources may fulfill an online DELIVERY order: only ACTIVE central warehouses
- * ({@link StoreType#WAREHOUSE}) with {@code deliveryEnabled = true}. Retail branches are excluded
- * from online shipping and reserved for customer-selected pickup or walk-in sales.
+ * STANDARD delivery uses only ACTIVE warehouses with {@code deliveryEnabled = true}.
+ * Express checkout separately checks local retail eligibility and the time cutoff.
  */
 @Component
 public class DeliveryServiceAreaPolicy {
