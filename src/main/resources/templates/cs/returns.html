@@ -1,31 +1,47 @@
 <!doctype html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
-<head><title>Yêu cầu trả hàng | CSKH</title></head>
+<head>
+    <title>Yêu cầu trả hàng | CSKH</title>
+    <link rel="stylesheet" th:href="@{/css/area-store-cs.css}">
+</head>
 <body>
+<div class="branch-ops">
 <a th:href="@{/cs}">Chăm sóc khách hàng</a>
 <h1 class="h3 my-3">Yêu cầu trả hàng</h1>
-<nav class="d-flex gap-3">
-    <a th:href="@{/cs/returns(status='REQUESTED')}">Chờ duyệt</a>
-    <a th:href="@{/cs/returns}">Tất cả</a>
+<p class="text-secondary">Khách có thể trả từng sản phẩm trong 7 ngày kể từ khi nhận hàng. Duyệt yêu cầu chỉ cho phép khách gửi hàng về kiểm tra.</p>
+<nav aria-label="Lọc theo trạng thái trả hàng">
+    <a class="btn btn-outline-primary" th:classappend="${status == null} ? 'active'"
+       th:attr="aria-current=${status == null ? 'page' : null}" th:href="@{/cs/returns}">Tất cả</a>
+    <a class="btn btn-outline-primary" th:each="s : ${T(com.oneshop.entity.OrderReturnStatus).values()}"
+       th:classappend="${status == s} ? 'active'" th:attr="aria-current=${status == s ? 'page' : null}"
+       th:href="@{/cs/returns(status=${s})}" th:text="${s.name() == 'REQUESTED' ? 'Chờ duyệt' : s.label}"></a>
 </nav>
-<div class="table-responsive">
-    <table class="table align-middle">
-        <thead><tr><th>Yêu cầu</th><th>Đơn hàng</th><th>Ngày gửi</th><th>Lý do</th><th>Tài khoản</th><th>Trạng thái</th></tr></thead>
+<div class="table-responsive" tabindex="0" role="region" aria-label="Danh sách yêu cầu trả hàng">
+    <table class="table table-hover align-middle">
+        <thead><tr>
+            <th scope="col">Yêu cầu</th><th scope="col">Đơn hàng</th><th scope="col">Ngày gửi</th>
+            <th scope="col">Lý do</th><th scope="col">Tài khoản nhận hoàn</th><th scope="col">Trạng thái</th>
+        </tr></thead>
         <tbody>
         <tr th:each="r : ${returns.content}">
             <td><a th:href="@{/cs/returns/{id}(id=${r.id})}" th:text="|#${r.id}|"></a></td>
-            <td th:text="|#${r.orderId}|"></td>
+            <td><a th:href="@{/cs/orders/{id}(id=${r.orderId})}" th:text="|#${r.orderId}|"></a></td>
             <td th:text="${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}"></td>
-            <td th:text="${r.reasonCode?.label}"></td>
-            <td th:text="${r.maskedAccount}"></td>
-            <td th:text="${r.status.label}"></td>
+            <td th:text="${r.reasonCode?.label ?: '—'}"></td>
+            <td th:text="${r.maskedAccount ?: '—'}"></td>
+            <td th:with="state=${r.status}">
+                <span th:fragment="returnBadge(state)" class="badge os-soft os-return-status"
+                      th:attr="data-status=${state.name()}"
+                      th:text="${state.name() == 'REQUESTED' ? 'Chờ duyệt' : state.label}"></span></td>
         </tr>
-        <tr th:if="${returns.empty}"><td colspan="6">Không có yêu cầu trả hàng.</td></tr>
+        <tr th:if="${returns.empty}"><td colspan="6" class="ops-empty">Không có yêu cầu trả hàng.</td></tr>
         </tbody>
     </table>
 </div>
-<nav class="d-flex gap-3">
+<nav th:if="${returns.totalPages > 1}" aria-label="Phân trang yêu cầu trả hàng">
     <a th:unless="${returns.first}" th:href="@{/cs/returns(page=${returns.number - 1},status=${status})}">Trước</a>
+    <span th:text="|Trang ${returns.number + 1} / ${returns.totalPages}|"></span>
     <a th:unless="${returns.last}" th:href="@{/cs/returns(page=${returns.number + 1},status=${status})}">Sau</a>
 </nav>
+</div>
 </body></html>

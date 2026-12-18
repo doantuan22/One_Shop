@@ -1,48 +1,76 @@
 <!doctype html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
-<head><title>Chi tiết đơn hàng | CSKH</title></head>
+<head>
+    <title>Chi tiết đơn hàng | CSKH</title>
+    <link rel="stylesheet" th:href="@{/css/area-store-cs.css}">
+</head>
 <body>
+<div class="branch-ops">
 <a th:href="@{/cs/orders}">Danh sách đơn hàng</a>
 <h1 class="h3 my-3" th:text="|Đơn hàng #${order.orderId}|"></h1>
-<p>
+<div class="card card-body mb-3">
+<div class="ops-tools mt-0">
+    <time th:text="${#temporals.format(order.createdAt, 'dd/MM/yyyy HH:mm')}"></time>
     <span th:replace="~{staff/delivery/fragments :: state(${order.orderStatus})}"></span>
     <span th:replace="~{fragments/components :: fulfillmentType(${order.fulfillmentType})}"></span>
     <span th:replace="~{staff/delivery/fragments :: method(${order.paymentMethod})}"></span>
     <span th:replace="~{staff/delivery/fragments :: payment(${order.paymentStatus})}"></span>
-</p>
+</div>
+<p>Điểm xuất: <strong th:text="${order.storeName}"></strong></p>
 <p>Người nhận: <span th:text="|${order.receiverName} · ${order.receiverPhone}|"></span></p>
-<p th:text="${order.shippingAddress ?: order.storeName}"></p>
+<p class="mb-0" th:text="${order.shippingAddress ?: order.storeAddress}"></p>
+</div>
+<div class="table-responsive mb-3" tabindex="0" role="region" aria-label="Chi tiết tiền hàng">
 <table class="table">
-    <thead><tr><th>Sản phẩm</th><th>Số lượng</th><th>Thành tiền</th></tr></thead>
+    <thead><tr><th scope="col">Sản phẩm</th><th scope="col">Đơn giá</th><th scope="col">Số lượng</th><th scope="col">Thành tiền</th></tr></thead>
     <tbody><tr th:each="item : ${items}">
         <td th:text="${item.productName}"></td>
+        <td><span th:replace="~{fragments/components :: price(${item.unitPrice})}"></span></td>
         <td th:text="${item.quantity}"></td>
         <td><span th:replace="~{fragments/components :: price(${item.subtotal})}"></span></td>
-    </tr></tbody>
-    <tfoot><tr><th colspan="2">Tổng đơn hàng</th><td><span th:replace="~{fragments/components :: price(${order.totalAmount})}"></span></td></tr></tfoot>
+    </tr>
+    <tr th:if="${#lists.isEmpty(items)}"><td class="ops-empty" colspan="4">Không có thông tin sản phẩm.</td></tr>
+    </tbody>
+    <tfoot>
+    <tr th:if="${order.hasDiscount()}">
+        <th scope="row" colspan="3">Giảm giá <span th:text="${order.promotionCode}"></span></th>
+        <td>− <span th:replace="~{fragments/components :: price(${order.discountAmount})}"></span></td>
+    </tr>
+    <tr th:if="${order.shippingFee != null}">
+        <th scope="row" colspan="3">Phí giao hàng</th>
+        <td><span th:replace="~{fragments/components :: price(${order.shippingFee})}"></span></td>
+    </tr>
+    <tr><th scope="row" colspan="3">Tổng đơn hàng</th><td><span th:replace="~{fragments/components :: price(${order.totalAmount})}"></span></td></tr>
+    </tfoot>
 </table>
-<div th:switch="${param.redelivery != null ? param.redelivery[0] : ''}">
-    <p class="alert alert-success" th:case="'opened'">Đã mở lại phần giao theo lịch hẹn.</p>
+</div>
+<div role="status" th:switch="${param.redelivery != null ? param.redelivery[0] : ''}">
+    <p class="alert alert-success" th:case="'opened'">Đã mở lại đơn theo lịch hẹn.</p>
     <p class="alert alert-warning" th:case="'invalid'">Vui lòng xác nhận tình trạng hàng và nhập lý do từ 5 đến 400 ký tự.</p>
     <p class="alert alert-warning" th:case="'blocked'">Không thể giao lại. Vui lòng kiểm tra trạng thái phần giao với quản trị viên.</p>
 </div>
-<th:block th:if="${order.orderStatus.name() == 'NEEDS_ATTENTION'}">
-    <section class="card card-body mb-3" th:each="part : ${fulfillments}" th:if="${part.status.name() == 'FAILED'}">
-        <h2 class="h5" th:text="|Hẹn giao lại · Phần giao #${part.fulfillmentId} · ${part.storeName}|"></h2>
-        <span th:replace="~{fragments/components :: fulfillmentType(${part.fulfillmentType})}"></span>
-        <form method="post" th:action="@{/cs/orders/{id}/fulfillments/{partId}/redeliver(id=${order.orderId},partId=${part.fulfillmentId})}">
+<section class="card card-body mb-3" th:each="part : ${fulfillments}" th:with="pickup=${part.fulfillmentType.name() == 'STORE_PICKUP'}">
+    <h2 class="h5" th:text="|${pickup ? 'Nhận tại cửa hàng' : 'Giao hàng'} · ${part.storeName}|"></h2>
+    <p th:if="${part.trackingCode}" th:text="|Mã vận đơn: ${part.trackingCode}|"></p>
+    <p th:if="${part.readyAt != null}" th:text="|Sẵn sàng: ${#temporals.format(part.readyAt, 'dd/MM/yyyy HH:mm')}|"></p>
+    <p th:if="${part.completedAt != null}" th:text="|Hoàn tất: ${#temporals.format(part.completedAt, 'dd/MM/yyyy HH:mm')}|"></p>
+    <p class="alert alert-warning mb-0" th:if="${part.status.name() == 'RETURNING'}">Đang chuyển hoàn về kho. Chờ kho nhận và kiểm hàng trước khi hủy đơn.</p>
+    <div th:unless="${part.status.name() == 'RETURNING'}"><span th:replace="~{staff/delivery/fragments :: state(${part.status})}"></span></div>
+    <form method="post" th:if="${order.orderStatus.name() == 'NEEDS_ATTENTION' and part.status.name() == 'FAILED'}"
+          th:action="@{/cs/orders/{id}/fulfillments/{partId}/redeliver(id=${order.orderId},partId=${part.fulfillmentId})}">
+            <p class="mt-3 text-secondary" th:unless="${pickup}">Giao tối đa 3 lần. Nếu cả 3 lần đều thất bại, hàng được chuyển hoàn về kho.</p>
             <label class="d-block my-2">Lý do và lịch hẹn đã thống nhất với khách
                 <textarea class="form-control" name="reason" required minlength="5" maxlength="400"></textarea>
             </label>
             <label class="d-block mb-2"><input type="checkbox" required name="goodsAtStore" value="true">
-                Hàng đang ở chi nhánh và đủ điều kiện giao lại.</label>
-            <button type="submit" class="btn btn-primary">Xác nhận hẹn giao lại</button>
+                Hàng đã có tại điểm xuất và đủ điều kiện bàn giao lại.</label>
+            <button type="submit" class="btn btn-primary" th:text="${pickup ? 'Hẹn khách đến nhận lại' : 'Xác nhận hẹn giao lại'}"></button>
         </form>
-    </section>
-</th:block>
+</section>
 <section class="card card-body" th:if="${returnStatus != null}">
     <h2 class="h5">Yêu cầu trả hàng</h2>
-    <p><span th:replace="~{fragments/returns :: status(${returnStatus})}"></span></p>
+    <p><span th:replace="~{cs/returns :: returnBadge(${returnStatus})}"></span></p>
     <p th:if="${maskedAccount != null}">Tài khoản nhận hoàn tiền: <span th:text="${maskedAccount}"></span></p>
 </section>
+</div>
 </body></html>

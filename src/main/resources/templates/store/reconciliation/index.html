@@ -1,19 +1,21 @@
 <!DOCTYPE html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head>
+    <link rel="stylesheet" th:href="@{/css/area-store-cs.css}">
     <title>Đối soát thu ngân cuối ngày</title>
 </head>
 <body>
+<div class="branch-ops">
 <div class="os-page-header mb-4">
     <div>
         <h1 class="h3 mb-1">Đối soát thu ngân cuối ngày</h1>
-        <p class="text-secondary mb-0">Tiền thu COD / PAY_AT_STORE theo từng nhân viên thu tiền tại chi nhánh được phân công.</p>
+        <p class="text-secondary mb-0">Đối chiếu tiền thu tại cửa hàng (PAY_AT_STORE) theo nhân viên. Tổng thu bao gồm cả COD của chi nhánh nếu có, không gồm COD của kho tổng.</p>
     </div>
 </div>
 
 <div class="os-kpi-chips mb-4">
     <div class="os-kpi-chip os-kpi-chip--coral">
-        <div class="os-kpi-chip__label">Tổng tiền đã thu trong ngày</div>
+        <div class="os-kpi-chip__label" th:text="|Tổng thu ngày ${#temporals.format(date, 'dd/MM/yyyy')}|"></div>
         <strong class="os-kpi-chip__value" id="reconciliation-total">
             <span th:replace="~{fragments/components :: price(${reconciliation.totalAmount})}"></span>
         </strong>
@@ -37,8 +39,15 @@
                 <input id="reconciliation-date" name="date" type="date" class="form-control form-control-sm"
                        th:value="${date}">
             </div>
+            <div class="os-filter-field">
+                <label class="form-label" for="collector">Mã nhân viên</label>
+                <input class="form-control form-control-sm" type="number" id="collector" name="staffId"
+                       min="1" th:value="${staffId}" placeholder="Tất cả nhân viên">
+            </div>
             <div class="os-filter-field d-flex align-items-end gap-2 pb-1">
                 <button type="submit" class="btn btn-primary btn-sm flex-shrink-0">Xem đối soát</button>
+                <a th:if="${staffId != null}" class="btn btn-outline-secondary btn-sm"
+                   th:href="@{/store/reconciliation(date=${date})}">Bỏ lọc nhân viên</a>
                 <a class="btn btn-outline-secondary btn-sm flex-shrink-0" th:href="@{/store/reconciliation}">Hôm nay</a>
             </div>
         </div>
@@ -46,14 +55,15 @@
 </form>
 
 <div th:if="${reconciliation.staff.isEmpty()}" class="alert alert-secondary border-0 rounded-4 shadow-sm">
-    Chưa có khoản thu COD / PAY_AT_STORE nào của nhân viên trong ngày này.
+    Chưa có khoản thu COD / PAY_AT_STORE nào khớp với bộ lọc này.
 </div>
 
 <div th:each="row : ${reconciliation.staff}" class="card shadow-sm mb-4"
      th:attr="data-reconciliation-staff-id=${row.userId}">
     <div class="card-header bg-white d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>
-            <strong class="d-block" th:text="${row.fullName}">Nhân viên</strong>
+            <a class="d-block fw-semibold" th:href="@{/store/reconciliation(date=${date},staffId=${row.userId})}"
+               th:text="|${row.fullName} · #${row.userId}|"></a>
             <span class="small text-secondary" th:text="${row.email}">staff@example.com</span>
         </div>
         <div class="text-end">
@@ -63,11 +73,12 @@
             </strong>
         </div>
     </div>
-    <div class="table-responsive">
+    <div class="table-responsive" tabindex="0" role="region" th:attr="aria-label=|Khoản thu của ${row.fullName}|">
         <table class="table align-middle os-table mb-0">
             <thead class="table-light">
             <tr>
                 <th scope="col">Mã thanh toán</th>
+                <th scope="col">Mã giao dịch</th>
                 <th scope="col">Đơn hàng</th>
                 <th scope="col">Phương thức</th>
                 <th scope="col">Thời điểm thu</th>
@@ -77,14 +88,17 @@
             <tbody>
             <tr th:each="p : ${row.payments}" th:attr="data-payment-id=${p.paymentId},data-order-id=${p.orderId}">
                 <td class="os-col-code" th:text="${'#' + p.paymentId}">#12</td>
+                <td th:text="${p.transactionCode ?: '—'}"></td>
                 <td class="os-col-code" th:text="${'#' + p.orderId}">#10</td>
-                <td th:text="${p.method.name() == 'PAY_AT_STORE'} ? 'Thu tại cửa hàng' : 'COD'">Thu tại cửa hàng</td>
+                <td><span class="badge" th:classappend="${p.method.name() == 'PAY_AT_STORE'} ? 'os-soft-success' : 'os-soft-neutral'"
+                          th:text="${p.method.name() == 'PAY_AT_STORE'} ? 'Thu tại cửa hàng' : 'Thu khi giao (COD)'"></span></td>
                 <td th:text="${#temporals.format(p.paidAt, 'dd/MM/yyyy HH:mm')}">01/01/2026 10:00</td>
                 <td class="os-col-num"><span th:replace="~{fragments/components :: price(${p.amount})}"></span></td>
             </tr>
             </tbody>
         </table>
     </div>
+</div>
 </div>
 </body>
 </html>

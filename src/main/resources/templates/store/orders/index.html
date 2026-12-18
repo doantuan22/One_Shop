@@ -1,13 +1,19 @@
 <!DOCTYPE html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head>
+    <link rel="stylesheet" th:href="@{/css/area-store-cs.css}">
     <title>Đơn cũ (chỉ xem)</title>
 </head>
 <body>
-<div th:replace="~{fragments/components :: pageHeader('Đơn cũ (chỉ xem)', 'Lịch sử đơn hàng của chi nhánh được phân công ở chế độ chỉ xem; không có thao tác thay đổi trạng thái.')}"></div>
+<div class="branch-ops">
+<div th:replace="~{fragments/components :: pageHeader('Đơn cũ (chỉ xem)', 'Tra cứu lịch sử đơn của chi nhánh. Để xử lý đơn mới, chọn hình thức nhận hàng bên dưới.')}"></div>
+<nav aria-label="Xử lý đơn chi nhánh">
+    <a class="btn btn-primary" th:href="@{/store/fulfillments/pickup}">Nhận tại cửa hàng</a>
+    <a class="btn btn-outline-primary" th:href="@{/store/fulfillments/express}">Giao nhanh 2H</a>
+</nav>
 
 <div class="card shadow-sm">
-    <div class="table-responsive">
+    <div class="table-responsive" tabindex="0" role="region" aria-label="Lịch sử đơn chi nhánh">
         <table class="table table-hover align-middle os-table mb-0">
             <thead class="table-light">
             <tr>
@@ -30,8 +36,11 @@
                 <td th:text="${row.customerName}">Khách hàng</td>
                 <td th:text="${row.order.storeName}">OneShop Thủ Đức</td>
                 <td><span th:replace="~{fragments/components :: fulfillmentType(${row.order.fulfillmentType})}"></span></td>
-                <td th:text="${row.order.paymentMethod}">COD</td>
-                <td th:text="${row.order.orderStatus}">COMPLETED</td>
+                <td>
+                    <span th:replace="~{staff/delivery/fragments :: method(${row.order.paymentMethod})}"></span>
+                    <div class="small text-secondary"><span th:replace="~{staff/delivery/fragments :: payment(${row.order.paymentStatus})}"></span></div>
+                </td>
+                <td><span th:replace="~{staff/delivery/fragments :: state(${row.order.orderStatus})}"></span></td>
                 <td class="os-col-num"><span th:replace="~{fragments/components :: price(${row.order.totalAmount})}"></span></td>
                 <td class="small" th:text="${#temporals.format(row.order.createdAt, 'dd/MM/yyyy HH:mm')}">01/10/2026 09:00</td>
             </tr>
@@ -54,6 +63,7 @@
                 th:href="@{/store/orders(page=${orders.number + 1})}">Sau</a></li>
         </ul>
     </nav>
+</div>
 </div>
 </body>
 </html>

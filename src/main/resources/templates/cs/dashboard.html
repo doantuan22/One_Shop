@@ -1,19 +1,34 @@
 <!doctype html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
-<head><title>Chăm sóc khách hàng</title></head>
+<head>
+    <title>Chăm sóc khách hàng</title>
+    <link rel="stylesheet" th:href="@{/css/area-store-cs.css}">
+</head>
 <body>
-<h1 class="h3">Chăm sóc khách hàng</h1>
-<section class="card card-body mt-3">
+<div class="branch-ops">
+<h1 class="h3 mb-4">Chăm sóc khách hàng</h1>
+<div class="ops-grid">
+<section class="card card-body">
     <h2 class="h5">Tra cứu đơn hàng</h2>
     <p>Toàn hệ thống có <strong th:text="${orderCount}"></strong> đơn hàng.</p>
-    <div><a class="btn btn-primary" th:href="@{/cs/orders}">Xem danh sách đơn hàng</a></div>
+    <p>Xem tình trạng thanh toán và hẹn lại với khách khi giao không thành công.</p>
+    <a class="btn btn-primary" th:href="@{/cs/orders}">Tra cứu đơn</a>
 </section>
-<section class="card card-body mt-3">
+<section class="card card-body">
+    <h2 class="h5">Trả hàng</h2>
+    <p>Xét yêu cầu trả một phần hoặc toàn bộ đơn trong 7 ngày kể từ khi nhận hàng. Chỉ hoàn tiền sau khi kiểm hàng.</p>
+    <a class="btn btn-outline-primary" th:href="@{/cs/returns(status='REQUESTED')}">Duyệt trả hàng</a>
+</section>
+<section class="card card-body">
+    <h2 class="h5">Hủy đơn</h2>
+    <p>Phối hợp với điểm xuất hàng để xử lý yêu cầu hủy từ khi bắt đầu chuẩn bị đơn.</p>
+    <a class="btn btn-outline-primary" th:href="@{/cs/cancel-requests}">Duyệt hủy đơn</a>
+</section>
+<section class="card card-body">
     <h2 class="h5">Đánh giá sản phẩm</h2>
-    <div><a class="btn btn-primary" th:href="@{/cs/reviews}">Quản lý đánh giá</a></div>
+    <p>Phản hồi khách hàng và quản lý hiển thị đánh giá.</p>
+    <a class="btn btn-outline-primary" th:href="@{/cs/reviews}">Quản lý đánh giá</a>
 </section>
-<nav class="d-flex gap-3 mt-3">
-    <a th:href="@{/cs/returns(status='REQUESTED')}">Duyệt trả hàng</a>
-    <a th:href="@{/cs/cancel-requests}">Duyệt hủy đơn</a>
-</nav>
+</div>
+</div>
 </body></html>
