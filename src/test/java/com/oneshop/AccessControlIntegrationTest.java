@@ -115,7 +115,7 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
     @Test
     void guestsAreSentToLoginForEveryProtectedArea() throws Exception {
         for (String path : List.of("/cart", "/staff", "/staff/orders", "/store", "/warehouse",
-                "/admin", "/admin/stores", "/cs", "/cs/orders", "/anything-else")) {
+                "/admin", "/admin/stores", "/cs", "/cs/orders", "/cs/reviews", "/anything-else")) {
             HttpResponse<String> response = get(path);
 
             assertThat(response.statusCode()).as(path).isEqualTo(302);
@@ -135,7 +135,7 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
         String cookie = jwtCookie(login).split(";")[0];
         var dashboard = get("/cs", "Cookie", cookie);
         assertThat(dashboard.statusCode()).isEqualTo(200);
-        assertThat(dashboard.body()).contains("href=\"/cs/orders\"", "href=\"/cs\"");
+        assertThat(dashboard.body()).contains("href=\"/cs/orders\"", "href=\"/cs/reviews\"", "href=\"/cs\"");
 
         Order order = new Order();
         var view = new OrderViewResponse(42L, 1L, "Store", null, LocalDateTime.now(), FulfillmentType.DELIVERY,
@@ -170,11 +170,11 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
     void customerSupportAndOtherWorkAreasAreIsolated() throws Exception {
         String cs = "cs@oneshop.test";
         user(cs, RoleName.CS_AGENT);
-        for (String path : List.of("/admin", "/warehouse", "/store", "/staff")) {
+        for (String path : List.of("/admin", "/admin/reviews", "/warehouse", "/store", "/staff")) {
             assertThat(status(path, as(cs))).as(path).isEqualTo(403);
         }
         for (String email : List.of(ADMIN, CUSTOMER, STAFF, STORE_MANAGER, WAREHOUSE_STAFF, WAREHOUSE_MANAGER)) {
-            for (String path : List.of("/cs", "/cs/orders", "/cs/orders/1", "/api/cs/orders")) {
+            for (String path : List.of("/cs", "/cs/orders", "/cs/orders/1", "/cs/reviews", "/api/cs/orders")) {
                 assertThat(status(path, as(email))).as("%s %s", email, path).isEqualTo(403);
             }
         }

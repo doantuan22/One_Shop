@@ -27,6 +27,7 @@ import java.util.Locale;
 public class AdminReviewService {
     private final ReviewRepository reviews;
     public AdminReviewService(ReviewRepository reviews) { this.reviews = reviews; }
+    @PreAuthorize("hasAnyRole('ADMIN', 'CS_AGENT')")
     public Page<AdminReviewResponse> getReviews(int page) {
         return reviews.findAllByOrderByCreatedAtDescIdDesc(com.oneshop.service.query.Paging.page(page, 20))
                 .map(ReviewReadMapper::adminReview);
@@ -93,6 +94,7 @@ public class AdminReviewService {
     }
 
     @Transactional
+    @PreAuthorize("hasAnyRole('ADMIN', 'CS_AGENT')")
     public void setStatus(Long id, @NotNull VisibilityStatus status) {
         var review = reviews.findByIdForUpdate(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đánh giá."));
         review.setStatus(status);
