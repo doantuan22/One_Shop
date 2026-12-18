@@ -45,7 +45,9 @@ class Phase9IntegrationWebDatabaseTest extends V3RegressionTestSupport {
     void transferredStaffActsOnlyAtTheNewStoreAndUsesAuthenticatedActor() throws Exception {
         long id=cod();
         assertThatThrownBy(()->data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PREPARE,null))).isInstanceOf(AccessDeniedException.class);
-        transfer(STAFF_GOVAP,WH_HCM);data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PREPARE,null));assertThat(count("select count(*) from order_fulfillment_status_history where fulfillment_id=? and changed_by_user_id=?",part(id),userId(STAFF_GOVAP))).isEqualTo(1);jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=? and store_id=?",userId(STAFF_GOVAP),data.storeId(WH_HCM));unchanged(id,()->data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PACK,null)),AccessDeniedException.class);
+        jdbc.update("update users set role_id=5 where email=?",STAFF_GOVAP); // a warehouse assignment needs a WAREHOUSE_* role
+        try{transfer(STAFF_GOVAP,WH_HCM);data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PREPARE,null));assertThat(count("select count(*) from order_fulfillment_status_history where fulfillment_id=? and changed_by_user_id=?",part(id),userId(STAFF_GOVAP))).isEqualTo(1);jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=? and store_id=?",userId(STAFF_GOVAP),data.storeId(WH_HCM));unchanged(id,()->data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PACK,null)),AccessDeniedException.class);
+        }finally{jdbc.update("update users set role_id=2 where email=?",STAFF_GOVAP);}
     }
 
     @ParameterizedTest @CsvSource({"DELIVERY,PAY_AT_STORE", "STORE_PICKUP,COD"})

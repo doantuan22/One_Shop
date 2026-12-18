@@ -53,7 +53,7 @@ INSERT INTO users (user_id, role_id, email, user_name, password_hash, full_name,
  (8,  1, 'khachhang2@example.com',     'khachhang2',     '$2a$10$xEjHDcYoM7aBZJf/2Hm.ZO3NPCKEr93cG2fro4NH5CrMY2NP6ScvW', 'Đặng Quốc Khánh',             '0922222222', 'ACTIVE'),
  (9,  1, 'khachhang3@example.com',     'khachhang3',     '$2a$10$xEjHDcYoM7aBZJf/2Hm.ZO3NPCKEr93cG2fro4NH5CrMY2NP6ScvW', 'Lê Hoàng Nam',                '0933333333', 'ACTIVE'),
  (10, 1, 'khachhang4@example.com',     'khachhang4',     '$2a$10$xEjHDcYoM7aBZJf/2Hm.ZO3NPCKEr93cG2fro4NH5CrMY2NP6ScvW', 'Trần Thị Mai',                '0944444444', 'ACTIVE'),
- (11, 2, 'staff.whhcm@example.com',    'staff_whhcm',    '$2a$10$xEjHDcYoM7aBZJf/2Hm.ZO3NPCKEr93cG2fro4NH5CrMY2NP6ScvW', 'Nguyễn Minh Kho (Kho Tổng HCM)', '0900000007', 'ACTIVE');
+ (11, 5, 'staff.whhcm@example.com',    'staff_whhcm',    '$2a$10$xEjHDcYoM7aBZJf/2Hm.ZO3NPCKEr93cG2fro4NH5CrMY2NP6ScvW', 'Nguyễn Minh Kho (Kho Tổng HCM)', '0900000007', 'ACTIVE');
 
 /* ============================================================================
    3. customer_addresses

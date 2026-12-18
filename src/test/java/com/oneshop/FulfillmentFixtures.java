@@ -71,11 +71,18 @@ final class FulfillmentFixtures {
 
     // ---------------------------------------------------------------- identity
 
+    /** The real role of the account, so store_type compatibility (WAREHOUSE_* vs STORE_*) is exercised like in production. */
+    private String roleOf(String email) {
+        java.util.List<String> roles = jdbc.queryForList(
+                "select r.name from users u join roles r on r.role_id = u.role_id where u.email = ?", String.class, email);
+        return roles.isEmpty() || !roles.getFirst().matches("(WAREHOUSE|STORE)_(STAFF|MANAGER)") ? "STORE_STAFF" : roles.getFirst();
+    }
+
     <T> T asStaff(String email, Supplier<T> action) {
         SecurityContext previous = SecurityContextHolder.getContext();
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(email, null,
-                List.of(new SimpleGrantedAuthority("ROLE_STORE_STAFF"))));
+                List.of(new SimpleGrantedAuthority("ROLE_" + roleOf(email)))));
         SecurityContextHolder.setContext(context);
         try {
             return action.get();

@@ -3,11 +3,9 @@ package com.oneshop;
 import com.oneshop.entity.RoleName;
 import com.oneshop.entity.Store;
 import com.oneshop.service.DefaultStoreTypePolicy;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.fail;
 
 /** P0 role restructure: role model and the RoleName ↔ store_type compatibility hook. */
 class StoreTypeCompatibilityTest {
@@ -58,12 +56,16 @@ class StoreTypeCompatibilityTest {
         assertThat(warehouse.allows(RoleName.STORE_STAFF, store)).isFalse();
     }
 
-    @Disabled("Store#getStoreType()/store_type column is being added by another worker; enable once it lands on the branch")
     @Test
     void assignmentRejectsWarehouseRoleOnRetailStoreThroughTheStoreEntity() {
-        // TODO(store_type): build a Store with getStoreType() == RETAIL_STORE / WAREHOUSE once the entity field exists,
-        // then assert the default StoreTypePolicy and AdminStaffAssignmentService reject WAREHOUSE_* on RETAIL_STORE
-        // and STORE_* on WAREHOUSE. The comparison is already implemented in DefaultStoreTypePolicy.allows().
-        fail("Enable once Store#getStoreType() and the store_type DDL/seed land on the branch");
+        DefaultStoreTypePolicy policy = new DefaultStoreTypePolicy();
+        Store retail = new Store();
+        retail.setStoreType(com.oneshop.entity.StoreType.RETAIL_STORE);
+        Store warehouse = new Store();
+        warehouse.setStoreType(com.oneshop.entity.StoreType.WAREHOUSE);
+        assertThat(policy.allows(RoleName.WAREHOUSE_STAFF, retail)).isFalse();
+        assertThat(policy.allows(RoleName.STORE_MANAGER, warehouse)).isFalse();
+        assertThat(policy.allows(RoleName.WAREHOUSE_MANAGER, warehouse)).isTrue();
+        assertThat(policy.allows(RoleName.STORE_STAFF, retail)).isTrue();
     }
 }

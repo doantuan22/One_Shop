@@ -125,7 +125,7 @@ SELECT * FROM (VALUES
     ROW(10, 1, 'khachhang4@example.com',      'khachhang4',      @SeedPasswordHash, 'Phạm Gia Huy',      NULL, 'ACTIVE'),
     ROW(11, 1, 'khachhang5@example.com',      'khachhang5',      @SeedPasswordHash, 'Hoàng Thu Trang',   NULL, 'ACTIVE'),
     ROW(12, 1, 'khachhang6@example.com',      'khachhang6',      @SeedPasswordHash, 'Vũ Quang Đạt',      NULL, 'ACTIVE'),
-    ROW(13, 2, 'staff.whhcm@example.com',     'staff_whhcm',     @SeedPasswordHash, 'Nguyễn Minh Kho',   NULL, 'ACTIVE')
+    ROW(13, 5, 'staff.whhcm@example.com',     'staff_whhcm',     @SeedPasswordHash, 'Nguyễn Minh Kho',   NULL, 'ACTIVE')
 ) AS src
 WHERE @already_loaded = 0;
 
