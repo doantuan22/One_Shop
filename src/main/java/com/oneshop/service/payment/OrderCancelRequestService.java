@@ -1,0 +1,327 @@
+package com.oneshop.service.payment;
+
+import com.oneshop.dto.response.OrderCancelRequestResponse;
+import com.oneshop.entity.Order;
+import com.oneshop.entity.OrderCancelRequest;
+import com.oneshop.entity.OrderCancelRequestStatus;
+import com.oneshop.entity.OrderFulfillment;
+import com.oneshop.entity.OrderFulfillmentStatus;
+import com.oneshop.entity.OrderPaymentStatus;
+import com.oneshop.entity.OrderStatus;
+import com.oneshop.entity.PaymentMethod;
+import com.oneshop.entity.RoleName;
+import com.oneshop.entity.User;
+import com.oneshop.exception.BadRequestException;
+import com.oneshop.exception.FulfillmentConflictException;
+import com.oneshop.exception.PaymentConflictException;
+import com.oneshop.exception.ResourceNotFoundException;
+import com.oneshop.repository.OrderCancelRequestRepository;
+import com.oneshop.repository.OrderFulfillmentRepository;
+import com.oneshop.repository.OrderRepository;
+import com.oneshop.repository.UserRepository;
+import com.oneshop.service.query.Paging;
+import org.springframework.data.domain.Page;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * D5: after a Store started preparing (PREPARING / PACKED / READY_FOR_PICKUP) a customer can no longer self-cancel;
+ * instead the customer files one {@code CANCEL_REQUESTED} request per Order. A WAREHOUSE_MANAGER or ADMIN (never the
+ * requester, four-eyes) approves or rejects it. Approval cancels the Order, restores stock, releases a promotion use
+ * through {@link OrderStatusWriter}/{@code PromotionReleaseService}, and for a paid ONLINE Order requests a full refund.
+ */
+@Service
+public class OrderCancelRequestService {
+
+    public enum Decision { APPROVED, ALREADY_APPROVED, REJECTED, ALREADY_REJECTED }
+
+    private static final int PAGE_SIZE = 20;
+    private static final int MAX_TEXT = 500;
+    private static final String DEFAULT_REASON = "Khách yêu cầu hủy đơn hàng";
+    /**
+     * The Order may still be cancelled after preparation started: parts that already left the shelf
+     * (SHIPPING, COMPLETED, FAILED, RETURNING) are never accepted.
+     */
+    private static final Set<OrderFulfillmentStatus> CANCELLABLE_PARTS = EnumSet.of(
+            OrderFulfillmentStatus.CONFIRMED, OrderFulfillmentStatus.PREPARING, OrderFulfillmentStatus.PACKED,
+            OrderFulfillmentStatus.READY_FOR_PICKUP);
+    private static final Set<OrderFulfillmentStatus> STARTED_PARTS = EnumSet.of(
+            OrderFulfillmentStatus.PREPARING, OrderFulfillmentStatus.PACKED, OrderFulfillmentStatus.READY_FOR_PICKUP);
+
+    private final OrderCancelRequestRepository requests;
+    private final OrderRepository orders;
+    private final OrderFulfillmentRepository fulfillments;
+    private final UserRepository users;
+    private final OrderCancellationService cancellation;
+    private final RefundService refunds;
+    private final Clock clock;
+
+    public OrderCancelRequestService(OrderCancelRequestRepository requests, OrderRepository orders,
+                                     OrderFulfillmentRepository fulfillments, UserRepository users,
+                                     OrderCancellationService cancellation, RefundService refunds, Clock clock) {
+        this.requests = requests;
+        this.orders = orders;
+        this.fulfillments = fulfillments;
+        this.users = users;
+        this.cancellation = cancellation;
+        this.refunds = refunds;
+        this.clock = clock;
+    }
+
+    // ------------------------------------------------------------------ customer
+
+    @Transactional
+    public OrderCancelRequestResponse request(String customerEmail, Long orderId, String reason) {
+        User customer = requireCustomer(customerEmail);
+        if (orderId == null) {
+            throw notFound();
+        }
+        Order order = orders.findByIdForUpdate(orderId)
+                .filter(o -> o.getUser().getId().equals(customer.getId()))
+                .orElseThrow(OrderCancelRequestService::notFound);
+        if (order.getOrderStatus() == OrderStatus.CANCELLED) {
+            throw new FulfillmentConflictException(FulfillmentConflictException.ORDER_CANCELLED,
+                    "Đơn hàng đã được hủy.");
+        }
+        List<OrderFulfillment> parts = fulfillments.findByOrderIdForUpdate(orderId);
+        Optional<OrderCancelRequest> pending = requests.findFirstByOrderIdAndStatusOrderByIdDesc(orderId,
+                OrderCancelRequestStatus.CANCEL_REQUESTED);
+        if (pending.isPresent()) {
+            return toResponse(pending.get());
+        }
+        if (!requestable(parts)) {
+            throw new FulfillmentConflictException(FulfillmentConflictException.CANCEL_REQUEST_NOT_ALLOWED,
+                    "Chỉ gửi được yêu cầu hủy khi đơn đang được cửa hàng chuẩn bị hoặc đã đóng gói.");
+        }
+        OrderCancelRequest row = new OrderCancelRequest();
+        row.setOrder(order);
+        row.setRequestedBy(customer);
+        row.setStatus(OrderCancelRequestStatus.CANCEL_REQUESTED);
+        row.setReason(reasonText(reason, DEFAULT_REASON));
+        row.setRequestedAt(LocalDateTime.now(clock).withNano(0));
+        requests.saveAndFlush(row);
+        return toResponse(row);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<OrderCancelRequestResponse> latestForCustomer(String customerEmail, Long orderId) {
+        User customer = requireCustomer(customerEmail);
+        if (orderId == null || orders.findByIdAndUserId(orderId, customer.getId()).isEmpty()) {
+            return Optional.empty();
+        }
+        return requests.findFirstByOrderIdOrderByIdDesc(orderId).map(this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean canRequest(String customerEmail, Long orderId) {
+        User customer = requireCustomer(customerEmail);
+        if (orderId == null) {
+            return false;
+        }
+        Optional<Order> order = orders.findByIdAndUserId(orderId, customer.getId());
+        if (order.isEmpty() || order.get().getOrderStatus() == OrderStatus.CANCELLED) {
+            return false;
+        }
+        if (requests.findFirstByOrderIdAndStatusOrderByIdDesc(orderId, OrderCancelRequestStatus.CANCEL_REQUESTED)
+                .isPresent()) {
+            return false;
+        }
+        return requestable(fulfillments.findByOrderIdOrderByAssignedAtAscIdAsc(orderId));
+    }
+
+    // ------------------------------------------------------------------ manager / admin
+
+    @Transactional
+    public Decision approve(Long requestId, String actorEmail, String note) {
+        User actor = requireDecider(actorEmail);
+        if (requestId == null) {
+            throw notFoundRequest();
+        }
+        Long orderId = requests.findOrderIdById(requestId).orElseThrow(OrderCancelRequestService::notFoundRequest);
+        Order order = orders.findByIdForUpdate(orderId)
+                .orElseThrow(OrderCancelRequestService::notFoundRequest);
+        OrderCancelRequest request = requests.findByIdForUpdate(requestId)
+                .orElseThrow(OrderCancelRequestService::notFoundRequest);
+        if (!request.getOrder().getId().equals(order.getId())) {
+            throw new FulfillmentConflictException(FulfillmentConflictException.INCONSISTENT_FULFILLMENT,
+                    "Yêu cầu hủy không thuộc đơn hàng cần duyệt.");
+        }
+        if (request.getStatus() == OrderCancelRequestStatus.APPROVED) {
+            return Decision.ALREADY_APPROVED;
+        }
+        if (request.getStatus() == OrderCancelRequestStatus.REJECTED) {
+            throw new FulfillmentConflictException(FulfillmentConflictException.CANCEL_REQUEST_ALREADY_DECIDED,
+                    "Yêu cầu hủy đơn đã bị từ chối.");
+        }
+        requireFourEyes(actor, request);
+        if (order.getOrderStatus() == OrderStatus.CANCELLED) {
+            throw new FulfillmentConflictException(FulfillmentConflictException.ORDER_CANCELLED,
+                    "Đơn hàng đã được hủy.");
+        }
+        List<OrderFulfillment> parts = fulfillments.findByOrderIdForUpdate(orderId);
+        if (!requestable(parts)) {
+            throw new FulfillmentConflictException(FulfillmentConflictException.CANCEL_REQUEST_NOT_ALLOWED,
+                    "Đơn hàng không còn ở trạng thái có thể hủy sau khi chuẩn bị hàng.");
+        }
+        OrderPaymentStatus paymentStatusAfter = order.getPaymentStatus();
+        if (order.getPaymentMethod() == PaymentMethod.ONLINE) {
+            if (paymentStatusAfter != OrderPaymentStatus.PAID) {
+                throw new PaymentConflictException(PaymentConflictException.PAYMENT_NOT_PAYABLE,
+                        "Đơn hàng trực tuyến chưa có thanh toán thành công để hoàn tiền.");
+            }
+        } else if (paymentStatusAfter != OrderPaymentStatus.UNPAID) {
+            throw new PaymentConflictException(PaymentConflictException.PAYMENT_NOT_PAYABLE,
+                    "Đơn hàng đã thu tiền khi đang chuẩn bị nên không thể hủy theo luồng này.");
+        }
+        LocalDateTime now = LocalDateTime.now(clock).withNano(0);
+        cancellation.cancelApprovedAfterPreparation(order,
+                "Hoàn tồn do duyệt yêu cầu hủy đơn - Order #" + orderId,
+                "Duyệt yêu cầu hủy đơn sau khi cửa hàng bắt đầu chuẩn bị hàng", actor, paymentStatusAfter);
+        if (order.getPaymentMethod() == PaymentMethod.ONLINE && paymentStatusAfter == OrderPaymentStatus.PAID) {
+            refunds.simulate(order, "Hủy đơn sau khi duyệt yêu cầu hủy; hoàn tiền toàn phần");
+        }
+        request.setStatus(OrderCancelRequestStatus.APPROVED);
+        request.setDecidedBy(actor);
+        request.setDecidedAt(now);
+        request.setDecisionNote(noteText(note));
+        requests.saveAndFlush(request);
+        return Decision.APPROVED;
+    }
+
+    @Transactional
+    public Decision reject(Long requestId, String actorEmail, String note) {
+        User actor = requireDecider(actorEmail);
+        if (requestId == null) {
+            throw notFoundRequest();
+        }
+        Long orderId = requests.findOrderIdById(requestId).orElseThrow(OrderCancelRequestService::notFoundRequest);
+        orders.findByIdForUpdate(orderId).orElseThrow(OrderCancelRequestService::notFoundRequest);
+        OrderCancelRequest request = requests.findByIdForUpdate(requestId)
+                .orElseThrow(OrderCancelRequestService::notFoundRequest);
+        if (request.getStatus() == OrderCancelRequestStatus.REJECTED) {
+            return Decision.ALREADY_REJECTED;
+        }
+        if (request.getStatus() == OrderCancelRequestStatus.APPROVED) {
+            throw new FulfillmentConflictException(FulfillmentConflictException.CANCEL_REQUEST_ALREADY_DECIDED,
+                    "Yêu cầu hủy đơn đã được duyệt.");
+        }
+        requireFourEyes(actor, request);
+        request.setStatus(OrderCancelRequestStatus.REJECTED);
+        request.setDecidedBy(actor);
+        request.setDecidedAt(LocalDateTime.now(clock).withNano(0));
+        request.setDecisionNote(noteText(note));
+        requests.saveAndFlush(request);
+        return Decision.REJECTED;
+    }
+
+    // ------------------------------------------------------------------ reads
+
+    @Transactional(readOnly = true)
+    public Page<OrderCancelRequestResponse> list(OrderCancelRequestStatus status, int page) {
+        return requests.search(status, Paging.page(page, PAGE_SIZE)).map(this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderCancelRequestResponse get(Long id) {
+        return requests.findById(id).map(this::toResponse).orElseThrow(OrderCancelRequestService::notFoundRequest);
+    }
+
+    @Transactional(readOnly = true)
+    public long pendingCount() {
+        return requests.countByStatus(OrderCancelRequestStatus.CANCEL_REQUESTED);
+    }
+
+    // ------------------------------------------------------------------ rules
+
+    private static boolean requestable(List<OrderFulfillment> parts) {
+        if (parts == null || parts.isEmpty()) {
+            return false;
+        }
+        boolean started = false;
+        boolean live = false;
+        for (OrderFulfillment part : parts) {
+            if (part.getStatus() == OrderFulfillmentStatus.CANCELLED) {
+                continue;
+            }
+            live = true;
+            if (!CANCELLABLE_PARTS.contains(part.getStatus())) {
+                return false;
+            }
+            if (STARTED_PARTS.contains(part.getStatus())) {
+                started = true;
+            }
+        }
+        return live && started;
+    }
+
+    private OrderCancelRequestResponse toResponse(OrderCancelRequest row) {
+        return new OrderCancelRequestResponse(row.getId(), row.getOrder().getId(), row.getStatus(), row.getReason(),
+                row.getRequestedBy() == null ? null : row.getRequestedBy().getFullName(), row.getRequestedAt(),
+                row.getDecidedBy() == null ? null : row.getDecidedBy().getFullName(), row.getDecidedAt(),
+                row.getDecisionNote());
+    }
+
+    private User requireCustomer(String email) {
+        return users.findByEmail(email)
+                .filter(u -> u.isActive() && u.getRole().getName() == RoleName.CUSTOMER)
+                .orElseThrow(() -> new AccessDeniedException("Tài khoản khách hàng không hợp lệ."));
+    }
+
+    /** Only an active WAREHOUSE_MANAGER or ADMIN may decide a cancel request. */
+    private User requireDecider(String email) {
+        return users.findByEmail(email)
+                .filter(u -> u.isActive() && u.getRole() != null
+                        && (u.getRole().getName() == RoleName.WAREHOUSE_MANAGER
+                        || u.getRole().getName() == RoleName.ADMIN))
+                .orElseThrow(() -> new AccessDeniedException(
+                        "Chỉ quản lý kho hoặc quản trị viên được duyệt yêu cầu hủy đơn."));
+    }
+
+    private static void requireFourEyes(User actor, OrderCancelRequest request) {
+        if (request.getRequestedBy() != null && actor.getId() != null
+                && actor.getId().equals(request.getRequestedBy().getId())) {
+            throw new AccessDeniedException("Người duyệt phải khác người gửi yêu cầu hủy đơn.");
+        }
+    }
+
+    private static String reasonText(String reason, String fallback) {
+        String text = reason == null ? "" : reason.trim();
+        if (text.isEmpty()) {
+            text = fallback;
+        }
+        if (text.length() > MAX_TEXT) {
+            throw new BadRequestException("reason", "Lý do tối đa 500 ký tự.");
+        }
+        return text;
+    }
+
+    private static String noteText(String note) {
+        if (note == null) {
+            return null;
+        }
+        String text = note.trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        if (text.length() > MAX_TEXT) {
+            throw new BadRequestException("note", "Ghi chú tối đa 500 ký tự.");
+        }
+        return text;
+    }
+
+    private static ResourceNotFoundException notFound() {
+        return new ResourceNotFoundException("Không tìm thấy đơn hàng của bạn.");
+    }
+
+    private static ResourceNotFoundException notFoundRequest() {
+        return new ResourceNotFoundException("Không tìm thấy yêu cầu hủy đơn hàng.");
+    }
+}

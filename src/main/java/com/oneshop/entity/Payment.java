@@ -62,6 +62,15 @@ public class Payment extends CreatedAtEntity {
     @Column(name = "refund_reason", length = 500)
     private String refundReason;
 
+    /** Committed refund ledger total for this Payment; never above {@code amount} (DB CHECK). */
+    @Column(name = "committed_refund_total", nullable = false, precision = 18, scale = 2)
+    private BigDecimal committedRefundTotal = BigDecimal.ZERO;
+
+    /** The staff member who collected COD / PAY_AT_STORE (for branch end-of-day reconciliation). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "collected_by_user_id")
+    private User collectedBy;
+
     /** {@code null} for COD / PAY_AT_STORE; MOCK for the simulated gateway; PAYOS for the real hosted checkout. */
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
@@ -213,5 +222,21 @@ public class Payment extends CreatedAtEntity {
 
     public void setRefundReason(String refundReason) {
         this.refundReason = refundReason;
+    }
+
+    public BigDecimal getCommittedRefundTotal() {
+        return committedRefundTotal == null ? BigDecimal.ZERO : committedRefundTotal;
+    }
+
+    public void setCommittedRefundTotal(BigDecimal committedRefundTotal) {
+        this.committedRefundTotal = committedRefundTotal;
+    }
+
+    public User getCollectedBy() {
+        return collectedBy;
+    }
+
+    public void setCollectedBy(User collectedBy) {
+        this.collectedBy = collectedBy;
     }
 }

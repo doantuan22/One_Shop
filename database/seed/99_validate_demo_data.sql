@@ -102,6 +102,8 @@ SELECT CASE
         SELECT 1 FROM orders o
         WHERE o.total_amount <> (SELECT COALESCE(SUM(oi.subtotal), 0) FROM order_items oi WHERE oi.order_id = o.order_id)
                                   - o.discount_amount + o.shipping_fee
+           OR o.goods_subtotal <> (SELECT COALESCE(SUM(oi.subtotal), 0) FROM order_items oi WHERE oi.order_id = o.order_id)
+           OR o.total_amount <> o.goods_subtotal - o.discount_amount + o.shipping_fee
     )
     THEN 'PASS'
     ELSE (SELECT 'Order total does not match its items, discount and shipping fee.' UNION ALL SELECT 'abort')
@@ -133,6 +135,7 @@ SELECT CASE
         JOIN payments p ON p.payment_id = r.payment_id
         WHERE r.status <> 'SIMULATION_FAILED' AND r.amount > p.amount
     )
+     AND NOT EXISTS (SELECT 1 FROM payments WHERE committed_refund_total < 0 OR committed_refund_total > amount)
     THEN 'PASS'
     ELSE (SELECT 'A simulated refund exceeds the associated Payment amount.' UNION ALL SELECT 'abort')
 END AS chk_refund_amount;

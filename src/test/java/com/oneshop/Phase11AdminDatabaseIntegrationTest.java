@@ -325,8 +325,8 @@ class Phase11AdminDatabaseIntegrationTest {
     @Test void orderStockUserAssignmentReviewPaginationKeepsFiltersAndStableTotals() throws Exception {
         for (int i = 0; i < 23; i++) {
             jdbc.update("insert into orders(checkout_id,user_id,store_id,fulfillment_type,payment_method,payment_status,order_status,"
-                    + "receiver_name,receiver_phone,shipping_address,total_amount)"
-                    + " select checkout_id,user_id,1,'DELIVERY','COD','UNPAID','CONFIRMED',receiver_name,receiver_phone,'11 Pagination Street',total_amount from orders order by order_id limit 1");
+                    + "receiver_name,receiver_phone,shipping_address,total_amount,goods_subtotal,shipping_fee)"
+                    + " select checkout_id,user_id,1,'DELIVERY','COD','UNPAID','CONFIRMED',receiver_name,receiver_phone,'11 Pagination Street',total_amount,goods_subtotal,shipping_fee from orders order by order_id limit 1");
             long p = MySqlFixtures.insert(jdbc, "insert into products(sku,name,category_id,brand_id,status)"
                     + " select ?,?,category_id,brand_id,'ACTIVE' from products order by product_id limit 1", "P11-" + UUID.randomUUID(), "Phase11 pagination " + i);
             jdbc.update("insert into store_products(store_id,product_id,price,quantity,status) values(1,?,1000,7,'ACTIVE')", p);

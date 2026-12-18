@@ -1,12 +1,16 @@
 package com.oneshop.repository;
 
 import com.oneshop.entity.Payment;
+import com.oneshop.entity.PaymentMethod;
 import com.oneshop.entity.PaymentProvider;
 import com.oneshop.entity.PaymentStatus;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -44,4 +48,19 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Long> findOrderIdById(@Param("paymentId") Long paymentId);
 
     Optional<Payment> findFirstByOrderIdAndStatusOrderByIdAsc(Long orderId, PaymentStatus status);
+
+    /**
+     * Successful offline collections of the given Stores in one day, grouped in Java by the collecting staff member.
+     * One Order can have several Fulfillments; EXISTS keeps each Payment row once per Store scope.
+     */
+    @EntityGraph(attributePaths = {"collectedBy", "order"})
+    @Query("select p from Payment p where p.method in :methods"
+            + " and p.status = com.oneshop.entity.PaymentStatus.SUCCESS"
+            + " and p.collectedBy is not null and p.paidAt >= :from and p.paidAt < :to"
+            + " and exists (select 1 from OrderFulfillment f where f.order.id = p.order.id and f.store.id in :storeIds)"
+            + " order by p.paidAt, p.id")
+    List<Payment> findCollectedOfflineForStores(@Param("methods") Collection<PaymentMethod> methods,
+                                                @Param("storeIds") Collection<Long> storeIds,
+                                                @Param("from") LocalDateTime from,
+                                                @Param("to") LocalDateTime to);
 }

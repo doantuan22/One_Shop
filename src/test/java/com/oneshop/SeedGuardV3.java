@@ -113,6 +113,7 @@ final class SeedGuardV3 {
         jdbc.update("delete from order_status_history where history_id > ?", maxHistory);
         jdbc.update("delete from order_fulfillment_status_history where fulfillment_id > ?", maxFulfillment);
         jdbc.update("delete from payment_refunds where order_id > ?", maxOrder);
+        jdbc.update("delete from order_cancel_requests where order_id > ?", maxOrder);
         // post-delivery returns of the Orders above: ledger rows first (they point at the return), then its children
         jdbc.update("delete from order_return_images where return_id in "
                 + "(select return_id from order_returns where order_id > ?)", maxOrder);

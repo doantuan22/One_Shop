@@ -96,6 +96,10 @@ public class Order extends TimestampedEntity {
     @Column(name = "total_amount", nullable = false, precision = 18, scale = 2)
     private BigDecimal totalAmount;
 
+    /** SUM of the goods lines before discount; {@code totalAmount = goodsSubtotal - discountAmount + shippingFee}. */
+    @Column(name = "goods_subtotal", nullable = false, precision = 18, scale = 2)
+    private BigDecimal goodsSubtotal = BigDecimal.ZERO;
+
     @Column(name = "shipping_fee", nullable = false, precision = 18, scale = 2)
     private BigDecimal shippingFee = BigDecimal.ZERO;
 
@@ -233,6 +237,14 @@ public class Order extends TimestampedEntity {
 
     public void setTotalAmount(BigDecimal totalAmount) {
         this.totalAmount = totalAmount;
+    }
+
+    public BigDecimal getGoodsSubtotal() {
+        return goodsSubtotal == null ? BigDecimal.ZERO : goodsSubtotal;
+    }
+
+    public void setGoodsSubtotal(BigDecimal goodsSubtotal) {
+        this.goodsSubtotal = goodsSubtotal;
     }
 
     public BigDecimal getShippingFee() {

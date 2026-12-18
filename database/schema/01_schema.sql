@@ -305,6 +305,7 @@ CREATE TABLE IF NOT EXISTS orders (
     ready_at         DATETIME(6)   NULL,      -- STORE_PICKUP
     picked_up_at     DATETIME(6)   NULL,      -- STORE_PICKUP
     total_amount     DECIMAL(18,2) NOT NULL,
+    goods_subtotal   DECIMAL(18,2) NOT NULL,                   -- SUM(order_items.subtotal); total_amount = goods_subtotal - discount_amount + shipping_fee
     shipping_fee     DECIMAL(18,2) NOT NULL DEFAULT 0,
     discount_amount  DECIMAL(18,2) NOT NULL DEFAULT 0,  -- promotion: taken off the goods, never the shipping fee
     promotion_code   VARCHAR(50)   NULL,      -- snapshot of the code used; total_amount = goods - discount_amount + shipping_fee
@@ -321,8 +322,10 @@ CREATE TABLE IF NOT EXISTS orders (
         'PENDING_PAYMENT', 'CONFIRMED', 'PROCESSING', 'SHIPPING',
         'PARTIALLY_COMPLETED', 'COMPLETED', 'CANCELLED', 'NEEDS_ATTENTION')),
     CONSTRAINT CK_orders_total        CHECK (total_amount >= 0),
+    CONSTRAINT CK_orders_goods_subtotal CHECK (goods_subtotal >= 0),
     CONSTRAINT CK_orders_shipping_fee CHECK (shipping_fee >= 0),
-    CONSTRAINT CK_orders_discount CHECK (discount_amount >= 0),
+    CONSTRAINT CK_orders_discount CHECK (discount_amount >= 0 AND discount_amount <= goods_subtotal),
+    CONSTRAINT CK_orders_total_math CHECK (total_amount = goods_subtotal - discount_amount + shipping_fee),
     CONSTRAINT CK_orders_delivery_address CHECK (fulfillment_type <> 'DELIVERY' OR shipping_address IS NOT NULL),
     INDEX IX_orders_user_created (user_id, created_at),
     INDEX IX_orders_store_status_created (store_id, order_status, created_at)
@@ -449,6 +452,8 @@ CREATE TABLE IF NOT EXISTS payments (
     refund_requested_at DATETIME(6)   NULL,
     refunded_at         DATETIME(6)   NULL,
     refund_reason       VARCHAR(500)  NULL,
+    committed_refund_total DECIMAL(18,2) NOT NULL DEFAULT 0, -- committed payment_refunds total (excludes unmatched excess transfers)
+    collected_by_user_id BIGINT       NULL,   -- staff who collected COD / PAY_AT_STORE
     created_at          DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     /* payment gateway (V009): NULL for COD / PAY_AT_STORE; MOCK = simulated; PAYOS = real payOS hosted checkout */
     provider             VARCHAR(20)  NULL,
@@ -469,9 +474,12 @@ CREATE TABLE IF NOT EXISTS payments (
     UNIQUE INDEX UX_payments_provider_link (provider_link_id),
     UNIQUE INDEX UX_payments_one_pending (pending_order_id),
     CONSTRAINT FK_payments_order FOREIGN KEY (order_id) REFERENCES orders (order_id),
+    CONSTRAINT FK_payments_collected_by FOREIGN KEY (collected_by_user_id) REFERENCES users (user_id),
     CONSTRAINT CK_payments_method CHECK (method IN ('ONLINE', 'COD', 'PAY_AT_STORE')),
     CONSTRAINT CK_payments_status CHECK (status IN ('PENDING', 'SUCCESS', 'FAILED')),
     CONSTRAINT CK_payments_amount CHECK (amount >= 0),
+    CONSTRAINT CK_payments_committed_refund_total CHECK (
+        committed_refund_total >= 0 AND committed_refund_total <= amount),
     CONSTRAINT CK_payments_provider_amount CHECK (provider_amount_paid IS NULL OR provider_amount_paid >= 0),
     CONSTRAINT CK_payments_paid_at CHECK (status <> 'SUCCESS' OR paid_at IS NOT NULL),
     CONSTRAINT CK_payments_refund_status CHECK (refund_status IN (
@@ -480,7 +488,8 @@ CREATE TABLE IF NOT EXISTS payments (
     CONSTRAINT CK_payments_provider_order_code CHECK (provider IS NULL
         OR (provider_order_code IS NOT NULL AND provider_order_code BETWEEN 1 AND 9007199254740991)),
     CONSTRAINT CK_payments_provider_status CHECK (provider_status IS NULL OR provider_status IN (
-        'PENDING', 'PROCESSING', 'PAID', 'UNDERPAID', 'CANCELLED', 'EXPIRED', 'FAILED'))
+        'PENDING', 'PROCESSING', 'PAID', 'UNDERPAID', 'CANCELLED', 'EXPIRED', 'FAILED')),
+    INDEX IX_payments_collected_by (collected_by_user_id, paid_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 /* payment_provider_events: durable de-duplication of payOS webhooks (unique provider + event_key) */
@@ -778,6 +787,40 @@ CREATE TABLE IF NOT EXISTS order_status_history (
         'PENDING_PAYMENT', 'CONFIRMED', 'PROCESSING', 'SHIPPING',
         'PARTIALLY_COMPLETED', 'COMPLETED', 'CANCELLED', 'NEEDS_ATTENTION')),
     INDEX IX_order_status_history_order_changed (order_id, changed_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+/* ============================================================================
+   20b. order_cancel_requests - Customer cancel request after PREPARING/PACKED (D5)
+   A customer files one request per Order (only one pending at a time); a WAREHOUSE_MANAGER
+   or ADMIN approves or rejects it, always a different user (four-eyes, also enforced by CHECK).
+   ========================================================================== */
+CREATE TABLE IF NOT EXISTS order_cancel_requests (
+    request_id           BIGINT       NOT NULL AUTO_INCREMENT,
+    order_id             BIGINT       NOT NULL,
+    requested_by_user_id BIGINT       NOT NULL,
+    reason               VARCHAR(500) NOT NULL,
+    status               VARCHAR(20)  NOT NULL DEFAULT 'CANCEL_REQUESTED',
+    requested_at         DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    decided_by_user_id   BIGINT       NULL,
+    decided_at           DATETIME(6)  NULL,
+    decision_note        VARCHAR(500) NULL,
+    pending_order_id BIGINT GENERATED ALWAYS AS (
+        CASE WHEN status = 'CANCEL_REQUESTED' THEN order_id ELSE NULL END
+    ) VIRTUAL,
+    CONSTRAINT PK_order_cancel_requests PRIMARY KEY (request_id),
+    UNIQUE INDEX UX_order_cancel_requests_pending (pending_order_id),
+    CONSTRAINT FK_order_cancel_requests_order    FOREIGN KEY (order_id)             REFERENCES orders (order_id),
+    CONSTRAINT FK_order_cancel_requests_requester FOREIGN KEY (requested_by_user_id) REFERENCES users (user_id),
+    CONSTRAINT FK_order_cancel_requests_decider  FOREIGN KEY (decided_by_user_id)   REFERENCES users (user_id),
+    CONSTRAINT CK_order_cancel_requests_status CHECK (status IN ('CANCEL_REQUESTED', 'APPROVED', 'REJECTED')),
+    CONSTRAINT CK_order_cancel_requests_reason CHECK (CHAR_LENGTH(TRIM(reason)) > 0),
+    CONSTRAINT CK_order_cancel_requests_four_eyes CHECK (
+        decided_by_user_id IS NULL OR decided_by_user_id <> requested_by_user_id),
+    CONSTRAINT CK_order_cancel_requests_decision CHECK (
+        (status = 'CANCEL_REQUESTED' AND decided_by_user_id IS NULL AND decided_at IS NULL)
+        OR (status IN ('APPROVED', 'REJECTED') AND decided_by_user_id IS NOT NULL AND decided_at IS NOT NULL)),
+    INDEX IX_order_cancel_requests_status_requested (status, requested_at),
+    INDEX IX_order_cancel_requests_order (order_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 /* ============================================================================

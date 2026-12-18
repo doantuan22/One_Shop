@@ -21,6 +21,7 @@ public class CustomerOrderController {
     private final CustomerOrderReturnService returns;
     private final com.oneshop.service.PaymentService payments;
     private final com.oneshop.service.payment.PaymentReconciliationService reconciliation;
+    private final com.oneshop.service.payment.OrderCancelRequestService cancelRequests;
     private com.oneshop.service.payment.PaymentEvidenceRefresher refresher;
 
     /** Present only with a real gateway: the provider is asked (no lock held) before the order is cancelled for non-payment. */
@@ -32,9 +33,11 @@ public class CustomerOrderController {
     public CustomerOrderController(CustomerOrderService orders, OrderTransitionPolicy policy, ReviewService reviews,
                                    OrderRefundViewService refundView, CustomerOrderReturnService returns,
                                    com.oneshop.service.PaymentService payments,
-                                   com.oneshop.service.payment.PaymentReconciliationService reconciliation) {
+                                   com.oneshop.service.payment.PaymentReconciliationService reconciliation,
+                                   com.oneshop.service.payment.OrderCancelRequestService cancelRequests) {
         this.orders = orders; this.policy = policy; this.reviews = reviews; this.refundView = refundView;
         this.returns = returns; this.payments = payments; this.reconciliation = reconciliation;
+        this.cancelRequests = cancelRequests;
     }
     @GetMapping
     public String list(Principal principal, Model model) {
@@ -74,7 +77,15 @@ public class CustomerOrderController {
         model.addAttribute("returnEligibility", orderReturn.isPresent() ? null : returns.eligibility(principal.getName(), orderId));
         model.addAttribute("canCancel", policy.canCustomerCancel(order.orderStatus(), order.fulfillmentType(),
                 order.paymentMethod(), order.paymentStatus()));
+        model.addAttribute("cancelRequest", cancelRequests.latestForCustomer(principal.getName(), orderId).orElse(null));
+        model.addAttribute("canRequestCancel", cancelRequests.canRequest(principal.getName(), orderId));
         return "orders/detail";
+    }
+    @PostMapping("/{orderId}/cancel-request")
+    public String requestCancel(@PathVariable Long orderId, @RequestParam(required = false) String reason,
+                                Principal principal) {
+        cancelRequests.request(principal.getName(), orderId, reason);
+        return "redirect:/orders/" + orderId + "?cancelRequested";
     }
     @PostMapping("/{orderId}/cancel")
     public String cancel(@PathVariable Long orderId, Principal principal) {

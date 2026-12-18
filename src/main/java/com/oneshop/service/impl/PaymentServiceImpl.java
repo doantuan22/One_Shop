@@ -13,18 +13,22 @@ import com.oneshop.entity.Payment;
 import com.oneshop.entity.PaymentMethod;
 import com.oneshop.entity.PaymentProvider;
 import com.oneshop.entity.PaymentStatus;
+import com.oneshop.entity.User;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.exception.PaymentConflictException;
 import com.oneshop.exception.ResourceNotFoundException;
 import com.oneshop.repository.OrderFulfillmentRepository;
 import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.PaymentRepository;
+import com.oneshop.repository.UserRepository;
 import com.oneshop.service.PaymentDeadlinePolicy;
 import com.oneshop.service.PaymentService;
 import com.oneshop.service.payment.LedgerState;
 import com.oneshop.service.payment.MockLedger;
 import com.oneshop.service.payment.PaymentGatewayRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
@@ -59,6 +63,14 @@ public class PaymentServiceImpl implements PaymentService {
     @Autowired
     void setGateways(PaymentGatewayRegistry gateways) {
         this.gateways = gateways;
+    }
+
+    private UserRepository userRepository;
+
+    /** Present in the application context; optional so unit tests that construct PaymentServiceImpl keep working. */
+    @Autowired(required = false)
+    void setUserRepository(UserRepository userRepository) {
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -188,8 +200,22 @@ public class PaymentServiceImpl implements PaymentService {
         payment.setStatus(PaymentStatus.SUCCESS);
         payment.setTransactionCode(transactionCode());
         payment.setPaidAt(LocalDateTime.now().withNano(0));
+        payment.setCollectedBy(currentCollector());
         order.setPaymentStatus(OrderPaymentStatus.PAID);
         return response(paymentRepository.saveAndFlush(payment));
+    }
+
+    /** The authenticated staff member who physically collects COD / PAY_AT_STORE (for branch reconciliation). */
+    private User currentCollector() {
+        if (userRepository == null) {
+            return null;
+        }
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth.getName() == null || auth.getName().isBlank()
+                || "anonymousUser".equals(auth.getName())) {
+            return null;
+        }
+        return userRepository.findByEmail(auth.getName()).filter(User::isActive).orElse(null);
     }
 
     @Override

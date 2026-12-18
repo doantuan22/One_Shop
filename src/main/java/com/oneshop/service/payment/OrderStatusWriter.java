@@ -69,6 +69,19 @@ public class OrderStatusWriter {
         persist(lockedOrder, target, actor, note);
     }
 
+    /**
+     * D5: an approved customer cancel request after preparation started moves a PROCESSING (or still CONFIRMED)
+     * Order to CANCELLED, restoring stock / releasing the voucher in the same caller transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void writeApprovedCancellation(Order lockedOrder, User actor, String note) {
+        OrderStatus current = lockedOrder.getOrderStatus();
+        if (current != OrderStatus.PROCESSING && current != OrderStatus.CONFIRMED) {
+            throw new BadRequestException("Chuyển trạng thái đơn hàng không hợp lệ: " + current + " → CANCELLED.");
+        }
+        persist(lockedOrder, OrderStatus.CANCELLED, actor, note);
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void reconfirmExpired(Order order, User actor, String note) {
         if (order.getOrderStatus() != OrderStatus.CANCELLED

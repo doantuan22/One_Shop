@@ -251,7 +251,7 @@ final class FulfillmentFixtures {
                 + "values (?, 'ORDER', ?, ?, ?, ?, 'Legacy fixture part 2')", spB, -qB, initQtyB, initQtyB - qB, orderId);
         jdbc.update("update store_products set quantity = ? where store_product_id = ?", initQtyB - qB, spB);
 
-        jdbc.update("update orders set total_amount = total_amount + ? where order_id = ?", subB, orderId);
+        jdbc.update("update orders set total_amount = total_amount + ?, goods_subtotal = goods_subtotal + ? where order_id = ?", subB, subB, orderId);
         jdbc.update("insert into payments (order_id, method, provider, provider_order_code, amount, status, refund_status, transaction_code) "
                 + "select order_id, 'ONLINE', 'MOCK', order_id, total_amount, 'PENDING', 'NONE', concat('MOCK-FIX-', order_id) from orders where order_id = ?", orderId);
         return orderId;

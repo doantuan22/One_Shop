@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Yêu cầu hủy đơn hàng</title>
+</head>
+<body>
+<div class="os-page-header mb-4">
+    <div>
+        <h1 class="h3 mb-1">Yêu cầu hủy đơn hàng</h1>
+        <p class="os-muted-text mb-0">Duyệt hoặc từ chối yêu cầu hủy của khách sau khi cửa hàng đã bắt đầu chuẩn bị hàng.
+            Người duyệt luôn phải khác người gửi yêu cầu (nguyên tắc bốn mắt).</p>
+    </div>
+</div>
+
+<div class="alert alert-success border-0 rounded-4 shadow-sm py-3 px-4 mb-4"
+     th:if="${param.result != null and #strings.startsWith(param.result[0], 'approved')}">
+    Đã duyệt yêu cầu hủy đơn hàng.
+</div>
+<div class="alert alert-secondary border-0 rounded-4 shadow-sm py-3 px-4 mb-4"
+     th:if="${param.result != null and #strings.startsWith(param.result[0], 'rejected')}">
+    Đã từ chối yêu cầu hủy đơn hàng.
+</div>
+<div class="alert alert-warning border-0 rounded-4 shadow-sm py-3 px-4 mb-4"
+     th:if="${param.result != null and #strings.startsWith(param.result[0], 'refused')}">
+    Không thể xử lý yêu cầu hủy này ở trạng thái hiện tại.
+</div>
+<div class="alert alert-danger border-0 rounded-4 shadow-sm py-3 px-4 mb-4"
+     th:if="${param.result != null and #strings.startsWith(param.result[0], 'invalid')}">
+    Dữ liệu gửi lên không hợp lệ.
+</div>
+
+<div class="os-kpi-chips mb-4">
+    <div class="os-kpi-chip os-kpi-chip--coral">
+        <div class="os-kpi-chip__label">Yêu cầu đang chờ duyệt</div>
+        <strong class="os-kpi-chip__value" id="cancel-request-pending-count" th:text="${pendingCount}">0</strong>
+    </div>
+    <div class="os-kpi-chip">
+        <div class="os-kpi-chip__label">Bộ lọc</div>
+        <strong class="os-kpi-chip__value" th:text="${status == 'ALL' ? 'Tất cả' : status}">CANCEL_REQUESTED</strong>
+    </div>
+</div>
+
+<div class="d-flex flex-wrap gap-2 mb-3" id="cancel-request-filters">
+    <a class="btn btn-sm" th:classappend="${status == 'CANCEL_REQUESTED'} ? 'btn-primary' : 'btn-outline-secondary'"
+       th:href="@{${basePath}(status='CANCEL_REQUESTED')}">Chờ duyệt</a>
+    <a class="btn btn-sm" th:classappend="${status == 'APPROVED'} ? 'btn-primary' : 'btn-outline-secondary'"
+       th:href="@{${basePath}(status='APPROVED')}">Đã duyệt</a>
+    <a class="btn btn-sm" th:classappend="${status == 'REJECTED'} ? 'btn-primary' : 'btn-outline-secondary'"
+       th:href="@{${basePath}(status='REJECTED')}">Từ chối</a>
+    <a class="btn btn-sm" th:classappend="${status == 'ALL'} ? 'btn-primary' : 'btn-outline-secondary'"
+       th:href="@{${basePath}(status='ALL')}">Tất cả</a>
+</div>
+
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle os-table mb-0" id="cancel-request-table">
+            <thead class="table-light">
+            <tr>
+                <th scope="col">Mã</th>
+                <th scope="col">Đơn hàng</th>
+                <th scope="col">Người gửi / lý do</th>
+                <th scope="col">Thời điểm</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col">Xử lý</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="r : ${requests.content}"
+                th:attr="data-cancel-request-id=${r.id},data-cancel-request-status=${r.status.name()},data-order-id=${r.orderId}">
+                <td class="os-col-code" th:text="${'#' + r.id}">#1</td>
+                <td class="os-col-code" th:text="${'#' + r.orderId}">#10</td>
+                <td>
+                    <span class="os-cell-main" th:text="${r.requestedBy}">Khách</span>
+                    <span class="os-cell-sub d-block" th:text="${r.reason}">Yêu cầu hủy</span>
+                </td>
+                <td>
+                    <span th:text="${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}">01/01/2026 10:00</span>
+                    <span class="d-block small text-secondary" th:if="${r.decidedAt != null}">
+                        Quyết định: <span th:text="${r.decidedBy}">Quản trị</span> ·
+                        <span th:text="${#temporals.format(r.decidedAt, 'dd/MM/yyyy HH:mm')}">01/01/2026 11:00</span>
+                        <span th:if="${r.decisionNote != null}" th:text="${' · ' + r.decisionNote}"></span>
+                    </span>
+                </td>
+                <td>
+                    <span class="badge os-soft-warning" th:if="${r.status.name() == 'CANCEL_REQUESTED'}">Chờ duyệt</span>
+                    <span class="badge os-soft-success" th:if="${r.status.name() == 'APPROVED'}">Đã duyệt</span>
+                    <span class="badge os-soft-danger" th:if="${r.status.name() == 'REJECTED'}">Từ chối</span>
+                </td>
+                <td>
+                    <div th:if="${r.status.name() == 'CANCEL_REQUESTED'}" class="d-flex flex-column gap-2">
+                        <form method="post" th:action="@{${basePath + '/' + r.id + '/approve'}}" class="d-flex gap-2">
+                            <input type="text" name="note" class="form-control form-control-sm" maxlength="500"
+                                   placeholder="Ghi chú duyệt (tùy chọn)">
+                            <button type="submit" class="btn btn-primary btn-sm flex-shrink-0">Duyệt hủy</button>
+                        </form>
+                        <form method="post" th:action="@{${basePath + '/' + r.id + '/reject'}}" class="d-flex gap-2">
+                            <input type="text" name="note" class="form-control form-control-sm" maxlength="500"
+                                   placeholder="Lý do từ chối (tùy chọn)">
+                            <button type="submit" class="btn btn-outline-danger btn-sm flex-shrink-0">Từ chối</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+            <tr th:if="${requests.isEmpty()}">
+                <td colspan="6" class="text-center text-secondary py-5">Không có yêu cầu hủy đơn nào phù hợp.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+    <nav class="os-pagination" th:if="${requests.totalPages > 1}" aria-label="Phân trang yêu cầu hủy đơn">
+        <span class="os-page-info">Trang <strong th:text="${requests.number + 1}">1</strong> /
+            <strong th:text="${requests.totalPages}">1</strong></span>
+        <ul class="pagination mb-0">
+            <li class="page-item" th:classappend="${requests.first} ? 'disabled'"><a class="page-link"
+                th:href="@{${basePath}(page=${requests.number - 1}, status=${status})}">Trước</a></li>
+            <li class="page-item" th:classappend="${requests.last} ? 'disabled'"><a class="page-link"
+                th:href="@{${basePath}(page=${requests.number + 1}, status=${status})}">Sau</a></li>
+        </ul>
+    </nav>
+</div>
+</body>
+</html>
