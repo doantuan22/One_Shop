@@ -56,7 +56,7 @@ public class StaffFulfillmentController {
         FulfillmentType fixed = "/warehouse".equals(area) ? FulfillmentType.DELIVERY
                 : "/store".equals(area) ? FulfillmentType.STORE_PICKUP : null;
         String detailBase = area + "/fulfillments";
-        return show(storeId, status, type, orderId, q, from, to, open && status == null, page,
+        return show(storeId, status, fixed != null ? fixed : type, orderId, q, from, to, open && status == null, page,
                 fixed, base, detailBase, model);
     }
 
