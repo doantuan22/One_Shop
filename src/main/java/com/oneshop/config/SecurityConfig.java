@@ -142,10 +142,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/store/transfers",
                                 "/store/transfers/*/cancel", "/store/transfers/thresholds")
                         .hasRole("STORE_MANAGER")
-                        .requestMatchers(HttpMethod.POST, "/store/transfers/*/ship")
+                        .requestMatchers(HttpMethod.POST, "/store/transfers/*/ship",
+                                "/store/transfers/*/receive")
                         .hasRole("STORE_MANAGER")
-                        .requestMatchers(HttpMethod.POST, "/store/transfers/*/receive")
-                        .hasAnyRole("STORE_MANAGER", "STORE_STAFF")
                         .requestMatchers(HttpMethod.GET, "/store/transfers", "/store/transfers/**")
                         .hasAnyRole("STORE_MANAGER", "STORE_STAFF")
                         // Warehouse: WAREHOUSE_MANAGER / WAREHOUSE_STAFF (delivery fulfillments, returns, stock)

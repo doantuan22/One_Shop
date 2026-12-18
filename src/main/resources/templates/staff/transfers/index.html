@@ -57,11 +57,12 @@
                 <td class="os-col-num fw-semibold" th:text="${alert.suggestedReplenishQty}">10</td>
                 <td class="text-end">
                     <button type="button" class="btn btn-outline-primary btn-sm"
-                            th:if="${isStoreManager and !counterpartStores.isEmpty()}"
-                            th:attr="data-prefill-product=${alert.productId},data-prefill-qty=${alert.suggestedReplenishQty},data-prefill-from=${counterpartStores[0].id},data-prefill-to=${alert.storeId}"
+                            th:if="${isStoreManager and !counterpartStores.isEmpty() and alert.suggestedReplenishQty > 0}"
+                            th:attr="data-prefill-product=${alert.productId},data-prefill-product-label=${alert.sku + ' - ' + alert.productName},data-prefill-qty=${alert.suggestedReplenishQty},data-prefill-from=${counterpartStores[0].id},data-prefill-to=${alert.storeId}"
                             onclick="prefillTransferFromButton(this)">
                         Tạo phiếu bổ sung
                     </button>
+                    <span class="text-secondary small" th:if="${isStoreManager and alert.suggestedReplenishQty == 0}">Đã đạt ngưỡng Max</span>
                 </td>
             </tr>
             <tr th:if="${alerts.isEmpty()}">
@@ -109,11 +110,12 @@
                 <td class="os-col-num fw-semibold" th:text="${alert.suggestedReplenishQty}">10</td>
                 <td class="text-end">
                     <button type="button" class="btn btn-outline-primary btn-sm"
-                            th:if="${!assignedStores.isEmpty()}"
-                            th:attr="data-prefill-product=${alert.productId},data-prefill-qty=${alert.suggestedReplenishQty},data-prefill-from=${assignedStores[0].id},data-prefill-to=${alert.storeId}"
+                            th:if="${!assignedStores.isEmpty() and alert.suggestedReplenishQty > 0}"
+                            th:attr="data-prefill-product=${alert.productId},data-prefill-product-label=${alert.sku + ' - ' + alert.productName},data-prefill-qty=${alert.suggestedReplenishQty},data-prefill-from=${assignedStores[0].id},data-prefill-to=${alert.storeId}"
                             onclick="prefillTransferFromButton(this)">
                         Lập phiếu xuất bổ sung
                     </button>
+                    <span class="text-secondary small" th:if="${alert.suggestedReplenishQty == 0}">Đã đạt ngưỡng Max</span>
                 </td>
             </tr>
             <tr th:if="${branchAlerts.isEmpty()}">
@@ -167,6 +169,20 @@
                             <select class="form-select form-select-sm" id="productId" name="productId" required>
                                 <option th:each="p : ${products}" th:value="${p.id}" th:text="${p.sku} + ' - ' + ${p.name}">SKU</option>
                             </select>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-1 small text-secondary"
+                                 th:if="${productPage.totalPages > 1}" id="product-options-paging">
+                                <span th:text="'Đang hiển thị ' + ${products.size()} + ' / ' + ${productPage.totalElements} + ' sản phẩm (trang ' + ${productPage.number + 1} + '/' + ${productPage.totalPages} + ').'">
+                                    Đang hiển thị 500 sản phẩm đầu.
+                                </span>
+                                <div class="btn-group btn-group-sm" role="group" aria-label="Phân trang sản phẩm">
+                                    <a class="btn btn-outline-secondary"
+                                       th:classappend="${productPage.first} ? 'disabled'"
+                                       th:href="@{${transferBase}(page=${transfers.number}, status=${selectedStatus}, productPage=${productPage.number - 1}, stockPage=${ownStockPage.number})}">Trước</a>
+                                    <a class="btn btn-outline-secondary"
+                                       th:classappend="${productPage.last} ? 'disabled'"
+                                       th:href="@{${transferBase}(page=${transfers.number}, status=${selectedStatus}, productPage=${productPage.number + 1}, stockPage=${ownStockPage.number})}">Sau</a>
+                                </div>
+                            </div>
                         </div>
                         <div class="col-12 col-md-4">
                             <label class="form-label" for="quantity">Số lượng</label>
@@ -199,6 +215,20 @@
                             <option th:each="sp : ${ownStocks}" th:value="${sp.storeProductId}"
                                     th:text="${sp.sku} + ' - ' + ${sp.productName} + ' (Tồn: ' + ${sp.quantity} + ', Min: ' + ${sp.minStock} + ')'">SKU</option>
                         </select>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-1 small text-secondary"
+                             th:if="${ownStockPage.totalPages > 1}" id="own-stock-paging">
+                            <span th:text="'Đang hiển thị ' + ${ownStocks.size()} + ' / ' + ${ownStockPage.totalElements} + ' sản phẩm tại đơn vị (trang ' + ${ownStockPage.number + 1} + '/' + ${ownStockPage.totalPages} + ').'">
+                                Đang hiển thị 200 sản phẩm đầu.
+                            </span>
+                            <div class="btn-group btn-group-sm" role="group" aria-label="Phân trang sản phẩm tại đơn vị">
+                                <a class="btn btn-outline-secondary"
+                                   th:classappend="${ownStockPage.first} ? 'disabled'"
+                                   th:href="@{${transferBase}(page=${transfers.number}, status=${selectedStatus}, productPage=${productPage.number}, stockPage=${ownStockPage.number - 1})}">Trước</a>
+                                <a class="btn btn-outline-secondary"
+                                   th:classappend="${ownStockPage.last} ? 'disabled'"
+                                   th:href="@{${transferBase}(page=${transfers.number}, status=${selectedStatus}, productPage=${productPage.number}, stockPage=${ownStockPage.number + 1})}">Sau</a>
+                            </div>
+                        </div>
                     </div>
                     <div class="row g-2 mb-3">
                         <div class="col-6">
@@ -278,26 +308,39 @@
         </span>
         <ul class="pagination mb-0">
             <li class="page-item" th:classappend="${transfers.first} ? 'disabled'">
-                <a class="page-link" th:href="@{${transferBase}(page=${transfers.number - 1}, status=${selectedStatus})}">Trước</a>
+                <a class="page-link" th:href="@{${transferBase}(page=${transfers.number - 1}, status=${selectedStatus}, productPage=${productPage.number}, stockPage=${ownStockPage.number})}">Trước</a>
             </li>
             <li class="page-item" th:classappend="${transfers.last} ? 'disabled'">
-                <a class="page-link" th:href="@{${transferBase}(page=${transfers.number + 1}, status=${selectedStatus})}">Sau</a>
+                <a class="page-link" th:href="@{${transferBase}(page=${transfers.number + 1}, status=${selectedStatus}, productPage=${productPage.number}, stockPage=${ownStockPage.number})}">Sau</a>
             </li>
         </ul>
     </nav>
 </section>
 
 <script>
+    function setSelectValueSafely(select, value, fallbackLabel) {
+        if (!select || !value) return;
+        var hasOption = Array.prototype.some.call(select.options, function (opt) {
+            return opt.value === value;
+        });
+        if (!hasOption) {
+            if (!fallbackLabel) return;
+            select.add(new Option(fallbackLabel, value, true, true));
+        }
+        select.value = value;
+    }
+
     function prefillTransferFromButton(btn) {
         var from = btn.getAttribute('data-prefill-from');
         var to = btn.getAttribute('data-prefill-to');
         var prod = btn.getAttribute('data-prefill-product');
+        var prodLabel = btn.getAttribute('data-prefill-product-label');
         var qty = btn.getAttribute('data-prefill-qty');
         var form = document.getElementById('create-transfer-form');
         if (!form) return;
-        if (from && form.fromStoreId) form.fromStoreId.value = from;
-        if (to && form.toStoreId) form.toStoreId.value = to;
-        if (prod && form.productId) form.productId.value = prod;
+        setSelectValueSafely(form.fromStoreId, from, null);
+        setSelectValueSafely(form.toStoreId, to, null);
+        setSelectValueSafely(form.productId, prod, prodLabel);
         if (qty && form.quantity) form.quantity.value = qty;
         form.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }

@@ -47,11 +47,15 @@ class StockTransferServiceDatabaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    private record ThresholdSnapshot(long storeProductId, int minStock, Integer maxStock) { }
+
     private SeedGuardV3 guard;
     private boolean remembered;
     private long maxUserId;
     private long maxAssignmentId;
     private long maxTransferId;
+    private long maxProductId;
+    private List<ThresholdSnapshot> thresholdsBefore = List.of();
 
     @BeforeEach
     void setUp() {
@@ -63,6 +67,11 @@ class StockTransferServiceDatabaseIntegrationTest {
         maxUserId = scalar("select coalesce(max(user_id), 0) from users");
         maxAssignmentId = scalar("select coalesce(max(assignment_id), 0) from staff_store_assignments");
         maxTransferId = scalar("select coalesce(max(transfer_id), 0) from stock_transfers");
+        maxProductId = scalar("select coalesce(max(product_id), 0) from products");
+        thresholdsBefore = jdbc.query(
+                "select store_product_id, min_stock, max_stock from store_products",
+                (rs, i) -> new ThresholdSnapshot(rs.getLong(1), rs.getInt(2),
+                        rs.getObject(3) == null ? null : rs.getInt(3)));
 
         createStaff(WH_MANAGER, "WAREHOUSE_MANAGER", 7L);
         createStaff(WH_MANAGER_2, "WAREHOUSE_MANAGER", 7L);
@@ -79,7 +88,13 @@ class StockTransferServiceDatabaseIntegrationTest {
         jdbc.update("delete from stock_transfer_items where transfer_id > ?", maxTransferId);
         jdbc.update("delete from stock_transfers where transfer_id > ?", maxTransferId);
         guard.restore();
-        jdbc.update("update store_products set min_stock = 5, max_stock = null where min_stock <> 5 or max_stock is not null");
+        for (ThresholdSnapshot threshold : thresholdsBefore) {
+            jdbc.update("update store_products set min_stock = ?, max_stock = ? "
+                            + "where store_product_id = ? and (min_stock <> ? or not (max_stock <=> ?))",
+                    threshold.minStock(), threshold.maxStock(), threshold.storeProductId(),
+                    threshold.minStock(), threshold.maxStock());
+        }
+        jdbc.update("delete from products where product_id > ?", maxProductId);
         jdbc.update("delete from staff_store_assignments where assignment_id > ?", maxAssignmentId);
         jdbc.update("delete from users where user_id > ?", maxUserId);
     }
@@ -142,7 +157,11 @@ class StockTransferServiceDatabaseIntegrationTest {
         assertThat(qty(7L, 1L)).isEqualTo(whBefore - 10);
         assertThat(qty(1L, 1L)).isEqualTo(storeBefore);
 
-        var received = as(STORE_STAFF, "STORE_STAFF", () -> transferService.receive(draft.id(), STORE_STAFF));
+        assertThatThrownBy(() -> as(STORE_STAFF, "STORE_STAFF", () -> transferService.receive(draft.id(), STORE_STAFF)))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThat(qty(1L, 1L)).isEqualTo(storeBefore);
+
+        var received = as(STORE_MANAGER_TD, "STORE_MANAGER", () -> transferService.receive(draft.id(), STORE_MANAGER_TD));
         assertThat(received.status()).isEqualTo(StockTransferStatus.RECEIVED);
         assertThat(received.receivedAt()).isNotNull();
         assertThat(qty(7L, 1L)).isEqualTo(whBefore - 10);
@@ -237,8 +256,10 @@ class StockTransferServiceDatabaseIntegrationTest {
 
         as(WH_STAFF, "WAREHOUSE_STAFF", () -> transferService.ship(draft.id(), WH_STAFF));
 
-        // Warehouse staff cannot receive at Store 1
+        // Warehouse staff and retail store staff cannot receive at Store 1
         assertThatThrownBy(() -> as(WH_STAFF, "WAREHOUSE_STAFF", () -> transferService.receive(draft.id(), WH_STAFF)))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> as(STORE_STAFF, "STORE_STAFF", () -> transferService.receive(draft.id(), STORE_STAFF)))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
@@ -265,7 +286,7 @@ class StockTransferServiceDatabaseIntegrationTest {
         var t2 = as(STORE_MANAGER_TD, "STORE_MANAGER", () -> transferService.create(req, STORE_MANAGER_TD));
         as(WH_MANAGER, "WAREHOUSE_MANAGER", () -> transferService.approve(t2.id(), WH_MANAGER));
         as(WH_STAFF, "WAREHOUSE_STAFF", () -> transferService.ship(t2.id(), WH_STAFF));
-        as(STORE_STAFF, "STORE_STAFF", () -> transferService.receive(t2.id(), STORE_STAFF));
+        as(STORE_MANAGER_TD, "STORE_MANAGER", () -> transferService.receive(t2.id(), STORE_MANAGER_TD));
         assertThat(qty(1L, 18L)).isEqualTo(7);
     }
 
@@ -330,5 +351,128 @@ class StockTransferServiceDatabaseIntegrationTest {
         var branchAlerts = as(WH_MANAGER, "WAREHOUSE_MANAGER",
                 () -> transferService.getBranchLowStockAlertsForWarehouse());
         assertThat(branchAlerts).anySatisfy(a -> assertThat(a.storeProductId()).isEqualTo(storeSpId));
+    }
+
+    @Test
+    @DisplayName("Product options (>500) and own-store threshold options (>200) expose full totals and pages")
+    void productAndThresholdListsExposePagingWithoutSilentlyTruncating() {
+        long categoryId = scalar("select min(category_id) from categories");
+        long brandId = scalar("select min(brand_id) from brands");
+        for (int i = 1; i <= 505; i++) {
+            long productId = MySqlFixtures.insert(jdbc,
+                    "insert into products(category_id, brand_id, sku, name, price, status) "
+                            + "values (?, ?, ?, ?, 10000, 'ACTIVE')",
+                    categoryId, brandId, "ZZZ-PAGE-" + i, String.format("ZZZ Page Product %03d", i));
+            if (i <= 205) {
+                jdbc.update("insert into store_products(store_id, product_id, price, quantity, reserved_quantity, min_stock, status) "
+                        + "values (1, ?, 10000, 10, 0, 5, 'ACTIVE')", productId);
+            }
+        }
+
+        var prodPage0 = as(STORE_MANAGER_TD, "STORE_MANAGER", () -> transferService.listProductOptions(0));
+        var prodPage1 = as(STORE_MANAGER_TD, "STORE_MANAGER", () -> transferService.listProductOptions(1));
+        assertThat(prodPage0.getContent()).hasSize(500);
+        assertThat(prodPage0.getTotalElements()).isGreaterThanOrEqualTo(505);
+        assertThat(prodPage0.getTotalPages()).isGreaterThanOrEqualTo(2);
+        assertThat(prodPage1.getContent()).isNotEmpty();
+        assertThat(prodPage1.getContent()).anyMatch(p -> p.sku().equals("ZZZ-PAGE-505"));
+
+        var stockPage0 = as(STORE_MANAGER_TD, "STORE_MANAGER", () -> transferService.listOwnStoreProducts(0));
+        var stockPage1 = as(STORE_MANAGER_TD, "STORE_MANAGER", () -> transferService.listOwnStoreProducts(1));
+        assertThat(stockPage0.getContent()).hasSize(200);
+        assertThat(stockPage0.getTotalElements()).isGreaterThanOrEqualTo(205);
+        assertThat(stockPage0.getTotalPages()).isGreaterThanOrEqualTo(2);
+        assertThat(stockPage1.getContent()).isNotEmpty();
+        assertThat(stockPage1.getContent()).anyMatch(sp -> sp.sku().equals("ZZZ-PAGE-205"));
+    }
+
+    @Test
+    @DisplayName("Replenishment suggestion is capped at max_stock when qty == min == max")
+    void replenishmentSuggestionCapsAtMaxWhenQtyEqualsMinEqualsMax() {
+        long storeSpId = scalar("select store_product_id from store_products where store_id = 1 and product_id = 1");
+        int currentQty = qty(1L, 1L);
+
+        as(STORE_MANAGER_TD, "STORE_MANAGER",
+                () -> transferService.updateThresholds(new StockThresholdRequest(storeSpId, currentQty, currentQty)));
+        var alertsAtMax = as(STORE_MANAGER_TD, "STORE_MANAGER", () -> transferService.getLowStockAlerts());
+        assertThat(alertsAtMax).anySatisfy(a -> {
+            assertThat(a.storeProductId()).isEqualTo(storeSpId);
+            assertThat(a.quantity()).isEqualTo(currentQty);
+            assertThat(a.minStock()).isEqualTo(currentQty);
+            assertThat(a.maxStock()).isEqualTo(currentQty);
+            assertThat(a.suggestedReplenishQty()).isZero();
+        });
+
+        // Without maxStock, qty == min still suggests 1
+        as(STORE_MANAGER_TD, "STORE_MANAGER",
+                () -> transferService.updateThresholds(new StockThresholdRequest(storeSpId, currentQty, null)));
+        var alertsNoMax = as(STORE_MANAGER_TD, "STORE_MANAGER", () -> transferService.getLowStockAlerts());
+        assertThat(alertsNoMax).anySatisfy(a -> {
+            assertThat(a.storeProductId()).isEqualTo(storeSpId);
+            assertThat(a.maxStock()).isNull();
+            assertThat(a.suggestedReplenishQty()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    @DisplayName("Cancelling IN_TRANSIT transfer appends reversing TRANSFER_IN ledger row matching TRANSFER_OUT")
+    void cancelInTransitReversesTransferOutLedgerRow() {
+        long whSpId = scalar("select store_product_id from store_products where store_id = 7 and product_id = 1");
+        int whBefore = qty(7L, 1L);
+        long maxMovementBefore = scalar("select coalesce(max(movement_id), 0) from inventory_movements");
+
+        var req = new StockTransferCreateRequest(7L, 1L, "Test ledger reversal",
+                List.of(new StockTransferItemRequest(1L, 6)));
+        var draft = as(STORE_MANAGER_TD, "STORE_MANAGER", () -> transferService.create(req, STORE_MANAGER_TD));
+        as(WH_MANAGER, "WAREHOUSE_MANAGER", () -> transferService.approve(draft.id(), WH_MANAGER));
+        as(WH_STAFF, "WAREHOUSE_STAFF", () -> transferService.ship(draft.id(), WH_STAFF));
+
+        var cancelled = as(WH_MANAGER, "WAREHOUSE_MANAGER",
+                () -> transferService.cancel(draft.id(), "Hủy giữa đường", WH_MANAGER));
+        assertThat(cancelled.status()).isEqualTo(StockTransferStatus.CANCELLED);
+        assertThat(qty(7L, 1L)).isEqualTo(whBefore);
+
+        var rows = jdbc.queryForList(
+                "select type, quantity_change, quantity_before, quantity_after, note "
+                        + "from inventory_movements where store_product_id = ? and movement_id > ? order by movement_id asc",
+                whSpId, maxMovementBefore);
+        assertThat(rows).hasSize(2);
+        assertThat(rows.get(0))
+                .containsEntry("type", InventoryMovementType.TRANSFER_OUT.name())
+                .containsEntry("quantity_change", -6)
+                .containsEntry("quantity_before", whBefore)
+                .containsEntry("quantity_after", whBefore - 6);
+        assertThat(rows.get(1))
+                .containsEntry("type", InventoryMovementType.TRANSFER_IN.name())
+                .containsEntry("quantity_change", 6)
+                .containsEntry("quantity_before", whBefore - 6)
+                .containsEntry("quantity_after", whBefore);
+        assertThat((String) rows.get(1).get("note")).contains("#" + draft.id());
+    }
+
+    @Test
+    @DisplayName("Multi-line transfer ship rolls back earlier lines and ledger rows if a later line lacks stock")
+    void multiLineTransferShipRollsBackAllLinesWhenOneLineFails() {
+        int wh1Before = qty(7L, 1L);
+        int wh18Before = qty(7L, 18L);
+        long maxMovementBefore = scalar("select coalesce(max(movement_id), 0) from inventory_movements");
+
+        var req = new StockTransferCreateRequest(7L, 1L, "Multi-line rollback test",
+                List.of(new StockTransferItemRequest(1L, 5),
+                        new StockTransferItemRequest(18L, wh18Before + 1)));
+        var draft = as(STORE_MANAGER_TD, "STORE_MANAGER", () -> transferService.create(req, STORE_MANAGER_TD));
+        as(WH_MANAGER, "WAREHOUSE_MANAGER", () -> transferService.approve(draft.id(), WH_MANAGER));
+
+        assertThatThrownBy(() -> as(WH_STAFF, "WAREHOUSE_STAFF", () -> transferService.ship(draft.id(), WH_STAFF)))
+                .isInstanceOf(BadRequestException.class);
+
+        assertThat(qty(7L, 1L)).isEqualTo(wh1Before);
+        assertThat(qty(7L, 18L)).isEqualTo(wh18Before);
+        assertThat(scalar("select count(*) from inventory_movements where movement_id > ?", maxMovementBefore)).isZero();
+
+        var after = as(WH_MANAGER, "WAREHOUSE_MANAGER", () -> transferService.getTransfer(draft.id()));
+        assertThat(after.status()).isEqualTo(StockTransferStatus.DRAFT);
+        assertThat(after.approved()).isTrue();
+        assertThat(after.shippedAt()).isNull();
     }
 }

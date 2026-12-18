@@ -12,6 +12,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,12 +36,16 @@ class StockTransferWebDatabaseIntegrationTest {
     @LocalServerPort
     private int port;
 
+    private record ThresholdSnapshot(long storeProductId, int minStock, Integer maxStock) { }
+
     private Phase9IntegrationScenario scenario;
     private SeedGuardV3 guard;
     private boolean remembered;
     private long maxUserId;
     private long maxAssignmentId;
     private long maxTransferId;
+    private long maxProductId;
+    private List<ThresholdSnapshot> thresholdsBefore = List.of();
 
     @BeforeEach
     void setUp() {
@@ -52,6 +57,11 @@ class StockTransferWebDatabaseIntegrationTest {
         maxUserId = scalar("select coalesce(max(user_id), 0) from users");
         maxAssignmentId = scalar("select coalesce(max(assignment_id), 0) from staff_store_assignments");
         maxTransferId = scalar("select coalesce(max(transfer_id), 0) from stock_transfers");
+        maxProductId = scalar("select coalesce(max(product_id), 0) from products");
+        thresholdsBefore = jdbc.query(
+                "select store_product_id, min_stock, max_stock from store_products",
+                (rs, i) -> new ThresholdSnapshot(rs.getLong(1), rs.getInt(2),
+                        rs.getObject(3) == null ? null : rs.getInt(3)));
 
         createStaff(WH_MANAGER, "WAREHOUSE_MANAGER", 7L);
         createStaff(STORE_MANAGER_TD, "STORE_MANAGER", 1L);
@@ -65,7 +75,13 @@ class StockTransferWebDatabaseIntegrationTest {
         jdbc.update("delete from stock_transfer_items where transfer_id > ?", maxTransferId);
         jdbc.update("delete from stock_transfers where transfer_id > ?", maxTransferId);
         guard.restore();
-        jdbc.update("update store_products set min_stock = 5, max_stock = null where min_stock <> 5 or max_stock is not null");
+        for (ThresholdSnapshot threshold : thresholdsBefore) {
+            jdbc.update("update store_products set min_stock = ?, max_stock = ? "
+                            + "where store_product_id = ? and (min_stock <> ? or not (max_stock <=> ?))",
+                    threshold.minStock(), threshold.maxStock(), threshold.storeProductId(),
+                    threshold.minStock(), threshold.maxStock());
+        }
+        jdbc.update("delete from products where product_id > ?", maxProductId);
         jdbc.update("delete from staff_store_assignments where assignment_id > ?", maxAssignmentId);
         jdbc.update("delete from users where user_id > ?", maxUserId);
     }
@@ -144,10 +160,20 @@ class StockTransferWebDatabaseIntegrationTest {
                 .statusCode()).isEqualTo(302);
         assertThat(qty(7L, 1L)).isEqualTo(whBefore - 8);
 
-        // 7. Store staff cannot create/approve, CAN view and receive -> RECEIVED
+        // 7. Store staff cannot create/approve/receive (403); Store manager receives -> RECEIVED
         assertThat(scenario.post(storeStaffCookie, "/store/transfers",
                 "fromStoreId=7&toStoreId=1&productId=1&quantity=1").statusCode()).isEqualTo(403);
+        var staffTransitDetail = scenario.get("/store/transfers/" + transferId, storeStaffCookie);
+        assertThat(staffTransitDetail.statusCode()).isEqualTo(200);
+        assertThat(staffTransitDetail.body()).doesNotContain("/receive");
         assertThat(scenario.post(storeStaffCookie, "/store/transfers/" + transferId + "/receive", "")
+                .statusCode()).isEqualTo(403);
+        assertThat(qty(1L, 1L)).isEqualTo(storeBefore);
+
+        var mgrTransitDetail = scenario.get("/store/transfers/" + transferId, storeMgrCookie);
+        assertThat(mgrTransitDetail.statusCode()).isEqualTo(200);
+        assertThat(mgrTransitDetail.body()).contains("/store/transfers/" + transferId + "/receive");
+        assertThat(scenario.post(storeMgrCookie, "/store/transfers/" + transferId + "/receive", "")
                 .statusCode()).isEqualTo(302);
 
         assertThat(qty(1L, 1L)).isEqualTo(storeBefore + 8);
@@ -200,5 +226,39 @@ class StockTransferWebDatabaseIntegrationTest {
         var cancelledDetail = scenario.get("/warehouse/transfers/" + transferId, whMgrCookie);
         assertThat(cancelledDetail.statusCode()).isEqualTo(200);
         assertThat(cancelledDetail.body()).contains("Đã hủy", "Short truck");
+    }
+
+    @Test
+    @DisplayName("Transfer screen shows paging controls when >500 products or >200 store stocks and prefills omitted SKUs safely")
+    void productAndThresholdPagingAndOmittedSkuPrefillViaHttp() throws Exception {
+        long categoryId = scalar("select min(category_id) from categories");
+        long brandId = scalar("select min(brand_id) from brands");
+        for (int i = 1; i <= 505; i++) {
+            long productId = MySqlFixtures.insert(jdbc,
+                    "insert into products(category_id, brand_id, sku, name, price, status) "
+                            + "values (?, ?, ?, ?, 10000, 'ACTIVE')",
+                    categoryId, brandId, "ZZZ-WEB-" + i, String.format("ZZZ Web Product %03d", i));
+            if (i <= 205) {
+                int qty = (i == 205) ? 1 : 10;
+                jdbc.update("insert into store_products(store_id, product_id, price, quantity, reserved_quantity, min_stock, status) "
+                        + "values (1, ?, 10000, ?, 0, 5, 'ACTIVE')", productId, qty);
+            }
+            if (i == 505) {
+                jdbc.update("insert into store_products(store_id, product_id, price, quantity, reserved_quantity, min_stock, status) "
+                        + "values (1, ?, 10000, 1, 0, 5, 'ACTIVE')", productId);
+            }
+        }
+
+        String storeMgrCookie = scenario.account(STORE_MANAGER_TD);
+        var page0 = scenario.get("/store/transfers", storeMgrCookie);
+        assertThat(page0.statusCode()).isEqualTo(200);
+        assertThat(page0.body()).contains("id=\"product-options-paging\"", "id=\"own-stock-paging\"",
+                "productPage=1", "stockPage=1",
+                "data-prefill-product-label=\"ZZZ-WEB-505 - ZZZ Web Product 505\"",
+                "setSelectValueSafely");
+
+        var page1 = scenario.get("/store/transfers?productPage=1&stockPage=1", storeMgrCookie);
+        assertThat(page1.statusCode()).isEqualTo(200);
+        assertThat(page1.body()).contains("ZZZ-WEB-505 - ZZZ Web Product 505", "ZZZ-WEB-205 - ZZZ Web Product 205");
     }
 }
