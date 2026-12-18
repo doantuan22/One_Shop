@@ -33,4 +33,44 @@ class V3SchemaCompatibilityVerifierTest {
         keys.set(2,new KeyColumn("UX_reviews_order_item","user_id",""));
         assertThatThrownBy(()->requireCompatible(keys)).isInstanceOf(IllegalStateException.class);
     }
+
+    @Test void acceptsAndValidatesP2BatchKeys() {
+        var validBatch = List.of(
+                new KeyColumn("UQ_spb_sp_lot_condition", "store_product_id", ""),
+                new KeyColumn("UQ_spb_sp_lot_condition", "lot_no", ""),
+                new KeyColumn("UQ_spb_sp_lot_condition", "batch_condition", ""));
+        assertThatCode(() -> requireBatchCompatible(validBatch)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> requireBatchCompatible(List.of())).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test void acceptsAndValidatesP2CodBlacklistKeys() {
+        var validCod = List.of(
+                new KeyColumn("UX_cod_blacklist_phone_only", "phone_only",
+                        "(case when (`address_hash` is null) then `phone` else NULL end)"),
+                new KeyColumn("UX_cod_blacklist_address_only", "address_only",
+                        "(case when (`phone` is null) then `address_hash` else NULL end)"),
+                new KeyColumn("UX_cod_blacklist_phone_address", "phone", ""),
+                new KeyColumn("UX_cod_blacklist_phone_address", "address_hash", ""));
+        assertThatCode(() -> requireCodBlacklistCompatible(validCod)).doesNotThrowAnyException();
+
+        var wrongPredicate = new ArrayList<>(validCod);
+        wrongPredicate.set(0, new KeyColumn("UX_cod_blacklist_phone_only", "phone_only",
+                "(case when (`address_hash` is not null) then `phone` else NULL end)"));
+        assertThatThrownBy(() -> requireCodBlacklistCompatible(wrongPredicate)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> requireCodBlacklistCompatible(List.of())).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test void acceptsAndValidatesP2ShipmentAndWebhookIdempotencyKeys() {
+        var validShipments = List.of(
+                new KeyColumn("UX_shipments_carrier_tracking", "carrier", ""),
+                new KeyColumn("UX_shipments_carrier_tracking", "tracking_code", ""));
+        var validEvents = List.of(
+                new KeyColumn("UQ_shipment_events_carrier_ext_id", "carrier", ""),
+                new KeyColumn("UQ_shipment_events_carrier_ext_id", "external_event_id", ""));
+        assertThatCode(() -> requireShipmentCompatible(validShipments, validEvents)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> requireShipmentCompatible(List.of(), validEvents))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> requireShipmentCompatible(validShipments, List.of()))
+                .isInstanceOf(IllegalStateException.class);
+    }
 }
