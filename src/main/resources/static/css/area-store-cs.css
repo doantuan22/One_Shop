@@ -1,0 +1,83 @@
+.branch-ops {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+.branch-ops .ops-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+    gap: 1rem;
+}
+.branch-ops .ops-grid .btn {
+    align-self: flex-start;
+    margin-top: auto;
+}
+.branch-ops .card {
+    border-radius: 1rem;
+    border-color: var(--bs-border-color);
+}
+.branch-ops .card-body {
+    padding: clamp(1rem, 2vw, 1.5rem);
+}
+.branch-ops .table-responsive {
+    border-radius: .75rem;
+    background: var(--bs-body-bg);
+}
+.branch-ops .table {
+    margin: 0;
+    overflow-wrap: normal;
+}
+.branch-ops .table :is(th, td) {
+    padding: .85rem 1rem;
+    vertical-align: middle;
+}
+.branch-ops thead th {
+    background: var(--bs-tertiary-bg);
+    white-space: nowrap;
+}
+.branch-ops .ops-empty {
+    padding: 2rem 1rem;
+    text-align: center;
+    color: var(--bs-secondary-color);
+    background: var(--bs-tertiary-bg);
+    border-radius: .75rem;
+}
+.branch-ops nav, .branch-ops .ops-tools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem;
+    margin-block: 1rem;
+}
+.branch-ops textarea {
+    min-height: 6rem;
+}
+.branch-ops .os-return-status {
+    background: var(--os-st-info);
+}
+.branch-ops .os-return-status[data-status="REQUESTED"] {
+    background: var(--os-st-warning);
+    color: var(--os-st-warning-ink);
+}
+.branch-ops .os-return-status[data-status="INSPECTED"] { background: var(--os-st-process); }
+.branch-ops .os-return-status[data-status="REFUNDED"] { background: var(--os-st-success); }
+.branch-ops .os-return-status[data-status="REJECTED"] { background: var(--os-st-danger); }
+.branch-ops .ops-tools .form-control {
+    flex: 1 1 9rem;
+    min-width: 0;
+    max-width: 20rem;
+}
+.branch-ops :focus-visible {
+    outline: 3px solid var(--bs-primary);
+    outline-offset: 2px;
+}
+@media (max-width: 575.98px) {
+    .branch-ops .os-filter-grid, .branch-ops .os-kpi-chips {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .branch-ops .os-filter-field { flex-wrap: wrap; }
+    .branch-ops :is(.btn, .form-control, .form-select) { min-height: 2.75rem; }
+    .branch-ops .table :is(th, td) { padding: .75rem; }
+    .branch-ops .badge.os-soft { white-space: normal; }
+}

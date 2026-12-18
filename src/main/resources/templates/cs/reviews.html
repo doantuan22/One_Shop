@@ -1,15 +1,25 @@
 <!doctype html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
-<head><title>Quản lý đánh giá</title></head>
+<head>
+    <title>Quản lý đánh giá | CSKH</title>
+    <link rel="stylesheet" th:href="@{/css/area-store-cs.css}">
+</head>
 <body>
+<div class="branch-ops">
 <a th:href="@{/cs}">Chăm sóc khách hàng</a>
 <h1 class="h3 mt-3">Quản lý đánh giá</h1>
-<p class="alert alert-success" th:if="${param.success != null}">Đã cập nhật đánh giá.</p>
-<p class="alert alert-danger" th:if="${param.replyError != null}">Vui lòng nhập phản hồi hợp lệ, tối đa 1000 ký tự.</p>
-<p th:if="${reviews.empty}">Không có đánh giá.</p>
+<p class="alert alert-success" role="status" th:if="${param.success != null}">Đã cập nhật đánh giá.</p>
+<p class="alert alert-danger" role="alert" th:if="${param.replyError != null}">Vui lòng nhập phản hồi hợp lệ, tối đa 1000 ký tự.</p>
+<p class="ops-empty" th:if="${reviews.empty}">Không có đánh giá.</p>
 <article class="card card-body mt-3" th:each="r : ${reviews.content}" th:with="active=${r.status.name() == 'ACTIVE'}">
     <h2 class="h5" th:text="|${r.productName} (${r.sku})|"></h2>
-    <p th:text="|${r.customerName} · ${r.rating}/5 · ${active ? 'Đang hiển thị' : 'Đã ẩn'}|"></p>
+    <div class="ops-tools">
+        <strong th:text="|${r.customerName} · ${r.rating}/5 sao|"></strong>
+        <time class="small text-secondary" th:text="${#temporals.format(r.createdAt, 'dd/MM/yyyy HH:mm')}"></time>
+        <span class="badge" th:classappend="${active ? 'os-soft-success' : 'os-soft-neutral'}"
+              th:text="${active ? 'Đang hiển thị' : 'Đã ẩn'}"></span>
+        <a th:if="${r.orderId != null}" th:href="@{/cs/orders/{id}(id=${r.orderId})}" th:text="|Đơn #${r.orderId}|"></a>
+    </div>
     <p class="text-break" th:text="${r.comment}"></p>
     <form th:action="@{/cs/reviews/{id}/status(id=${r.id})}" method="post">
         <input type="hidden" name="page" th:value="${reviews.number}">
@@ -19,7 +29,7 @@
     <form class="mt-3" th:if="${active and r.orderItemId != null}"
           th:action="@{/cs/reviews/{id}/reply(id=${r.id})}" method="post">
         <input type="hidden" name="page" th:value="${reviews.number}">
-        <label class="w-100">Phản hồi
+        <label class="w-100">Phản hồi công khai (tối đa 1.000 ký tự)
             <textarea class="form-control" name="reply" required maxlength="1000" th:text="${r.reply}"></textarea>
         </label>
         <button class="btn btn-primary mt-2">Lưu phản hồi</button>
@@ -27,8 +37,10 @@
     <p class="mt-3 text-break" th:if="${(!active or r.orderItemId == null) and r.reply != null}"
        th:text="|Phản hồi: ${r.reply}|"></p>
 </article>
-<nav class="mt-3 d-flex gap-3">
+<nav th:if="${reviews.totalPages > 1}" aria-label="Phân trang đánh giá">
     <a th:if="${reviews.hasPrevious()}" th:href="@{/cs/reviews(page=${reviews.number - 1})}">Trang trước</a>
+    <span th:text="|Trang ${reviews.number + 1} / ${reviews.totalPages}|"></span>
     <a th:if="${reviews.hasNext()}" th:href="@{/cs/reviews(page=${reviews.number + 1})}">Trang sau</a>
 </nav>
+</div>
 </body></html>

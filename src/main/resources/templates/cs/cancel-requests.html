@@ -1,24 +1,31 @@
 <!doctype html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
-<head><title>Yêu cầu hủy đơn | CSKH</title></head>
+<head>
+    <title>Yêu cầu hủy đơn | CSKH</title>
+    <link rel="stylesheet" th:href="@{/css/area-store-cs.css}">
+</head>
 <body>
+<div class="branch-ops">
 <a th:href="@{/cs}">Chăm sóc khách hàng</a>
 <h1 class="h3 my-3">Yêu cầu hủy đơn chờ duyệt</h1>
-<p th:if="${requests.empty}">Không có yêu cầu hủy đơn chờ duyệt.</p>
+<p class="text-secondary">CSKH chỉ duyệt hủy đơn COD hoặc thanh toán tại cửa hàng khi chưa thu tiền. Hãy xác nhận với điểm xuất trước khi duyệt.</p>
+<p class="ops-empty" th:if="${requests.empty}">Không có yêu cầu hủy đơn chờ duyệt.</p>
 <article th:each="r : ${requests.content}" class="card card-body mb-3">
-    <a th:href="@{/cs/orders/{id}(id=${r.orderId})}" th:text="|Đơn hàng #${r.orderId}|"></a>
-    <time th:text="${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}"></time>
-    <p th:text="${r.reason}"></p>
+    <h2 class="h5"><a th:href="@{/cs/orders/{id}(id=${r.orderId})}" th:text="|Đơn hàng #${r.orderId}|"></a></h2>
+    <time class="small text-secondary mb-2" th:text="|Yêu cầu #${r.id} · ${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}|"></time>
+    <p>Lý do: <span th:text="${r.reason ?: 'Không ghi lý do'}"></span></p>
     <p th:unless="${r.canApprove}">Chỉ quản lý kho hoặc quản trị viên được duyệt hủy đơn này.</p>
     <form method="post" th:action="@{/cs/cancel-requests/{id}/reject(id=${r.id})}">
-        <label>Ghi chú <input class="form-control" name="note" maxlength="500"></label>
+        <label class="d-block mb-3">Ghi chú quyết định <input class="form-control" name="note" maxlength="500"></label>
         <button class="btn btn-outline-danger">Từ chối</button>
         <button th:if="${r.canApprove}" class="btn btn-primary"
                 th:formaction="@{/cs/cancel-requests/{id}/approve(id=${r.id})}">Duyệt hủy</button>
     </form>
 </article>
-<nav class="d-flex gap-3">
+<nav th:if="${requests.totalPages > 1}" aria-label="Phân trang yêu cầu hủy">
     <a th:unless="${requests.first}" th:href="@{/cs/cancel-requests(page=${requests.number - 1})}">Trước</a>
+    <span th:text="|Trang ${requests.number + 1} / ${requests.totalPages}|"></span>
     <a th:unless="${requests.last}" th:href="@{/cs/cancel-requests(page=${requests.number + 1})}">Sau</a>
 </nav>
+</div>
 </body></html>
