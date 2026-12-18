@@ -25,20 +25,6 @@ class StoreTypeCompatibilityTest {
     }
 
     @Test
-    void missingStoreTypeIsToleratedUntilTheColumnLands() {
-        DefaultStoreTypePolicy policy = new DefaultStoreTypePolicy();
-        Store store = new Store();
-        assertThat(policy.storeTypeOf(store)).isNull();
-        assertThat(policy.allows(RoleName.WAREHOUSE_MANAGER, store)).isTrue();
-        assertThat(policy.allows(RoleName.WAREHOUSE_STAFF, store)).isTrue();
-        assertThat(policy.allows(RoleName.STORE_MANAGER, store)).isTrue();
-        assertThat(policy.allows(RoleName.STORE_STAFF, store)).isTrue();
-        assertThat(policy.allows(RoleName.CUSTOMER, store)).isFalse();
-        assertThat(policy.allows(RoleName.ADMIN, store)).isFalse();
-        assertThat(policy.allows(RoleName.CS_AGENT, store)).isFalse();
-    }
-
-    @Test
     void roleMustMatchStoreTypeWhenTheHookReturnsAType() {
         Store store = new Store();
         DefaultStoreTypePolicy retail = new DefaultStoreTypePolicy() {

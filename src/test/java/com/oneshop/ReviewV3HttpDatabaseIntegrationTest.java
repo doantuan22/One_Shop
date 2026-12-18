@@ -179,6 +179,8 @@ class ReviewV3HttpDatabaseIntegrationTest extends ReviewV3TestSupport {
         String role = jdbc.queryForObject("select role_id from users where user_id=?", String.class, user);
         try {
             jdbc.update("update users set role_id=(select role_id from roles where name='WAREHOUSE_STAFF') where user_id=?", user);
+            // a WAREHOUSE_* role only has scope at a WAREHOUSE store: make store 1 behave as one for this test
+            jdbc.update("update stores set store_type='WAREHOUSE', pickup_enabled=0, delivery_enabled=1 where store_id=1");
             assertThat(get(STAFF_THUDUC, "/warehouse").statusCode()).isEqualTo(200);
             assertThat(get(STAFF_THUDUC, "/warehouse/fulfillments").statusCode()).isEqualTo(200);
             assertThat(get(STAFF_THUDUC, "/warehouse/stock").statusCode()).isEqualTo(200);
@@ -195,6 +197,7 @@ class ReviewV3HttpDatabaseIntegrationTest extends ReviewV3TestSupport {
             assertThat(get(STAFF_THUDUC, "/warehouse/fulfillments/" + delivery).statusCode()).isEqualTo(200);
             assertThat(post(STAFF_THUDUC, "/warehouse/fulfillments/" + pickup + "/prepare", "", true).statusCode()).isEqualTo(403);
         } finally {
+            jdbc.update("update stores set store_type='RETAIL_STORE', pickup_enabled=1, delivery_enabled=1 where store_id=1");
             jdbc.update("update users set role_id=? where user_id=?", Long.valueOf(role), user);
         }
     }

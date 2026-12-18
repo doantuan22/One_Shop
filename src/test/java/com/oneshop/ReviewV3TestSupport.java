@@ -63,7 +63,7 @@ abstract class ReviewV3TestSupport {
         maxReply = max("review_replies", "reply_id");
         maxAssignment = max("staff_store_assignments", "assignment_id");
         assignments = jdbc.queryForList("select * from staff_store_assignments");
-        users = jdbc.queryForList("select user_id,status from users");
+        users = jdbc.queryForList("select user_id,status,role_id from users");
         guard = new SeedGuardV3(jdbc);
         guard.remember();
         tx = new TransactionTemplate(transactionManager);
@@ -80,7 +80,7 @@ abstract class ReviewV3TestSupport {
             jdbc.update("update staff_store_assignments set status=?,assigned_at=? where assignment_id=?",
                     a.get("status"), a.get("assigned_at"), a.get("assignment_id"));
         }
-        for (var u : users) jdbc.update("update users set status=? where user_id=?", u.get("status"), u.get("user_id"));
+        for (var u : users) jdbc.update("update users set status=?, role_id=? where user_id=?", u.get("status"), u.get("role_id"), u.get("user_id"));
         guard.restore();
         assertThat(snapshot()).as("exact fixture cleanup: all tables' content checksums")
                 .isEqualTo(before);
@@ -162,6 +162,14 @@ abstract class ReviewV3TestSupport {
                 + "where user_id=(select user_id from users where email=?) "
                 + "and store_id=(select store_id from stores where code=?)", email, store);
         if (reopened == 0) assign(email, store);
+        alignRoleWithStoreType(email, store);
+    }
+
+    /** A WAREHOUSE_* role may only work at a WAREHOUSE store and STORE_* at a RETAIL_STORE (restored after each test). */
+    void alignRoleWithStoreType(String email, String store) {
+        boolean warehouse = "WAREHOUSE".equals(jdbc.queryForObject("select store_type from stores where code=?", String.class, store));
+        jdbc.update("update users set role_id=(select role_id from roles where name=?) where email=?",
+                warehouse ? "WAREHOUSE_STAFF" : "STORE_STAFF", email);
     }
 
     void assign(String email, String store) {
