@@ -1,6 +1,7 @@
 package com.oneshop.service.payment;
 
 import com.oneshop.repository.StockReservationRepository;
+import com.oneshop.service.inventory.StockReservationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -20,18 +21,23 @@ public class PaymentTimeoutWorker {
 
     private final PaymentTimeoutService service;
     private final StockReservationRepository reservations;
+    private final StockReservationService stock;
 
-    public PaymentTimeoutWorker(PaymentTimeoutService service, StockReservationRepository reservations) {
+    public PaymentTimeoutWorker(PaymentTimeoutService service, StockReservationRepository reservations,
+                                StockReservationService stock) {
+        this.stock = stock;
         this.service = service;
         this.reservations = reservations;
     }
 
-    /** Single consistent read. Never overwrite a live hold based on a stale scan. */
     @Scheduled(fixedDelayString = "${oneshop.payment.stock-audit-interval-ms:900000}")
     public void reconcileStock() {
-        var inconsistent = reservations.findInconsistentStockIds();
-        if (!inconsistent.isEmpty()) {
-            log.error("Reserved quantities differ from ACTIVE reservations for store products {}", inconsistent);
+        for (long stockId : reservations.findInconsistentStockIds()) {
+            try {
+                stock.reconcileStock(stockId);
+            } catch (RuntimeException ex) {
+                log.error("Stock #{} reservation repair failed; the next scan will retry", stockId, ex);
+            }
         }
     }
 

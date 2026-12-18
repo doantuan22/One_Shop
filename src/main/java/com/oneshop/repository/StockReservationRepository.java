@@ -25,4 +25,10 @@ public interface StockReservationRepository extends JpaRepository<StockReservati
             having s.reserved_quantity <> coalesce(sum(r.quantity), 0)
             """, nativeQuery = true)
     List<Long> findInconsistentStockIds();
+
+    @Query("""
+            select coalesce(sum(r.quantity), 0) from StockReservation r
+            where r.storeProductId = :stockId and r.status = 'ACTIVE'
+            """)
+    long sumActiveQuantity(long stockId);
 }

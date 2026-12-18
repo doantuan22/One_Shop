@@ -17,6 +17,7 @@ import com.oneshop.repository.OrderFulfillmentStatusHistoryRepository;
 import com.oneshop.repository.PaymentRepository;
 import com.oneshop.service.InventoryService;
 import com.oneshop.service.inventory.StockReservationService;
+import com.oneshop.service.promotion.PromotionReleaseService;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,12 +45,14 @@ public class OrderCancellationService {
     private final PaymentRepository payments;
     private final OrderStatusWriter statusWriter;
     private final StockReservationService reservations;
+    private final PromotionReleaseService promotions;
 
     public OrderCancellationService(OrderFulfillmentRepository fulfillments,
                                     OrderFulfillmentStatusHistoryRepository fulfillmentHistories,
                                     InventoryService inventory, InventoryMovementRepository movements,
                                     PaymentRepository payments, OrderStatusWriter statusWriter,
-                                    StockReservationService reservations) {
+                                    StockReservationService reservations, PromotionReleaseService promotions) {
+        this.promotions = promotions;
         this.reservations = reservations;
         this.fulfillments = fulfillments;
         this.fulfillmentHistories = fulfillmentHistories;
@@ -75,7 +78,8 @@ public class OrderCancellationService {
         }
         var parts = fulfillments.findByOrderIdForUpdate(order.getId());
         if (parts.size() != 1 || parts.getFirst().getStatus() != OrderFulfillmentStatus.CANCELLED
-                || reservations.consume(order) != StockReservationService.Result.CONSUMED_STOCK) {
+                || reservations.consume(order, () -> promotions.restoreForReopen(order))
+                        != StockReservationService.Result.CONSUMED_STOCK) {
             return false;
         }
         var part = parts.getFirst();

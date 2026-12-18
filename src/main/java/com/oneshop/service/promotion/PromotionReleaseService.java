@@ -42,6 +42,35 @@ public class PromotionReleaseService {
         this.clock = clock;
     }
 
+    /** Reclaim the original checkout use under the last lock, after checking all expired holds. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean restoreForReopen(Order order) {
+        if (order.getPromotionCode() == null) {
+            return true;
+        }
+        Promotion promotion = promotions.findIdByCode(order.getPromotionCode())
+                .flatMap(promotions::findByIdForUpdate).orElse(null);
+        if (promotion == null || order.getCheckoutSession() == null) {
+            return false;
+        }
+        PromotionUsage usage = usages.findByCheckoutSessionId(order.getCheckoutSession().getId()).orElse(null);
+        if (usage == null || !promotion.getId().equals(usage.getPromotion().getId())) {
+            return false;
+        }
+        if (usage.getStatus() == PromotionUsageStatus.USED) {
+            return true;
+        }
+        if (promotion.getUsedCount() >= promotion.getUsageLimit()
+                || usages.countByPromotionIdAndUserIdAndStatus(promotion.getId(), usage.getUser().getId(),
+                        PromotionUsageStatus.USED) >= promotion.getPerUserLimit()) {
+            return false;
+        }
+        usage.setStatus(PromotionUsageStatus.USED);
+        usage.setReleasedAt(null);
+        promotion.setUsedCount(promotion.getUsedCount() + 1);
+        return true;
+    }
+
     /** @return true when a use was given back now */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean releaseIfCancelled(Order cancelledOrder) {
