@@ -41,8 +41,9 @@ public class OrderNotificationPublisher {
     }
 
     public void publishFulfillmentStatus(Order order, OrderFulfillmentStatus status) {
-        if (status != null) {
-            publish(order, status.name(), OrderNotificationEvent.Kind.FULFILLMENT, null);
+        if (status != null && order != null && order.getId() != null) {
+            String text = "Một phần đơn hàng #" + order.getId() + " " + statusLabel(status.name()) + ".";
+            publish(order, status.name(), OrderNotificationEvent.Kind.FULFILLMENT, text);
         }
     }
 
