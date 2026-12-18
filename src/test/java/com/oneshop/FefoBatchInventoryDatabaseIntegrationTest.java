@@ -7,12 +7,14 @@ import com.oneshop.entity.StoreProductBatch;
 import com.oneshop.entity.User;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.repository.OrderRepository;
+import com.oneshop.repository.OrderItemRepository;
 import com.oneshop.repository.StoreProductBatchRepository;
 import com.oneshop.repository.StoreProductRepository;
 import com.oneshop.repository.UserRepository;
 import com.oneshop.service.InventoryService;
 import com.oneshop.service.inventory.batch.BatchAllocation;
 import com.oneshop.service.inventory.batch.BatchInventoryService;
+import com.oneshop.service.inventory.batch.BatchExpirySweepJob;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
@@ -21,6 +23,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -61,6 +64,93 @@ class FefoBatchInventoryDatabaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired BatchExpirySweepJob sweep;
+    @Autowired OrderItemRepository items;
+
+    @Test
+    void rejectsConflictingLotExpiryWithoutChangingExistingUnits() {
+        var batch = batches.addBatch(BATCHED_SP, "SAME", today().plusDays(60), 4);
+        assertThatThrownBy(() -> batches.addBatch(BATCHED_SP, " SAME ", today().plusDays(90), 1))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(batch.getQty()).isEqualTo(4);
+        assertThat(batch.getExpiryDate()).isEqualTo(today().plusDays(60));
+    }
+
+    @Test
+    void rejectsBatchConversionBelowReservations() {
+        var stock = lock(BATCHED_SP);
+        stock.setReservedQuantity(2);
+        int before = stock.getQuantity();
+        assertThatThrownBy(() -> batches.addBatch(BATCHED_SP, "LOW", today().plusDays(60), 1))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(stock.getQuantity()).isEqualTo(before);
+    }
+
+    @Test
+    void returnsSplitAcrossOriginalLotsEvenAfterEarlierReceipt() {
+        var first = batches.addBatch(BATCHED_SP, "FIRST", today().plusDays(60), 1);
+        var next = batches.addBatch(BATCHED_SP, "NEXT", today().plusDays(70), 4);
+        inventory.deductForOrder(lock(BATCHED_SP), 3, order());
+        var earlier = batches.addBatch(BATCHED_SP, "NEW", today().plusDays(40), 2);
+        var staff = users.findByEmail("staff.thuduc@example.com").orElseThrow();
+        inventory.restoreReturnedItem(order(), BATCHED_SP, 1L, 2, staff, "Partial");
+        assertThat(first.getQty()).isOne();
+        assertThat(next.getQty()).isEqualTo(3);
+        inventory.restoreReturnedItem(order(), BATCHED_SP, 1L, 1, staff, "Remaining");
+        assertThat(next.getQty()).isEqualTo(4);
+        assertThat(earlier.getQty()).isEqualTo(2);
+        assertThat(lock(BATCHED_SP).getQuantity()).isEqualTo(7);
+    }
+
+    @Test
+    void rtsRestoresOriginalLotInsteadOfNewEarlierLot() {
+        var part = items.findByOrderId(ORDER_ID).stream()
+                .filter(i -> i.getStoreProduct().getId().equals(BATCHED_SP)).findFirst().orElseThrow().getFulfillment();
+        var original = batches.addBatch(BATCHED_SP, "ORIGINAL", today().plusDays(60), 3);
+        inventory.deductForOrder(lock(BATCHED_SP), 2, order());
+        batches.addBatch(BATCHED_SP, "NEW", today().plusDays(40), 2);
+        inventory.restoreForUndeliverableFulfillment(order(), part, "RTS sealed");
+        assertThat(original.getQty()).isEqualTo(3);
+        assertThat(lock(BATCHED_SP).getQuantity()).isEqualTo(5);
+    }
+
+    @Test
+    void expiredOriginalLotIsNotReclassifiedAsSellableOnReturn() {
+        var original = batches.addBatch(BATCHED_SP, "ORIGINAL", today().plusDays(60), 2);
+        inventory.deductForOrder(lock(BATCHED_SP), 2, order());
+        original.setExpiryDate(today());
+        var fresh = batches.addBatch(BATCHED_SP, "FRESH", today().plusDays(90), 5);
+        var staff = users.findByEmail("staff.thuduc@example.com").orElseThrow();
+        long before = maxMovement();
+        inventory.restoreReturnedItem(order(), BATCHED_SP, 1L, 2, staff, "Returned late");
+        assertThat(original.getQty()).isEqualTo(2);
+        assertThat(fresh.getQty()).isEqualTo(5);
+        assertThat(lock(BATCHED_SP).getQuantity()).isEqualTo(5);
+        assertThat(maxMovement()).isEqualTo(before);
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void sweepSkipsReservedShortfallAndCommitsOtherProduct() {
+        var guard = new SeedGuardV3(jdbc);
+        guard.remember();
+        try {
+            for (long id : List.of(BATCHED_SP, LEGACY_SP)) {
+                batches.addBatch(id, "GOOD", batches.minimumSellableExpiryDate(), 2);
+                batches.addBatch(id, "OLD", today().plusDays(50), 4);
+                jdbc.update("update store_product_batches set expiry_date = ? where store_product_id = ? and lot_no = 'OLD'",
+                        today(), id);
+            }
+            jdbc.update("update store_products set reserved_quantity = 3 where store_product_id = ?", BATCHED_SP);
+            sweep.sweep();
+            assertThat(stores.findById(BATCHED_SP).orElseThrow().getQuantity()).isEqualTo(6);
+            assertThat(stores.findById(LEGACY_SP).orElseThrow().getQuantity()).isEqualTo(2);
+            assertThat(batches.findQuantityMismatches()).contains(BATCHED_SP).doesNotContain(LEGACY_SP);
+        } finally {
+            guard.restore();
+        }
+    }
 
     private LocalDate today() {
         return LocalDate.now();

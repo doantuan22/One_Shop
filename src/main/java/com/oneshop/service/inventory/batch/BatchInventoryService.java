@@ -2,6 +2,7 @@ package com.oneshop.service.inventory.batch;
 
 import com.oneshop.entity.BatchCondition;
 import com.oneshop.entity.StoreProductBatch;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -20,6 +21,7 @@ public interface BatchInventoryService {
     StoreProductBatch addBatch(Long storeProductId, String lotNo, LocalDate expiryDate, int quantity,
                                BatchCondition condition);
 
+    @Transactional
     default StoreProductBatch addBatch(Long storeProductId, String lotNo, LocalDate expiryDate, int quantity) {
         return addBatch(storeProductId, lotNo, expiryDate, quantity, BatchCondition.SEALED);
     }

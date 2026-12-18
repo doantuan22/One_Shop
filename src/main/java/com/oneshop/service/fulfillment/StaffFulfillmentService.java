@@ -423,6 +423,8 @@ public class StaffFulfillmentService {
         if (condition == OrderReturnCondition.SEALED) {
             inventory.restoreForUndeliverableFulfillment(order, f, OrderStatusWriter.abbreviate(
                     "Hoàn tồn RTS (nguyên seal) phần giao #" + f.getId() + " - Order #" + order.getId()), actor);
+        } else {
+            inventory.quarantineFulfillment(f, condition);
         }
 
         LocalDateTime now = gate.now().withNano(0);

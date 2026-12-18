@@ -16,6 +16,7 @@ import com.oneshop.repository.UserRepository;
 import com.oneshop.service.InventoryService;
 import com.oneshop.service.inventory.batch.BatchAllocation;
 import com.oneshop.service.inventory.batch.BatchInventoryService;
+import com.oneshop.service.inventory.batch.BatchReturnService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
@@ -38,16 +39,18 @@ public class InventoryServiceImpl implements InventoryService {
     private final UserRepository userRepository;
     private final OrderItemRepository orderItemRepository;
     private final BatchInventoryService batchInventoryService;
+    private final BatchReturnService batchReturns;
 
     public InventoryServiceImpl(StoreProductRepository storeProductRepository,
                                 InventoryMovementRepository movementRepository, UserRepository userRepository,
                                 OrderItemRepository orderItemRepository,
-                                BatchInventoryService batchInventoryService) {
+                                BatchInventoryService batchInventoryService, BatchReturnService batchReturns) {
         this.storeProductRepository = storeProductRepository;
         this.movementRepository = movementRepository;
         this.userRepository = userRepository;
         this.orderItemRepository = orderItemRepository;
         this.batchInventoryService = batchInventoryService;
+        this.batchReturns = batchReturns;
     }
 
     @Override
@@ -160,6 +163,13 @@ public class InventoryServiceImpl implements InventoryService {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public void quarantineFulfillment(com.oneshop.entity.OrderFulfillment fulfillment,
+                                      com.oneshop.entity.OrderReturnCondition condition) {
+        batchReturns.quarantineFulfillment(fulfillment, condition);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public void restoreReturnedItem(Order order, Long storeProductId, Long expectedStoreId, int quantity, User staff,
                                     String note) {
         if (quantity <= 0 || staff == null || order == null || order.getId() == null) {
@@ -173,6 +183,22 @@ public class InventoryServiceImpl implements InventoryService {
         if (expectedStoreId == null || !stock.getStore().getId().equals(expectedStoreId)) {
             throw new BadRequestException("Sản phẩm hoàn không thuộc chi nhánh đã giao hàng.");
         }
+        restoreStock(stock, quantity, InventoryMovementType.RETURN_ORDER, order, staff, note);
+    }
+
+    private void restoreStock(StoreProduct stock, int quantity, InventoryMovementType type,
+                              Order order, User actor, String note) {
+        if (batchInventoryService.isBatchManaged(stock.getId())) {
+            for (var allocation : batchReturns.restoreSealed(order.getId(), stock, quantity)) {
+                credit(stock, allocation.batch(), allocation.quantity(), type, order, actor, note);
+            }
+        } else {
+            credit(stock, null, quantity, type, order, actor, note);
+        }
+    }
+
+    private void credit(StoreProduct stock, StoreProductBatch batch, int quantity, InventoryMovementType type,
+                        Order order, User actor, String note) {
         int before = stock.getQuantity();
         int after;
         try {
@@ -180,10 +206,8 @@ public class InventoryServiceImpl implements InventoryService {
         } catch (ArithmeticException ex) {
             throw new BadRequestException("Tồn kho sau khi nhập lại vượt giới hạn cho phép.");
         }
-        StoreProductBatch batch = batchInventoryService.isBatchManaged(stock.getId())
-                ? batchInventoryService.addToSellableBatch(stock.getId(), quantity) : null;
         stock.setQuantity(after);
-        saveMovement(stock, batch, InventoryMovementType.RETURN_ORDER, before, quantity, after, order, staff, note);
+        saveMovement(stock, batch, type, before, quantity, after, order, actor, note);
     }
 
     private void restoreLines(Order order, List<OrderItem> lines, String note, User actor) {
@@ -211,18 +235,7 @@ public class InventoryServiceImpl implements InventoryService {
                     || !stock.getStore().getId().equals(expectedStoreId)) {
                 throw new BadRequestException("Sản phẩm hoàn tồn không hợp lệ với chi nhánh của đơn hàng.");
             }
-            int before = stock.getQuantity();
-            int after;
-            try {
-                after = Math.addExact(before, item.getQuantity());
-            } catch (ArithmeticException ex) {
-                throw new BadRequestException("Tồn kho sau hoàn vượt giới hạn cho phép.");
-            }
-            StoreProductBatch batch = batchInventoryService.isBatchManaged(stock.getId())
-                    ? batchInventoryService.addToSellableBatch(stock.getId(), item.getQuantity()) : null;
-            stock.setQuantity(after);
-            saveMovement(stock, batch, InventoryMovementType.CANCEL_ORDER, before, item.getQuantity(), after, order,
-                    actor, note);
+            restoreStock(stock, item.getQuantity(), InventoryMovementType.CANCEL_ORDER, order, actor, note);
         }
     }
 

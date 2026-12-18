@@ -94,6 +94,7 @@ class OrderReturnDatabaseIntegrationTest {
     @Autowired StoreRepository storeRepository;
     @Autowired StoreProductRepository storeProductRepository;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.oneshop.service.inventory.batch.BatchInventoryService batches;
 
     private SeedGuardV3 guard;
     private FulfillmentFixtures data;
@@ -322,6 +323,27 @@ class OrderReturnDatabaseIntegrationTest {
 
     private void inspect(String email, long item, OrderReturnCondition condition) {
         data.asStaff(email, () -> staffReturns.inspect(item, condition, false, null, email));
+    }
+
+    @Test
+    void inspectionQuarantinesOpenedAndDamagedLotsWithoutChangingSellableStock() {
+        var made = request(ALICE, deliveredTwoStores(), "Hộp bị hỏng khi giao hàng");
+        asAdmin(() -> admin.approve(made.returnId(), ADMIN));
+        receiveBoth(made);
+        for (var condition : java.util.List.of(OrderReturnCondition.OPENED, OrderReturnCondition.DAMAGED)) {
+            boolean opened = condition == OrderReturnCondition.OPENED;
+            long item = itemOfStore(made.returnId(), opened ? "OS-THUDUC" : "OS-GOVAP");
+            long id = jdbc.queryForObject("select store_product_id from order_return_items where return_item_id = ?",
+                    Long.class, item);
+            batches.addBatch(id, "RMA", batches.minimumSellableExpiryDate().plusDays(10), 5);
+            inspect(opened ? STAFF_THUDUC : STAFF_GOVAP, item, condition);
+            assertThat(quantityOf(item)).isEqualTo(5);
+            assertThat(jdbc.queryForObject("""
+                    select b.qty - i.quantity from store_product_batches b
+                    join order_return_items i on i.store_product_id = b.store_product_id
+                    where i.return_item_id = ? and b.lot_no = 'RMA' and b.batch_condition = ?
+                    """, Integer.class, item, condition.name())).isZero();
+        }
     }
 
     @Test

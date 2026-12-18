@@ -82,6 +82,8 @@ class D4RedeliveryAndRtsDatabaseIntegrationTest {
     StoreProductRepository storeProductRepository;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    com.oneshop.service.inventory.batch.BatchInventoryService batches;
 
     private SeedGuardV3 guard;
     private FulfillmentFixtures data;
@@ -294,6 +296,8 @@ class D4RedeliveryAndRtsDatabaseIntegrationTest {
         long order = data.codDelivery(WH_HCM, SERUM, 2);
         long part = data.onlyFulfillment(order);
         int stockAfterOrder = data.quantityAt(SERUM, WH_HCM);
+        long id = jdbc.queryForObject("select store_product_id from order_items where fulfillment_id = ?", Long.class, part);
+        batches.addBatch(id, "RTS", batches.minimumSellableExpiryDate().plusDays(10), stockAfterOrder);
 
         act(STAFF_WH, part, FulfillmentAction.PREPARE, null);
         act(STAFF_WH, part, FulfillmentAction.PACK, null);
@@ -303,6 +307,10 @@ class D4RedeliveryAndRtsDatabaseIntegrationTest {
         assertThat(data.fulfillmentStatus(part)).isEqualTo("RETURNING");
 
         data.asStaff(STAFF_WH, () -> staff.confirmRtsReturn(part, OrderReturnCondition.DAMAGED, "Hộp bị móp vỡ khi hoàn"));
+        assertThat(jdbc.queryForObject("""
+                select qty from store_product_batches
+                where store_product_id = ? and lot_no = 'RTS' and batch_condition = 'DAMAGED'
+                """, Integer.class, id)).isEqualTo(2);
 
         assertThat(data.fulfillmentStatus(part)).isEqualTo("CANCELLED");
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
