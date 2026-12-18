@@ -91,15 +91,15 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
     }
 
     private long returnOf(long order) {
-        return jdbc.queryForObject("select return_id from dbo.order_returns where order_id = ?", Long.class, order);
+        return jdbc.queryForObject("select return_id from order_returns where order_id = ?", Long.class, order);
     }
 
     @Test
     @DisplayName("RETH-1 the whole flow over HTTP: request, Admin approval with simulated refund, Staff restock")
     void fullFlow() throws Exception {
         long order = delivered();
-        long storeProduct = jdbc.queryForObject("select store_product_id from dbo.order_items where order_id = ?", Long.class, order);
-        int stock = jdbc.queryForObject("select quantity from dbo.store_products where store_product_id = ?", Integer.class, storeProduct);
+        long storeProduct = jdbc.queryForObject("select store_product_id from order_items where order_id = ?", Long.class, order);
+        int stock = jdbc.queryForObject("select quantity from store_products where store_product_id = ?", Integer.class, storeProduct);
 
         var page = getAs(ALICE, "/orders/" + order);
         assertThat(page.statusCode()).isEqualTo(200);
@@ -111,7 +111,7 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         var made = multipart(ALICE, "/orders/" + order + "/return", "Sản phẩm bị lỗi khi mở hộp", 2, true, null);
         assertThat(location(made)).endsWith("/orders/" + order + "?returned");
         long id = returnOf(order);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_return_images where return_id = ?", Integer.class, id)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from order_return_images where return_id = ?", Integer.class, id)).isEqualTo(2);
         var waiting = getAs(ALICE, "/orders/" + order + "?returned");
         assertThat(waiting.body()).contains("data-return-status=\"REQUESTED\"", "Chờ quản trị viên duyệt", "Đã gửi yêu cầu trả hàng")
                 .doesNotContain("id=\"return-start\"");
@@ -134,12 +134,12 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         var work = getAs(STAFF_THUDUC, "/staff/returns");
         assertThat(work.statusCode()).isEqualTo(200);
         assertThat(work.body()).contains("Nhập lại kho", "Xử lý (không nhập kho)", "Sản phẩm bị lỗi khi mở hộp");
-        long item = jdbc.queryForObject("select return_item_id from dbo.order_return_items where return_id = ?", Long.class, id);
+        long item = jdbc.queryForObject("select return_item_id from order_return_items where return_id = ?", Long.class, id);
         var restocked = postAs(STAFF_THUDUC, "/staff/returns/items/" + item + "/restock", "note=" + enc("Còn nguyên seal"), true);
         assertThat(location(restocked)).endsWith("/staff/returns?result=restocked");
-        assertThat(jdbc.queryForObject("select quantity from dbo.store_products where store_product_id = ?", Integer.class, storeProduct))
-                .isEqualTo(stock + jdbc.queryForObject("select quantity from dbo.order_items where order_id = ?", Integer.class, order));
-        assertThat(jdbc.queryForObject("select status from dbo.order_returns where return_id = ?", String.class, id)).isEqualTo("COMPLETED");
+        assertThat(jdbc.queryForObject("select quantity from store_products where store_product_id = ?", Integer.class, storeProduct))
+                .isEqualTo(stock + jdbc.queryForObject("select quantity from order_items where order_id = ?", Integer.class, order));
+        assertThat(jdbc.queryForObject("select status from order_returns where return_id = ?", String.class, id)).isEqualTo("COMPLETED");
         assertThat(getAs(STAFF_THUDUC, "/staff/returns?result=restocked").body()).contains("Đã nhập lại kho");
         assertThat(location(postAs(STAFF_THUDUC, "/staff/returns/items/" + item + "/restock", "", true)))
                 .endsWith("refused:RETURN_ALREADY_HANDLED");
@@ -154,42 +154,42 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
 
         assertThat(getAs(BOB, url).statusCode()).as("somebody else's Order").isEqualTo(404);
         assertThat(multipart(BOB, url, "Đơn của người khác", 1, true, null).statusCode()).isIn(302, 404);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_returns where order_id = ?", Integer.class, order)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from order_returns where order_id = ?", Integer.class, order)).isZero();
         assertThat(getAs(STAFF_THUDUC, url).statusCode()).isEqualTo(403);
         assertThat(getAs(ADMIN, url).statusCode()).isEqualTo(403);
         assertThat(getAs(null, url).statusCode()).isIn(302, 401, 403);
         assertThat(multipart(ALICE, url, "Thiếu CSRF", 1, false, null).statusCode()).as("no CSRF").isEqualTo(403);
         assertThat(location(multipart(ALICE, url, "Thiếu ảnh minh chứng", 0, true, null))).endsWith(url + "?error=images");
         assertThat(location(multipart(ALICE, url, "ok", 1, true, null))).endsWith(url + "?error=reason");
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_returns where order_id = ?", Integer.class, order)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from order_returns where order_id = ?", Integer.class, order)).isZero();
 
         // forged amount / status in the form are ignored: the amount is the goods value, the status starts REQUESTED
         assertThat(location(multipart(ALICE, url, "Sản phẩm bị lỗi khi mở hộp", 1, true, "refundAmount"))).endsWith("?returned");
         long id = returnOf(order);
-        assertThat(jdbc.queryForObject("select status from dbo.order_returns where return_id = ?", String.class, id)).isEqualTo("REQUESTED");
-        assertThat(jdbc.queryForObject("select refund_amount from dbo.order_returns where return_id = ?", java.math.BigDecimal.class, id))
-                .isEqualByComparingTo(jdbc.queryForObject("select sum(subtotal) from dbo.order_items where order_id = ?", java.math.BigDecimal.class, order));
+        assertThat(jdbc.queryForObject("select status from order_returns where return_id = ?", String.class, id)).isEqualTo("REQUESTED");
+        assertThat(jdbc.queryForObject("select refund_amount from order_returns where return_id = ?", java.math.BigDecimal.class, id))
+                .isEqualByComparingTo(jdbc.queryForObject("select sum(subtotal) from order_items where order_id = ?", java.math.BigDecimal.class, order));
 
         for (String who : new String[] {STAFF_THUDUC, ALICE, BOB}) {
             assertThat(postAs(who, "/admin/returns/" + id + "/approve", "", true).statusCode()).as(who).isEqualTo(403);
             assertThat(getAs(who, "/admin/returns").statusCode()).as(who + " queue").isEqualTo(403);
         }
         assertThat(postAs(ADMIN, "/admin/returns/" + id + "/approve", "", false).statusCode()).as("no CSRF").isEqualTo(403);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ? and component = 'RETURN'",
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = 'RETURN'",
                 Integer.class, order)).isZero();
 
         assertThat(location(postAs(ADMIN, "/admin/returns/" + id + "/approve", "amount=1&status=REJECTED&orderStatus=CANCELLED", true)))
                 .endsWith("?result=approved");
-        long item = jdbc.queryForObject("select return_item_id from dbo.order_return_items where return_id = ?", Long.class, id);
+        long item = jdbc.queryForObject("select return_item_id from order_return_items where return_id = ?", Long.class, id);
         for (String who : new String[] {ALICE, ADMIN}) {
             assertThat(postAs(who, "/staff/returns/items/" + item + "/restock", "", true).statusCode()).as(who).isEqualTo(403);
         }
         assertThat(getAs(ALICE, "/staff/returns").statusCode()).isEqualTo(403);
         // Staff of another Store: refused without touching anything
         assertThat(location(postAs(STAFF_GOVAP, "/staff/returns/items/" + item + "/restock", "", true))).endsWith("result=forbidden");
-        assertThat(jdbc.queryForObject("select disposition from dbo.order_return_items where return_item_id = ?", String.class, item))
+        assertThat(jdbc.queryForObject("select disposition from order_return_items where return_item_id = ?", String.class, item))
                 .isEqualTo("PENDING");
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ? and component = 'RETURN'",
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = 'RETURN'",
                 Integer.class, order)).isEqualTo(1);
     }
 
@@ -197,13 +197,13 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
     @DisplayName("RETH-3 after 3 days the order page says so, offers no way to start, and a forced POST is refused")
     void windowOverHttp() throws Exception {
         long order = delivered();
-        jdbc.update("update dbo.order_fulfillments set completed_at = dateadd(day, -4, sysdatetime()) where order_id = ?", order);
+        jdbc.update("update order_fulfillments set completed_at = date_sub(current_timestamp(6), interval 4 day) where order_id = ?", order);
 
         var page = getAs(ALICE, "/orders/" + order);
         assertThat(page.body()).contains("id=\"return-blocked\"", "Đã quá 3 ngày").doesNotContain("id=\"return-start\"");
         assertThat(getAs(ALICE, "/orders/" + order + "/return").body()).contains("id=\"return-blocked\"").doesNotContain("id=\"return-form\"");
         assertThat(location(multipart(ALICE, "/orders/" + order + "/return", "Quá hạn nhưng vẫn gửi", 1, true, null)))
                 .endsWith("/return?error=refused");
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_returns where order_id = ?", Integer.class, order)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from order_returns where order_id = ?", Integer.class, order)).isZero();
     }
 }

@@ -30,7 +30,7 @@ class Phase12HistoryHardeningDatabaseIntegrationTest extends V3RegressionTestSup
     @ParameterizedTest @ValueSource(strings = {"PREPARING", "PACKED", "SHIPPING", "COMPLETED", "READY_FOR_PICKUP", "PAID_ONLINE"})
     void cancellationRejectsPreparingAndLaterAndPaidOrdersWithoutAnyWrite(String stage) throws Exception {
         // DEC-19: paid ONLINE before PREPARING is cancellable with full simulated refund.
-        if(stage.equals("PAID_ONLINE")){long id=single(FulfillmentType.DELIVERY,PaymentMethod.ONLINE,true);cancel(id);assertThat(data.orderStatus(id)).isEqualTo("CANCELLED");assertThat(data.paymentStatus(id)).isEqualTo("REFUNDED");assertThat(count("select count(*) from dbo.payments where order_id=? and refund_status='SIMULATED_REFUNDED' and refund_amount=amount",id)).isEqualTo(1);}
+        if(stage.equals("PAID_ONLINE")){long id=single(FulfillmentType.DELIVERY,PaymentMethod.ONLINE,true);cancel(id);assertThat(data.orderStatus(id)).isEqualTo("CANCELLED");assertThat(data.paymentStatus(id)).isEqualTo("REFUNDED");assertThat(count("select count(*) from payments where order_id=? and refund_status='SIMULATED_REFUNDED' and refund_amount=amount",id)).isEqualTo(1);}
         else {long id=stage.equals("READY_FOR_PICKUP")?pickup(PaymentMethod.PAY_AT_STORE,false):cod();toStage(id,OrderFulfillmentStatus.valueOf(stage));unchanged(id,()->cancel(id),RuntimeException.class);}
     }
 
@@ -41,7 +41,7 @@ class Phase12HistoryHardeningDatabaseIntegrationTest extends V3RegressionTestSup
 
     @Test
     void inactiveCustomerCannotCancelUsingAnAlreadyIssuedJwt() throws Exception {
-        long id=online();String token=cookie(ALICE);jdbc.update("update dbo.users set status='INACTIVE' where email=?",ALICE);var before=state(id);assertThat(send("POST","/orders/"+id+"/cancel","","Cookie",token).statusCode()).isIn(302,403);assertThat(state(id)).isEqualTo(before);
+        long id=online();String token=cookie(ALICE);jdbc.update("update users set status='INACTIVE' where email=?",ALICE);var before=state(id);assertThat(send("POST","/orders/"+id+"/cancel","","Cookie",token).statusCode()).isIn(302,403);assertThat(state(id)).isEqualTo(before);
     }
 
     @ParameterizedTest @ValueSource(strings={"PAYMENT_FLUSH","FIRST_RESTORE","HISTORY_FLUSH","OUTER_TRANSACTION"})
@@ -61,27 +61,27 @@ class Phase12HistoryHardeningDatabaseIntegrationTest extends V3RegressionTestSup
 
     @Test
     void cancellationAfterStoreIsInactiveStillRestoresTheOriginalStockAndPreservesHistory() throws Exception {
-        long id=online();var before=state(id).get("order_items");jdbc.update("update dbo.stores set status='INACTIVE' where store_id=?",data.storeId("OS-THUDUC"));cancel(id);assertThat(data.orderStatus(id)).isEqualTo("CANCELLED");assertThat(data.cancelRestores(id)).isEqualTo(1);assertThat(state(id).get("order_items")).isEqualTo(before);
+        long id=online();var before=state(id).get("order_items");jdbc.update("update stores set status='INACTIVE' where store_id=?",data.storeId("OS-THUDUC"));cancel(id);assertThat(data.orderStatus(id)).isEqualTo("CANCELLED");assertThat(data.cancelRestores(id)).isEqualTo(1);assertThat(state(id).get("order_items")).isEqualTo(before);
     }
 
     @Test
     void inconsistentSuccessfulReceiptBlocksCustomerCancellationAtomically() throws Exception {
-        long id=online();jdbc.update("update dbo.payments set status='SUCCESS',paid_at=sysdatetime() where order_id=?",id);cancel(id);assertThat(data.cancelRestores(id)).isEqualTo(1);assertThat(data.paymentStatus(id)).isEqualTo("REFUNDED");assertThat(count("select count(*) from dbo.payments where order_id=? and refund_status='SIMULATED_REFUNDED'",id)).isEqualTo(1);
+        long id=online();jdbc.update("update payments set status='SUCCESS',paid_at=current_timestamp(6) where order_id=?",id);cancel(id);assertThat(data.cancelRestores(id)).isEqualTo(1);assertThat(data.paymentStatus(id)).isEqualTo("REFUNDED");assertThat(count("select count(*) from payments where order_id=? and refund_status='SIMULATED_REFUNDED'",id)).isEqualTo(1);
     }
 
     @Test
     void stockOverflowRejectsCancellationAndRollsBackClosedPendingAttempt() throws Exception {
-        long id=online();jdbc.update("update dbo.store_products set quantity=2147483647 where store_product_id=?",data.storeProduct(SERUM,"OS-THUDUC"));unchanged(id,()->cancel(id),BadRequestException.class);assertThat(data.payment(data.attemptId(id))).containsEntry("status","PENDING");
+        long id=online();jdbc.update("update store_products set quantity=2147483647 where store_product_id=?",data.storeProduct(SERUM,"OS-THUDUC"));unchanged(id,()->cancel(id),BadRequestException.class);assertThat(data.payment(data.attemptId(id))).containsEntry("status","PENDING");
     }
 
     @Test
     void internalCancellationPrimitivesRequireAnExistingTransaction() throws Exception {
-        long id=online();var o=jdbc.queryForObject("select order_id from dbo.orders where order_id=?",Long.class,id);assertThat(o).isEqualTo(id);assertThatThrownBy(()->paymentService.closePendingForCustomerCancellation(new Order())).isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);assertThatThrownBy(()->inventory.restoreForCancelledOrder(new Order())).isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
+        long id=online();var o=jdbc.queryForObject("select order_id from orders where order_id=?",Long.class,id);assertThat(o).isEqualTo(id);assertThatThrownBy(()->paymentService.closePendingForCustomerCancellation(new Order())).isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);assertThatThrownBy(()->inventory.restoreForCancelledOrder(new Order())).isInstanceOf(org.springframework.transaction.IllegalTransactionStateException.class);
     }
 
     @Test
     void concurrentCancellationsOfMultiItemOrdersWithOppositeItemOrderRestoreEverySnapshotExactlyOnce() throws Exception {
-        data.isolate(SERUM,"OS-THUDUC",20);data.isolate(SHAMPOO,"OS-THUDUC",20);long a=line(ALICE,SERUM,1,true),b=line(ALICE,SHAMPOO,1,false);long first=place(List.of(a,b)).orders().getFirst().orderId();a=line(ALICE,SHAMPOO,1,true);b=line(ALICE,SERUM,1,false);long second=place(List.of(a,b)).orders().getFirst().orderId();var r=race(()->{cancel(first);return null;},()->{cancel(second);return null;});assertThat(r).containsOnly("ok");assertThat(data.cancelRestores(first)).isEqualTo(2);assertThat(data.cancelRestores(second)).isEqualTo(2);assertThat(jdbc.queryForList("select quantity from dbo.store_products where store_product_id in (?,?)",Integer.class,data.storeProduct(SERUM,"OS-THUDUC"),data.storeProduct(SHAMPOO,"OS-THUDUC"))).containsOnly(20);
+        data.isolate(SERUM,"OS-THUDUC",20);data.isolate(SHAMPOO,"OS-THUDUC",20);long a=line(ALICE,SERUM,1,true),b=line(ALICE,SHAMPOO,1,false);long first=place(List.of(a,b)).orders().getFirst().orderId();a=line(ALICE,SHAMPOO,1,true);b=line(ALICE,SERUM,1,false);long second=place(List.of(a,b)).orders().getFirst().orderId();var r=race(()->{cancel(first);return null;},()->{cancel(second);return null;});assertThat(r).containsOnly("ok");assertThat(data.cancelRestores(first)).isEqualTo(2);assertThat(data.cancelRestores(second)).isEqualTo(2);assertThat(jdbc.queryForList("select quantity from store_products where store_product_id in (?,?)",Integer.class,data.storeProduct(SERUM,"OS-THUDUC"),data.storeProduct(SHAMPOO,"OS-THUDUC"))).containsOnly(20);
     }
 
     @Test
@@ -91,16 +91,16 @@ class Phase12HistoryHardeningDatabaseIntegrationTest extends V3RegressionTestSup
 
     @Test
     void cancellingDifferentStoreCanCommitWhileFirstCancellationTransactionRemainsOpen() throws Exception {
-        long first=cod();long second=data.payAtStorePickup("OS-GOVAP",SHAMPOO,1);holdWhileIndependent(()->cancel(first),()->{cancel(second);assertThat(jdbc.queryForObject("select order_status from dbo.orders where order_id=?",String.class,second)).isEqualTo("CANCELLED");});assertThat(data.cancelRestores(first)).isEqualTo(1);assertThat(data.cancelRestores(second)).isEqualTo(1);
+        long first=cod();long second=data.payAtStorePickup("OS-GOVAP",SHAMPOO,1);holdWhileIndependent(()->cancel(first),()->{cancel(second);assertThat(jdbc.queryForObject("select order_status from orders where order_id=?",String.class,second)).isEqualTo("CANCELLED");});assertThat(data.cancelRestores(first)).isEqualTo(1);assertThat(data.cancelRestores(second)).isEqualTo(1);
     }
 
     @Test
     void existingSqlDataHasCompleteTimelinesConservedStockAndNoDuplicateOrderMovements() throws Exception {
-        assertThat(count("select count(*) from dbo.orders o where not exists (select 1 from dbo.order_status_history h where h.order_id=o.order_id)")).isZero();assertThat(count("select count(*) from dbo.store_products where quantity<0 or reserved_quantity<0 or reserved_quantity>quantity")).isZero();assertThat(count("select count(*) from (select reference_order_id,store_product_id,type from dbo.inventory_movements where type in ('ORDER','CANCEL_ORDER') group by reference_order_id,store_product_id,type having count(*)>1) d")).isZero();assertThat(count("select count(*) from dbo.order_items oi left join dbo.order_fulfillments f on f.fulfillment_id=oi.fulfillment_id where f.fulfillment_id is null or f.order_id<>oi.order_id")).isZero();
+        assertThat(count("select count(*) from orders o where not exists (select 1 from order_status_history h where h.order_id=o.order_id)")).isZero();assertThat(count("select count(*) from store_products where quantity<0 or reserved_quantity<0 or reserved_quantity>quantity")).isZero();assertThat(count("select count(*) from (select reference_order_id,store_product_id,type from inventory_movements where type in ('ORDER','CANCEL_ORDER') group by reference_order_id,store_product_id,type having count(*)>1) d")).isZero();assertThat(count("select count(*) from order_items oi left join order_fulfillments f on f.fulfillment_id=oi.fulfillment_id where f.fulfillment_id is null or f.order_id<>oi.order_id")).isZero();
     }
 
     @Test
     void adminStockEditMustLockBeforeLoadingQuantityToPreserveConcurrentMovementLedger() throws Exception {
-        long l=selected(20,1);long sp=data.storeProduct(SERUM,"OS-THUDUC");long start=count("select coalesce(max(movement_id),0) from dbo.inventory_movements");var req=new StoreProductRequest();req.setPrice(new BigDecimal("129000"));req.setStatus(ActiveStatus.ACTIVE);req.setQuantity(29);var r=race(()->stockService.updateStoreProduct(sp,req,ADMIN),()->{inventory.adjustStock(sp,24,ADMIN,"Concurrent inventory count");return null;});assertThat(r).containsOnly("ok");var rows=jdbc.queryForList("select * from dbo.inventory_movements where store_product_id=? and movement_id>? order by movement_id",sp,start);assertThat(rows).hasSize(2);assertThat(rows.get(0).get("quantity_before")).isEqualTo(20);assertThat(rows.get(1).get("quantity_before")).isEqualTo(rows.get(0).get("quantity_after"));assertThat(jdbc.queryForObject("select quantity from dbo.store_products where store_product_id=?",Integer.class,sp)).isEqualTo(rows.get(1).get("quantity_after"));
+        long l=selected(20,1);long sp=data.storeProduct(SERUM,"OS-THUDUC");long start=count("select coalesce(max(movement_id),0) from inventory_movements");var req=new StoreProductRequest();req.setPrice(new BigDecimal("129000"));req.setStatus(ActiveStatus.ACTIVE);req.setQuantity(29);var r=race(()->stockService.updateStoreProduct(sp,req,ADMIN),()->{inventory.adjustStock(sp,24,ADMIN,"Concurrent inventory count");return null;});assertThat(r).containsOnly("ok");var rows=jdbc.queryForList("select * from inventory_movements where store_product_id=? and movement_id>? order by movement_id",sp,start);assertThat(rows).hasSize(2);assertThat(rows.get(0).get("quantity_before")).isEqualTo(20);assertThat(rows.get(1).get("quantity_before")).isEqualTo(rows.get(0).get("quantity_after"));assertThat(jdbc.queryForObject("select quantity from store_products where store_product_id=?",Integer.class,sp)).isEqualTo(rows.get(1).get("quantity_after"));
     }
 }

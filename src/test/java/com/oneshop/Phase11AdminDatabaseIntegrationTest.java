@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.*;
 
-/** Unconditional Phase 11 acceptance on real production HTTP/JWT/CSRF/JPA and seeded SQL Server. */
+/** Unconditional Phase 11 acceptance on real production HTTP/JWT/CSRF/JPA and seeded MySQL. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"app.jwt.secret=test-only-secret-test-only-secret-1234567890","oneshop.checkout.online-enabled=true","oneshop.payment.timeout-worker-enabled=false"})
 @ActiveProfiles("dev")
@@ -65,25 +65,25 @@ class Phase11AdminDatabaseIntegrationTest {
             String key = IDS.get(table);
             Set<Long> originalIds = new HashSet<>();
             remembered.forEach(r -> originalIds.add(((Number) r.get(key)).longValue()));
-            for (long id : jdbc.queryForList("select " + key + " from dbo." + table, Long.class)) {
-                if (!originalIds.contains(id)) jdbc.update("delete from dbo." + table + " where " + key + "=?", id);
+            for (long id : jdbc.queryForList("select " + key + " from " + table, Long.class)) {
+                if (!originalIds.contains(id)) jdbc.update("delete from " + table + " where " + key + "=?", id);
             }
             for (var row : remembered) {
-                var columns = row.keySet().stream().filter(k -> !k.equals(key)).toList();
+                var columns = row.keySet().stream().filter(k -> !k.equals(key) && !Set.of("active_user_id", "legacy_user_id", "legacy_product_id").contains(k)).toList();
                 List<Object> args = new ArrayList<>();
                 columns.forEach(k -> args.add(row.get(k))); args.add(row.get(key));
-                jdbc.update("update dbo." + table + " set " + String.join(",",
+                jdbc.update("update " + table + " set " + String.join(",",
                         columns.stream().map(k -> k + "=?").toList()) + " where " + key + "=?", args.toArray());
             }
         }
         IDS.keySet().forEach(t -> assertThat(rows(t).equals(baseline.get(t))).as("exact fixture cleanup: " + t).isTrue());
         assertThat(scenario.snapshot().equals(business)).as("exact order/stock/cart cleanup").isTrue();
     }
-    private List<Map<String, Object>> rows(String table) { return jdbc.queryForList("select * from dbo." + table + " order by 1"); }
+    private List<Map<String, Object>> rows(String table) { return jdbc.queryForList("select * from " + table + " order by 1"); }
     private long scalar(String sql, Object... args) { return jdbc.queryForObject(sql, Long.class, args); }
-    private long user(String email) { return scalar("select user_id from dbo.users where email=?", email); }
-    private long stock(long store) { return scalar("select min(store_product_id) from dbo.store_products where store_id=?", store); }
-    private long assignment() { return scalar("select assignment_id from dbo.staff_store_assignments where user_id=? and store_id=1", user(STAFF)); }
+    private long user(String email) { return scalar("select user_id from users where email=?", email); }
+    private long stock(long store) { return scalar("select min(store_product_id) from store_products where store_id=?", store); }
+    private long assignment() { return scalar("select assignment_id from staff_store_assignments where user_id=? and store_id=1", user(STAFF)); }
     private String admin() throws Exception { return scenario.account(ADMIN); }
     private String page(String path) throws Exception {
         var response = scenario.get(path, admin());
@@ -103,11 +103,11 @@ class Phase11AdminDatabaseIntegrationTest {
     }
     private List<Long> orderIds(Long store) {
         return store == null
-                ? jdbc.queryForList("select order_id from dbo.orders order by created_at desc,order_id desc", Long.class)
-                : jdbc.queryForList("select order_id from dbo.orders where exists(select 1 from dbo.order_fulfillments f where f.order_id=orders.order_id and f.store_id=?) or (store_id=? and not exists(select 1 from dbo.order_fulfillments f where f.order_id=orders.order_id)) order by created_at desc,order_id desc", Long.class, store,store);
+                ? jdbc.queryForList("select order_id from orders order by created_at desc,order_id desc", Long.class)
+                : jdbc.queryForList("select order_id from orders where exists(select 1 from order_fulfillments f where f.order_id=orders.order_id and f.store_id=?) or (store_id=? and not exists(select 1 from order_fulfillments f where f.order_id=orders.order_id)) order by created_at desc,order_id desc", Long.class, store,store);
     }
     private String storeForm(long id, String status) {
-        var s = jdbc.queryForMap("select * from dbo.stores where store_id=?", id);
+        var s = jdbc.queryForMap("select * from stores where store_id=?", id);
         return "code=" + Phase9IntegrationScenario.enc((String) s.get("code")) + "&name=" + Phase9IntegrationScenario.enc((String) s.get("name"))
                 + "&address=" + Phase9IntegrationScenario.enc((String) s.get("address"))
                 + "&provinceCity=" + Phase9IntegrationScenario.enc((String) s.get("province_city"))
@@ -115,7 +115,7 @@ class Phase11AdminDatabaseIntegrationTest {
                 + "&phone=0912345678&openingHours=08%3A00-21%3A00&deliveryEnabled=true&pickupEnabled=true&status=" + status;
     }
     private String userForm(long id, String role, String status) {
-        var u = jdbc.queryForMap("select email,full_name from dbo.users where user_id=?", id);
+        var u = jdbc.queryForMap("select email,full_name from users where user_id=?", id);
         return "email=" + Phase9IntegrationScenario.enc((String) u.get("email"))
                 + "&fullName=" + Phase9IntegrationScenario.enc((String) u.get("full_name"))
                 + "&phone=0912345678&role=" + role + "&status=" + status;
@@ -131,7 +131,7 @@ class Phase11AdminDatabaseIntegrationTest {
     @Test void customerAndStaffCannotWriteAdminAndNoBusinessRowsChange() throws Exception {
         var before = scenario.snapshot();
         var scope = scenario.scope();
-        long review = scalar("select min(review_id) from dbo.reviews");
+        long review = scalar("select min(review_id) from reviews");
         for (String email : List.of(CUSTOMER, STAFF)) {
             String cookie = scenario.account(email);
             for (String path : List.of("/admin/users/" + user(STAFF), "/admin/staff-assignments",
@@ -173,23 +173,23 @@ class Phase11AdminDatabaseIntegrationTest {
         String code = "P11-" + UUID.randomUUID().toString().substring(0, 12);
         assertThat(post("/admin/stores", "code=" + code + "&name=Phase11+Store&address=11+Street&provinceCity=HCM&area=ThuDuc"
                 + "&phone=0912345678&openingHours=08%3A00-21%3A00&deliveryEnabled=true&pickupEnabled=true&status=ACTIVE").statusCode()).isEqualTo(302);
-        long id = scalar("select store_id from dbo.stores where code=?", code);
+        long id = scalar("select store_id from stores where code=?", code);
         assertThat(post("/admin/stores/" + id, storeForm(id, "INACTIVE")).statusCode()).isEqualTo(302);
-        var s = jdbc.queryForMap("select * from dbo.stores where store_id=?", id);
+        var s = jdbc.queryForMap("select * from stores where store_id=?", id);
         assertThat(s.get("status")).isEqualTo("INACTIVE"); assertThat(s.get("opening_hours")).isEqualTo("08:00-21:00");
         assertThat(page("/admin/stores")).contains("Phase11 Store");
     }
     @Test void assignmentRevocationAndReactivationAffectTheSameOldJwtImmediately() throws Exception {
         String staff = scenario.account(STAFF); long id = assignment();
-        var assignedAt = jdbc.queryForObject("select assigned_at from dbo.staff_store_assignments where assignment_id=?", Object.class, id);
+        var assignedAt = jdbc.queryForObject("select assigned_at from staff_store_assignments where assignment_id=?", Object.class, id);
         assertThat(scenario.get("/staff/orders", staff).statusCode()).isEqualTo(200);
         assertThat(post("/admin/staff-assignments/" + id + "/status", "status=INACTIVE").statusCode()).isEqualTo(302);
         assertThat(scenario.get("/staff/orders", staff).statusCode()).isEqualTo(403);
         assertThat(post("/admin/staff-assignments", "userId=" + user(STAFF) + "&storeId=1&status=ACTIVE").statusCode()).isEqualTo(302);
         assertThat(scenario.get("/staff/orders", staff).statusCode()).isEqualTo(200);
         assertThat(assignment()).isEqualTo(id);
-        assertThat(jdbc.queryForObject("select assigned_at from dbo.staff_store_assignments where assignment_id=?", Object.class, id)).isEqualTo(assignedAt);
-        assertThat(scalar("select count(*) from dbo.staff_store_assignments where user_id=? and store_id=1", user(STAFF))).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select assigned_at from staff_store_assignments where assignment_id=?", Object.class, id)).isEqualTo(assignedAt);
+        assertThat(scalar("select count(*) from staff_store_assignments where user_id=? and store_id=1", user(STAFF))).isEqualTo(1);
     }
     @Test void aStaffWorksAtOneStoreAndTheBrowserSelectorIsNotTrusted() throws Exception {
         String staff = scenario.account(STAFF); long id = assignment();
@@ -197,7 +197,7 @@ class Phase11AdminDatabaseIntegrationTest {
         var before = rows("staff_store_assignments");
         assertThat(post("/admin/staff-assignments", "userId=" + user(STAFF) + "&storeId=2&status=ACTIVE").statusCode()).isEqualTo(200);
         assertThat(rows("staff_store_assignments").equals(before)).isTrue();
-        assertThat(scalar("select count(*) from dbo.staff_store_assignments where user_id=? and status='ACTIVE'", user(STAFF))).isEqualTo(1);
+        assertThat(scalar("select count(*) from staff_store_assignments where user_id=? and status='ACTIVE'", user(STAFF))).isEqualTo(1);
         // a forged Store in the query string or cookie never widens the scope
         var html = scenario.get("/staff/stock?storeId=5&store_id=2", staff + "; ONESHOP_STORE=5").body();
         assertThat(ids(html, "data-store-id")).contains(1L).doesNotContain(2L, 5L);
@@ -207,22 +207,22 @@ class Phase11AdminDatabaseIntegrationTest {
     }
     @Test void adminTransferMovesTheStaffToTheOtherStoreInOneStep() throws Exception {
         String staff = scenario.account(STAFF); long id = assignment();
-        var original = jdbc.queryForMap("select * from dbo.staff_store_assignments where assignment_id=?", id);
+        var original = jdbc.queryForMap("select * from staff_store_assignments where assignment_id=?", id);
         try {
             assertThat(post("/admin/staff-assignments/transfer", "userId=" + user(STAFF) + "&storeId=2").statusCode()).isEqualTo(302);
-            assertThat(scalar("select count(*) from dbo.staff_store_assignments where user_id=? and status='ACTIVE'", user(STAFF))).isEqualTo(1);
-            assertThat(scalar("select store_id from dbo.staff_store_assignments where user_id=? and status='ACTIVE'", user(STAFF))).isEqualTo(2);
+            assertThat(scalar("select count(*) from staff_store_assignments where user_id=? and status='ACTIVE'", user(STAFF))).isEqualTo(1);
+            assertThat(scalar("select store_id from staff_store_assignments where user_id=? and status='ACTIVE'", user(STAFF))).isEqualTo(2);
             var html = scenario.get("/staff/stock?storeId=1", staff + "; ONESHOP_STORE=1").body();
             assertThat(ids(html, "data-store-id")).contains(2L).doesNotContain(1L);
             // transferring to the Store the Staff already works at is refused
             assertThat(post("/admin/staff-assignments/transfer", "userId=" + user(STAFF) + "&storeId=2").statusCode()).isEqualTo(200);
         } finally {
             // the transfer removes the old workplace row; put the original fixture row back exactly
-            jdbc.update("delete from dbo.staff_store_assignments where user_id=?", user(STAFF));
-            var columns = new ArrayList<>(original.keySet());
-            jdbc.update("SET IDENTITY_INSERT dbo.staff_store_assignments ON; insert into dbo.staff_store_assignments("
+            jdbc.update("delete from staff_store_assignments where user_id=?", user(STAFF));
+            var columns = List.of("assignment_id", "user_id", "store_id", "status", "assigned_at");
+            jdbc.update("insert into staff_store_assignments("
                     + String.join(",", columns) + ") values (" + String.join(",", columns.stream().map(c -> "?").toList())
-                    + "); SET IDENTITY_INSERT dbo.staff_store_assignments OFF", columns.stream().map(original::get).toArray());
+                    + ")", columns.stream().map(original::get).toArray());
         }
     }
     @Test void assignmentsRejectCustomerAdminInactiveStaffAndInactiveStore() throws Exception {
@@ -241,7 +241,7 @@ class Phase11AdminDatabaseIntegrationTest {
         String password = "Phase11@123";
         assertThat(post("/admin/users", "email=" + email + "&fullName=Phase11+Staff&phone=0912345678&role=STAFF&status=ACTIVE&password=" + password).statusCode()).isEqualTo(302);
         long id = user(email);
-        String hash = jdbc.queryForObject("select password_hash from dbo.users where user_id=?", String.class, id);
+        String hash = jdbc.queryForObject("select password_hash from users where user_id=?", String.class, id);
         assertThat(encoder.matches(password, hash)).isTrue();
         assertThat(page("/admin/users/" + id + "/edit")).contains(email).doesNotContain(password, hash, "name=\"password\"");
         assertThat(page("/admin/users?role=STAFF")).doesNotContain(hash, password);
@@ -260,7 +260,7 @@ class Phase11AdminDatabaseIntegrationTest {
         String staffCookie = scenario.account(STAFF); long staff = user(STAFF);
         assertThat(post("/admin/users/" + staff, userForm(staff, "CUSTOMER", "ACTIVE")).statusCode()).isEqualTo(302);
         assertThat(scenario.get("/staff/orders", staffCookie).statusCode()).isEqualTo(403);
-        assertThat(scalar("select count(*) from dbo.staff_store_assignments where user_id=? and status='ACTIVE'", staff)).isZero();
+        assertThat(scalar("select count(*) from staff_store_assignments where user_id=? and status='ACTIVE'", staff)).isZero();
         assertThat(post("/admin/users/" + staff, userForm(staff, "STAFF", "ACTIVE")).statusCode()).isEqualTo(302);
         assertThat(scenario.get("/staff/orders", staffCookie).statusCode()).isEqualTo(403);
         assertThat(post("/admin/staff-assignments/" + assignment() + "/status", "status=ACTIVE").statusCode()).isEqualTo(302);
@@ -279,14 +279,14 @@ class Phase11AdminDatabaseIntegrationTest {
     }
     @Test void inventoryUsesExistingExactStockQueryAndFiltersEveryStoreIncludingInactive() throws Exception {
         for (long store : List.of(1L, 2L, 4L, 5L)) {
-            var expected = jdbc.queryForList("select sp.store_product_id from dbo.store_products sp join dbo.stores s on s.store_id=sp.store_id"
-                    + " join dbo.products p on p.product_id=sp.product_id where sp.store_id=? order by s.name,p.name,sp.store_product_id", Long.class, store);
+            var expected = jdbc.queryForList("select sp.store_product_id from store_products sp join stores s on s.store_id=sp.store_id"
+                    + " join products p on p.product_id=sp.product_id where sp.store_id=? order by s.name,p.name,sp.store_product_id", Long.class, store);
             String html = page("/admin/inventory?storeId=" + store);
             assertThat(ids(html, "data-store-product-id")).containsExactlyElementsOf(expected.stream().limit(20).toList());
             assertThat(html).contains("id=\"stock-count\">" + expected.size() + "</strong>");
             for (long id : expected.stream().limit(20).toList()) {
                 String row = html.substring(html.indexOf("data-store-product-id=\"" + id + "\"")); row = row.substring(0, row.indexOf("</tr>"));
-                int quantity = jdbc.queryForObject("select quantity from dbo.store_products where store_product_id=?", Integer.class, id);
+                int quantity = jdbc.queryForObject("select quantity from store_products where store_product_id=?", Integer.class, id);
                 assertThat(row).contains("data-field=\"exact-quantity\">" + quantity + "</td>");
             }
         }
@@ -305,7 +305,7 @@ class Phase11AdminDatabaseIntegrationTest {
         for (long id : orderIds(null)) {
             String html = page("/admin/orders/" + id);
             assertThat(html).contains("Lịch sử trạng thái", "Sản phẩm đã đặt", "Checkout #").doesNotContain("id=\"pickup-code\"");
-            for (String name : jdbc.queryForList("select product_name from dbo.order_items where order_id=?", String.class, id)) assertThat(org.springframework.web.util.HtmlUtils.htmlUnescape(html)).contains(name);
+            for (String name : jdbc.queryForList("select product_name from order_items where order_id=?", String.class, id)) assertThat(org.springframework.web.util.HtmlUtils.htmlUnescape(html)).contains(name);
         }
         assertThat(scenario.get("/admin/orders/99999999", admin()).statusCode()).isEqualTo(404);
         assertThat(page("/admin/orders?storeId=99999999")).contains("id=\"order-count\">0</strong>");
@@ -313,13 +313,13 @@ class Phase11AdminDatabaseIntegrationTest {
     }
     @Test void orderStockUserAssignmentReviewPaginationKeepsFiltersAndStableTotals() throws Exception {
         for (int i = 0; i < 23; i++) {
-            jdbc.update("insert into dbo.orders(checkout_id,user_id,store_id,fulfillment_type,payment_method,payment_status,order_status,"
+            jdbc.update("insert into orders(checkout_id,user_id,store_id,fulfillment_type,payment_method,payment_status,order_status,"
                     + "receiver_name,receiver_phone,shipping_address,total_amount)"
-                    + " select top 1 checkout_id,user_id,1,'DELIVERY','COD','UNPAID','CONFIRMED',receiver_name,receiver_phone,'11 Pagination Street',total_amount from dbo.orders order by order_id");
-            long p = jdbc.queryForObject("insert into dbo.products(sku,name,category_id,brand_id,status) output inserted.product_id"
-                    + " select top 1 ?,?,category_id,brand_id,'ACTIVE' from dbo.products order by product_id", Long.class, "P11-" + UUID.randomUUID(), "Phase11 pagination " + i);
-            jdbc.update("insert into dbo.store_products(store_id,product_id,price,quantity,status) values(1,?,1000,7,'ACTIVE')", p);
-            jdbc.update("insert into dbo.reviews(user_id,product_id,rating,comment,status) values(?,?,5,'Phase11 pagination','ACTIVE')", user(CUSTOMER), p);
+                    + " select checkout_id,user_id,1,'DELIVERY','COD','UNPAID','CONFIRMED',receiver_name,receiver_phone,'11 Pagination Street',total_amount from orders order by order_id limit 1");
+            long p = MySqlFixtures.insert(jdbc, "insert into products(sku,name,category_id,brand_id,status)"
+                    + " select ?,?,category_id,brand_id,'ACTIVE' from products order by product_id limit 1", "P11-" + UUID.randomUUID(), "Phase11 pagination " + i);
+            jdbc.update("insert into store_products(store_id,product_id,price,quantity,status) values(1,?,1000,7,'ACTIVE')", p);
+            jdbc.update("insert into reviews(user_id,product_id,rating,comment,status) values(?,?,5,'Phase11 pagination','ACTIVE')", user(CUSTOMER), p);
             var u = asAdmin(() -> users.create(new AdminUserRequest("p11." + UUID.randomUUID() + "@example.com", null, "Phase11 Staff", "", RoleName.STAFF, ActiveStatus.ACTIVE, "Phase11@123")));
             asAdmin(() -> assignments.assign(new StaffAssignmentRequest(u.id(), 1L, ActiveStatus.ACTIVE)));
         }
@@ -334,12 +334,12 @@ class Phase11AdminDatabaseIntegrationTest {
         assertThat(asAdmin(() -> users.getUsers(RoleName.STAFF, 0)).getTotalElements()).isGreaterThan(23);
     }
     @Test void reviewManagementOnlyChangesVisibilityAndEscapesContent() throws Exception {
-        long id = scalar("select min(review_id) from dbo.reviews");
-        var before = jdbc.queryForMap("select * from dbo.reviews where review_id=?", id);
-        jdbc.update("update dbo.reviews set comment=? where review_id=?", "<script>alert('review')</script>", id);
+        long id = scalar("select min(review_id) from reviews");
+        var before = jdbc.queryForMap("select * from reviews where review_id=?", id);
+        jdbc.update("update reviews set comment=? where review_id=?", "<script>alert('review')</script>", id);
         assertThat(page("/admin/reviews")).contains("&lt;script&gt;").doesNotContain("<script>alert");
         assertThat(post("/admin/reviews/" + id + "/status", "status=HIDDEN").statusCode()).isEqualTo(302);
-        var after = jdbc.queryForMap("select * from dbo.reviews where review_id=?", id);
+        var after = jdbc.queryForMap("select * from reviews where review_id=?", id);
         assertThat(after.get("status")).isEqualTo("HIDDEN");
         for (String key : List.of("user_id", "product_id", "rating", "created_at")) assertThat(after.get(key)).isEqualTo(before.get(key));
         assertThat(post("/admin/reviews/" + id + "/status", "status=ACTIVE").statusCode()).isEqualTo(302);
@@ -348,19 +348,19 @@ class Phase11AdminDatabaseIntegrationTest {
     }
     @Test void overviewMatchesIndependentSqlForEveryStoreIncludingInactive() throws Exception {
         var result = asAdmin(() -> operations.getOverview(null));
-        assertThat(result).hasSize((int) scalar("select count(*) from dbo.stores"));
+        assertThat(result).hasSize((int) scalar("select count(*) from stores"));
         for (var row : result) {
             long id = row.store().id();
-            assertThat(row.totalOrders()).isEqualTo(scalar("select count(*) from dbo.orders o where (exists(select 1 from dbo.order_fulfillments f where f.order_id=o.order_id and f.store_id=?) or (o.store_id=? and not exists(select 1 from dbo.order_fulfillments f where f.order_id=o.order_id)))", id,id));
+            assertThat(row.totalOrders()).isEqualTo(scalar("select count(*) from orders o where (exists(select 1 from order_fulfillments f where f.order_id=o.order_id and f.store_id=?) or (o.store_id=? and not exists(select 1 from order_fulfillments f where f.order_id=o.order_id)))", id,id));
             // "Cần Admin xử lý": NEEDS_ATTENTION, or ONLINE overdue while still PENDING_PAYMENT, or a collected payment whose simulated refund is open
-            assertThat(row.attentionOrders()).isEqualTo(scalar("select count(*) from dbo.orders o where (exists(select 1 from dbo.order_fulfillments f where f.order_id=o.order_id and f.store_id=?) or (o.store_id=? and not exists(select 1 from dbo.order_fulfillments f where f.order_id=o.order_id))) and (o.order_status='NEEDS_ATTENTION' or (o.payment_method='ONLINE' and ((o.order_status='PENDING_PAYMENT' and o.created_at<=?) or exists(select 1 from dbo.payments p where p.order_id=o.order_id and p.status='SUCCESS' and p.refund_status in ('SIMULATION_FAILED','PENDING_SIMULATION')))))", id, id, java.time.LocalDateTime.now().minusMinutes(15)));
-            assertThat(row.completedOrders()).isEqualTo(scalar("select count(*) from dbo.orders o where (exists(select 1 from dbo.order_fulfillments f where f.order_id=o.order_id and f.store_id=?) or (o.store_id=? and not exists(select 1 from dbo.order_fulfillments f where f.order_id=o.order_id))) and order_status='COMPLETED'", id,id));
-            assertThat(row.cancelledOrders()).isEqualTo(scalar("select count(*) from dbo.orders o where (exists(select 1 from dbo.order_fulfillments f where f.order_id=o.order_id and f.store_id=?) or (o.store_id=? and not exists(select 1 from dbo.order_fulfillments f where f.order_id=o.order_id))) and order_status='CANCELLED'", id,id));
-            assertThat(row.stockRows()).isEqualTo(scalar("select count(*) from dbo.store_products where store_id=?", id));
-            assertThat(row.lowStockRows()).isEqualTo(scalar("select count(*) from dbo.store_products where store_id=? and status='ACTIVE' and quantity between 1 and 5", id));
-            assertThat(row.outOfStockRows()).isEqualTo(scalar("select count(*) from dbo.store_products where store_id=? and status='ACTIVE' and quantity=0", id));
-            assertThat(row.assignedStaff()).isEqualTo(scalar("select count(*) from dbo.staff_store_assignments a join dbo.users u on u.user_id=a.user_id join dbo.roles r on r.role_id=u.role_id"
-                    + " join dbo.stores s on s.store_id=a.store_id where a.store_id=? and a.status='ACTIVE' and u.status='ACTIVE' and r.name='STAFF' and s.status='ACTIVE'", id));
+            assertThat(row.attentionOrders()).isEqualTo(scalar("select count(*) from orders o where (exists(select 1 from order_fulfillments f where f.order_id=o.order_id and f.store_id=?) or (o.store_id=? and not exists(select 1 from order_fulfillments f where f.order_id=o.order_id))) and (o.order_status='NEEDS_ATTENTION' or (o.payment_method='ONLINE' and ((o.order_status='PENDING_PAYMENT' and o.created_at<=?) or exists(select 1 from payments p where p.order_id=o.order_id and p.status='SUCCESS' and p.refund_status in ('SIMULATION_FAILED','PENDING_SIMULATION')))))", id, id, java.time.LocalDateTime.now().minusMinutes(15)));
+            assertThat(row.completedOrders()).isEqualTo(scalar("select count(*) from orders o where (exists(select 1 from order_fulfillments f where f.order_id=o.order_id and f.store_id=?) or (o.store_id=? and not exists(select 1 from order_fulfillments f where f.order_id=o.order_id))) and order_status='COMPLETED'", id,id));
+            assertThat(row.cancelledOrders()).isEqualTo(scalar("select count(*) from orders o where (exists(select 1 from order_fulfillments f where f.order_id=o.order_id and f.store_id=?) or (o.store_id=? and not exists(select 1 from order_fulfillments f where f.order_id=o.order_id))) and order_status='CANCELLED'", id,id));
+            assertThat(row.stockRows()).isEqualTo(scalar("select count(*) from store_products where store_id=?", id));
+            assertThat(row.lowStockRows()).isEqualTo(scalar("select count(*) from store_products where store_id=? and status='ACTIVE' and quantity between 1 and 5", id));
+            assertThat(row.outOfStockRows()).isEqualTo(scalar("select count(*) from store_products where store_id=? and status='ACTIVE' and quantity=0", id));
+            assertThat(row.assignedStaff()).isEqualTo(scalar("select count(*) from staff_store_assignments a join users u on u.user_id=a.user_id join roles r on r.role_id=u.role_id"
+                    + " join stores s on s.store_id=a.store_id where a.store_id=? and a.status='ACTIVE' and u.status='ACTIVE' and r.name='STAFF' and s.status='ACTIVE'", id));
         }
         assertThat(ids(page("/admin"), "data-overview-store-id")).hasSize(result.size());
         assertThat(ids(page("/admin?storeId=2"), "data-overview-store-id")).containsExactly(2L);
@@ -368,10 +368,10 @@ class Phase11AdminDatabaseIntegrationTest {
     @Test void tc18InactiveStoreRejectsNewCheckoutButAdminAndCustomerKeepHistoricalOrders() throws Exception {
         var mixed = scenario.mixed(); // Production checkout creates Orders for Stores 1, 2 and 4.
         String customer = scenario.account(CUSTOMER);
-        long sp = scalar("select store_product_id from dbo.order_items where order_id=?", mixed.a());
+        long sp = scalar("select store_product_id from order_items where order_id=?", mixed.a());
         assertThat(scenario.post(customer, "/cart/items", "storeProductId=" + sp + "&quantity=1").statusCode()).isEqualTo(302);
-        long cartLine = scalar("select ci.cart_item_id from dbo.cart_items ci join dbo.carts c on c.cart_id=ci.cart_id join dbo.users u on u.user_id=c.user_id"
-                + " where u.email=? and ci.product_id=(select product_id from dbo.store_products where store_product_id=?)", CUSTOMER, sp);
+        long cartLine = scalar("select ci.cart_item_id from cart_items ci join carts c on c.cart_id=ci.cart_id join users u on u.user_id=c.user_id"
+                + " where u.email=? and ci.product_id=(select product_id from store_products where store_product_id=?)", CUSTOMER, sp);
         assertThat(post("/admin/stores/1", storeForm(1, "INACTIVE")).statusCode()).isEqualTo(302);
         var before = scenario.snapshot();
         var response = scenario.post(customer, "/checkout", "cartItemIds="+cartLine+"&fulfillmentType=DELIVERY&paymentMethod=COD&receiverName=Customer&receiverPhone=0912345678&shippingAddress=11+Test+Street+TP+Ho+Chi+Minh");
@@ -386,19 +386,19 @@ class Phase11AdminDatabaseIntegrationTest {
     }
     @Test void productStoreAndStoreProductWithHistoryAreSoftDisabledAndNotHardDeleted() throws Exception {
         var mixed = scenario.mixed(); long order = mixed.a();
-        long sp = scalar("select store_product_id from dbo.order_items where order_id=?", order);
-        long p = scalar("select product_id from dbo.store_products where store_product_id=?", sp);
+        long sp = scalar("select store_product_id from order_items where order_id=?", order);
+        long p = scalar("select product_id from store_products where store_product_id=?", sp);
         var aggregate = scenario.aggregate(order);
-        var product = jdbc.queryForMap("select * from dbo.products where product_id=?", p);
+        var product = jdbc.queryForMap("select * from products where product_id=?", p);
         assertThat(post("/admin/products/" + p, "sku=" + product.get("sku") + "&name=Phase11+Hidden+Product&categoryId=" + product.get("category_id")
                 + "&brandId=" + product.get("brand_id") + "&description=Phase11&status=HIDDEN").statusCode()).isEqualTo(302);
-        var stock = jdbc.queryForMap("select * from dbo.store_products where store_product_id=?", sp);
+        var stock = jdbc.queryForMap("select * from store_products where store_product_id=?", sp);
         assertThat(post("/admin/store-products/" + sp, "storeId=2&productId=999&quantity=" + stock.get("quantity")
                 + "&status=INACTIVE&note=Phase11").statusCode()).isEqualTo(302);
         assertThat(post("/admin/stores/1", storeForm(1, "INACTIVE")).statusCode()).isEqualTo(302);
-        assertThat(scalar("select count(*) from dbo.products where product_id=? and status='HIDDEN'", p)).isEqualTo(1);
-        assertThat(scalar("select count(*) from dbo.store_products where store_product_id=? and store_id=1 and product_id=? and status='INACTIVE'", sp, p)).isEqualTo(1);
-        assertThat(scalar("select count(*) from dbo.stores where store_id=1 and status='INACTIVE'")).isEqualTo(1);
+        assertThat(scalar("select count(*) from products where product_id=? and status='HIDDEN'", p)).isEqualTo(1);
+        assertThat(scalar("select count(*) from store_products where store_product_id=? and store_id=1 and product_id=? and status='INACTIVE'", sp, p)).isEqualTo(1);
+        assertThat(scalar("select count(*) from stores where store_id=1 and status='INACTIVE'")).isEqualTo(1);
         assertThat(scenario.aggregate(order).equals(aggregate)).isTrue();
         assertThat(page("/admin/orders/" + order)).contains("Sản phẩm đã đặt");
         for (String path : List.of("/admin/products/" + p + "/delete", "/admin/stores/1/delete", "/admin/store-products/" + sp + "/delete")) {

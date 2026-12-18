@@ -48,7 +48,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
 /**
- * V3-BE-04 with REAL, separately committed SQL Server transactions: double click, cancel against PREPARING, two
+ * V3-BE-04 with REAL, separately committed MySQL transactions: double click, cancel against PREPARING, two
  * Stores working on the same Order, and faults in the middle of a step (everything must roll back). Every race has
  * a timeout; {@link SeedGuardV3} puts the test database back. Only against a {@code *_test} database.
  */
@@ -210,7 +210,7 @@ class FulfillmentConcurrencyDatabaseIntegrationTest {
             assertThat(successes(outcomes)).as("round " + round + ": " + outcomes).isEqualTo(1);
             String orderStatus = data.orderStatus(order);
             String fulfillmentStatus = data.fulfillmentStatus(fulfillment);
-            int restores = jdbc.queryForObject("select count(*) from dbo.inventory_movements "
+            int restores = jdbc.queryForObject("select count(*) from inventory_movements "
                     + "where reference_order_id = ? and type = 'CANCEL_ORDER'", Integer.class, order);
             if ("ok".equals(outcomes.get(0))) {
                 cancelWon++;
@@ -289,7 +289,7 @@ class FulfillmentConcurrencyDatabaseIntegrationTest {
             assertThat(successes(outcomes)).as("round " + round + ": " + outcomes).isEqualTo(2);
             assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
             assertThat(data.successfulPayments(order)).isEqualTo(1);
-            assertThat(jdbc.queryForObject("select count(*) from dbo.order_status_history where order_id = ? "
+            assertThat(jdbc.queryForObject("select count(*) from order_status_history where order_id = ? "
                     + "and new_status = 'COMPLETED'", Integer.class, order)).isEqualTo(1);
         }
     }
@@ -338,7 +338,7 @@ class FulfillmentConcurrencyDatabaseIntegrationTest {
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("CONFIRMED");
         assertThat(data.orderStatus(order)).isEqualTo("CONFIRMED");
         assertThat(data.fulfillmentHistory(fulfillment)).isEqualTo(history);
-        assertThat(jdbc.queryForObject("select prepared_at from dbo.order_fulfillments where fulfillment_id = ?",
+        assertThat(jdbc.queryForObject("select prepared_at from order_fulfillments where fulfillment_id = ?",
                 Object.class, fulfillment)).isNull();
     }
 
@@ -360,7 +360,7 @@ class FulfillmentConcurrencyDatabaseIntegrationTest {
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("READY_FOR_PICKUP");
         assertThat(data.paymentStatus(order)).isEqualTo("UNPAID");
         assertThat(data.successfulPayments(order)).isZero();
-        assertThat(jdbc.queryForObject("select picked_up_at from dbo.order_fulfillments where fulfillment_id = ?",
+        assertThat(jdbc.queryForObject("select picked_up_at from order_fulfillments where fulfillment_id = ?",
                 Object.class, fulfillment)).isNull();
         assertThat(data.pickupCode(fulfillment)).isEqualTo(code);
     }

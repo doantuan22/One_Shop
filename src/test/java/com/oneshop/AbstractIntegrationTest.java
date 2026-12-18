@@ -40,7 +40,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Runs the real embedded Tomcat (so SiteMesh and the security filter chain are active) with the
- * database-facing beans mocked: no SQL Server is needed to run the tests.
+ * database-facing beans mocked: no MySQL is needed to run the tests.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")

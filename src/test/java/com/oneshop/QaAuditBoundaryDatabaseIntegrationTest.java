@@ -19,7 +19,7 @@ class QaAuditBoundaryDatabaseIntegrationTest extends V3RegressionTestSupport {
                 for(String q:List.of("","&q=qa-no-match-999")) cases.add(new String[]{route,"page="+page+q});
         }
         for(String route:List.of("/staff/fulfillments","/staff/inventory-history","/admin/orders","/admin/payments"))
-            for(String params:List.of("from=0001-01-01&to=9999-12-31","from=999999999-12-31&to=999999999-12-31",
+            for(String params:List.of("from=1000-01-01&to=9999-12-31","from=999999999-12-31&to=999999999-12-31",
                     "from=invalid&to=invalid","from=2026-10-25&to=2026-10-24","status=INVALID","storeId=9223372036854775808"))
                 cases.add(new String[]{route,params});
         return cases.stream().map(input->DynamicTest.dynamicTest(input[0]+"?"+input[1],()->{

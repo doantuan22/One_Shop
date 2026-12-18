@@ -54,10 +54,10 @@ public abstract class V3RegressionTestSupport extends ReviewV3TestSupport {
     private List<Map<String,Object>> productMetadata;
     private final HttpClient http=HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
 
-    @BeforeEach void rememberProductMetadata() { productMetadata=jdbc.queryForList("select product_id,name,price,original_price,updated_at from dbo.products"); }
+    @BeforeEach void rememberProductMetadata() { productMetadata=jdbc.queryForList("select product_id,name,price,original_price,updated_at from products"); }
     @AfterEach void restoreProductMetadataAndFaults() {
         reset(paymentRows,partHistory,orderHistory,movementRows);
-        if(productMetadata!=null) for(var r:productMetadata) jdbc.update("update dbo.products set name=?,price=?,original_price=?,updated_at=? where product_id=?",
+        if(productMetadata!=null) for(var r:productMetadata) jdbc.update("update products set name=?,price=?,original_price=?,updated_at=? where product_id=?",
                 r.get("name"),r.get("price"),r.get("original_price"),r.get("updated_at"),r.get("product_id"));
     }
     long single(FulfillmentType type, PaymentMethod method, boolean pay) {
@@ -82,7 +82,7 @@ public abstract class V3RegressionTestSupport extends ReviewV3TestSupport {
     Map<String,List<Map<String,Object>>> checkoutState(){
         Map<String,List<Map<String,Object>>> s=new LinkedHashMap<>();
         for(String t:List.of("checkout_sessions","orders","order_items","order_fulfillments","order_status_history","order_fulfillment_status_history","payments","cart_items","store_products","inventory_movements"))
-            s.put(t,jdbc.queryForList("select * from dbo."+t+" order by 1"));return s;
+            s.put(t,jdbc.queryForList("select * from "+t+" order by 1"));return s;
     }
     String checkoutForm(long line,FulfillmentType type,PaymentMethod method,Long store){return "cartItemIds="+line+"&fulfillmentType="+type+"&paymentMethod="+method+"&receiverName=Customer&receiverPhone=0912345678&shippingAddress="+enc(ADDRESS)+(store==null?"":"&pickupStoreId="+store);}
     long online(){return single(FulfillmentType.DELIVERY,PaymentMethod.ONLINE,false);}
@@ -108,23 +108,23 @@ public abstract class V3RegressionTestSupport extends ReviewV3TestSupport {
         if(stage==OrderFulfillmentStatus.CONFIRMED)return;
         act(id,FulfillmentAction.PREPARE);
         if(stage==OrderFulfillmentStatus.PREPARING)return;
-        boolean pickup=jdbc.queryForObject("select fulfillment_type from dbo.orders where order_id=?",String.class,id).equals("STORE_PICKUP");
+        boolean pickup=jdbc.queryForObject("select fulfillment_type from orders where order_id=?",String.class,id).equals("STORE_PICKUP");
         if(pickup){act(id,FulfillmentAction.MARK_READY);if(stage==OrderFulfillmentStatus.COMPLETED)act(id,FulfillmentAction.COMPLETE_PICKUP,data.pickupCode(part(id)));}
         else {act(id,FulfillmentAction.PACK);if(stage==OrderFulfillmentStatus.PACKED)return;act(id,FulfillmentAction.SHIP);
             if(stage==OrderFulfillmentStatus.COMPLETED)act(id,FulfillmentAction.COMPLETE_DELIVERY);}
     }
     Map<String,List<Map<String,Object>>> state(long id){
         Map<String,List<Map<String,Object>>> result=new LinkedHashMap<>();
-        for(String table:List.of("orders","order_items","payments","order_status_history"))result.put(table,jdbc.queryForList("select * from dbo."+table+" where order_id=? order by 1",id));
-        result.put("parts",jdbc.queryForList("select * from dbo.order_fulfillments where order_id=? order by 1",id));
-        result.put("partHistory",jdbc.queryForList("select h.* from dbo.order_fulfillment_status_history h join dbo.order_fulfillments f on f.fulfillment_id=h.fulfillment_id where f.order_id=? order by 1",id));
-        result.put("stock",jdbc.queryForList("select * from dbo.store_products order by 1"));
-        result.put("movements",jdbc.queryForList("select * from dbo.inventory_movements order by 1"));return result;
+        for(String table:List.of("orders","order_items","payments","order_status_history"))result.put(table,jdbc.queryForList("select * from "+table+" where order_id=? order by 1",id));
+        result.put("parts",jdbc.queryForList("select * from order_fulfillments where order_id=? order by 1",id));
+        result.put("partHistory",jdbc.queryForList("select h.* from order_fulfillment_status_history h join order_fulfillments f on f.fulfillment_id=h.fulfillment_id where f.order_id=? order by 1",id));
+        result.put("stock",jdbc.queryForList("select * from store_products order by 1"));
+        result.put("movements",jdbc.queryForList("select * from inventory_movements order by 1"));return result;
     }
     void unchanged(long id,Runnable action,Class<? extends Throwable> error){var before=state(id);assertThatThrownBy(action::run).isInstanceOf(error);assertThat(state(id)).isEqualTo(before);}
     void lifecycle(FulfillmentType type,PaymentMethod method,boolean overHttp,boolean rename) throws Exception{
         long id=single(type,method,true);var before=state(id);String oldName=before.get("order_items").getFirst().get("product_name").toString();
-        if(rename)jdbc.update("update dbo.products set name=N'Đổi tên sau mua',price=price+12345,original_price=null where product_id=?",data.productId(SERUM));
+        if(rename)jdbc.update("update products set name='Đổi tên sau mua',price=price+12345,original_price=null where product_id=?",data.productId(SERUM));
         List<FulfillmentAction> actions=type==FulfillmentType.DELIVERY?List.of(FulfillmentAction.PREPARE,FulfillmentAction.PACK,FulfillmentAction.SHIP,FulfillmentAction.COMPLETE_DELIVERY)
                 :List.of(FulfillmentAction.PREPARE,FulfillmentAction.MARK_READY,FulfillmentAction.COMPLETE_PICKUP);
         for(var a:actions){String input=a==FulfillmentAction.COMPLETE_PICKUP?data.pickupCode(part(id)):null;
@@ -139,7 +139,7 @@ public abstract class V3RegressionTestSupport extends ReviewV3TestSupport {
         var detail=data.asStaff(STAFF_THUDUC,()->staff.getFulfillment(part(id)));
         assertThat(detail.items()).extracting(OrderItemResponse::productName).contains(oldName);
         assertThat(detail.statusHistory()).hasSize(actions.size()+1);
-        assertThat(count("select count(*) from dbo.order_fulfillment_status_history where fulfillment_id=? and changed_by_user_id=?",part(id),userId(STAFF_THUDUC))).isEqualTo(actions.size());
+        assertThat(count("select count(*) from order_fulfillment_status_history where fulfillment_id=? and changed_by_user_id=?",part(id),userId(STAFF_THUDUC))).isEqualTo(actions.size());
     }
     void inject(String point){
         org.mockito.stubbing.Answer<Object> fault=i->{entityManager.persist(i.getArgument(0)); entityManager.flush(); throw new IllegalStateException("BE07 injected "+point);};
@@ -167,11 +167,11 @@ public abstract class V3RegressionTestSupport extends ReviewV3TestSupport {
         }finally{pool.shutdownNow();}
     }
     void raceStock(int stock,int quantity)throws Exception{
-        long a=selected(stock,quantity),b=line(BOB,SERUM,quantity,true);long before=count("select count(*) from dbo.orders");
+        long a=selected(stock,quantity),b=line(BOB,SERUM,quantity,true);long before=count("select count(*) from orders");
         var outcomes=race(()->place(List.of(a)),()->checkout.placeOrder(BOB,request(List.of(b),FulfillmentType.DELIVERY,PaymentMethod.COD,null,false,null,null)));
-        assertThat(outcomes.stream().filter("ok"::equals).count()).isEqualTo(1);assertThat(count("select count(*) from dbo.orders")).isEqualTo(before+1);
-        assertThat(jdbc.queryForObject("select quantity from dbo.store_products where store_product_id=?",Integer.class,data.storeProduct(SERUM,"OS-THUDUC"))).isEqualTo(stock-quantity);
-        assertThat(count("select count(*) from dbo.store_products where quantity<0 or reserved_quantity<0 or reserved_quantity>quantity")).isZero();
+        assertThat(outcomes.stream().filter("ok"::equals).count()).isEqualTo(1);assertThat(count("select count(*) from orders")).isEqualTo(before+1);
+        assertThat(jdbc.queryForObject("select quantity from store_products where store_product_id=?",Integer.class,data.storeProduct(SERUM,"OS-THUDUC"))).isEqualTo(stock-quantity);
+        assertThat(count("select count(*) from store_products where quantity<0 or reserved_quantity<0 or reserved_quantity>quantity")).isZero();
     }
     void holdWhileIndependent(Runnable first,Runnable second)throws Exception{
         var pool=Executors.newSingleThreadExecutor();var held=new CountDownLatch(1);var release=new CountDownLatch(1);
@@ -188,9 +188,9 @@ public abstract class V3RegressionTestSupport extends ReviewV3TestSupport {
         assertThat(data.successfulPayments(id)).isEqualTo(method==PaymentMethod.ONLINE||action.isCompletion()?1:0);
     }
     void revoke(String what){
-        switch(what){case "STORE"->jdbc.update("update dbo.stores set status='INACTIVE' where store_id=1");
-            case "USER"->jdbc.update("update dbo.users set status='INACTIVE' where email=?",STAFF_THUDUC);
-            default->jdbc.update("update dbo.staff_store_assignments set status='INACTIVE' where user_id=?",userId(STAFF_THUDUC));}
+        switch(what){case "STORE"->jdbc.update("update stores set status='INACTIVE' where store_id=1");
+            case "USER"->jdbc.update("update users set status='INACTIVE' where email=?",STAFF_THUDUC);
+            default->jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=?",userId(STAFF_THUDUC));}
     }
     HttpResponse<String> send(String method,String path,String body,String... headers)throws Exception{
         var builder=HttpRequest.newBuilder(URI.create("http://localhost:"+port+path)).header("Accept","text/html");

@@ -49,7 +49,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Phase V3-BE-02 Integration Tests: Central Cart & Core Catalog Refactoring.
- * Covers all 15 test scenarios (BE02-01 to BE02-15) against SQL Server.
+ * Covers all 15 test scenarios (BE02-01 to BE02-15) against MySQL.
  */
 @SpringBootTest(properties = "app.jwt.secret=test-only-secret-test-only-secret-1234567890")
 @ActiveProfiles("dev")

@@ -265,7 +265,7 @@ public interface StoreProductRepository extends JpaRepository<StoreProduct, Long
     // ---- Locking: used by stock changes (InventoryService) and by Phase 8 Checkout. ----
 
     /**
-     * Loads one StoreProduct with {@code PESSIMISTIC_WRITE} (SQL Server: UPDLOCK, ROWLOCK). Must be called inside a
+     * Loads one StoreProduct with {@code PESSIMISTIC_WRITE}. Must be called inside a
      * transaction; the row stays locked until that transaction ends (Roadmap V2 8.2).
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

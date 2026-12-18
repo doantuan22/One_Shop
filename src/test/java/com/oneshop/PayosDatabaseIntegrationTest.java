@@ -54,7 +54,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * payOS on the real SQL Server (a {@code oneshop*_test} database only): real checkout, real locks, real constraints;
+ * payOS on the real MySQL (a {@code oneshop*_test} database only): real checkout, real locks, real constraints;
  * only the payOS HTTP API is replaced by an in-memory fake that behaves like payOS (links, payments, errors).
  *
  * <p>These tests commit; {@link SeedGuardV3} puts the test database back.
@@ -179,7 +179,7 @@ class PayosDatabaseIntegrationTest {
     }
 
     private Map<String, Object> row(long orderId) {
-        return jdbc.queryForList("select * from dbo.payments where order_id = ? and provider = 'PAYOS' order by payment_id desc", orderId).get(0);
+        return jdbc.queryForList("select * from payments where order_id = ? and provider = 'PAYOS' order by payment_id desc", orderId).get(0);
     }
 
     private long code(long orderId) {
@@ -187,11 +187,11 @@ class PayosDatabaseIntegrationTest {
     }
 
     private long total(long orderId) {
-        return jdbc.queryForObject("select total_amount from dbo.orders where order_id = ?", java.math.BigDecimal.class, orderId).longValueExact();
+        return jdbc.queryForObject("select total_amount from orders where order_id = ?", java.math.BigDecimal.class, orderId).longValueExact();
     }
 
     private LocalDateTime created(long orderId) {
-        return jdbc.queryForObject("select created_at from dbo.orders where order_id = ?", LocalDateTime.class, orderId);
+        return jdbc.queryForObject("select created_at from orders where order_id = ?", LocalDateTime.class, orderId);
     }
 
     private String start(long orderId) {
@@ -209,12 +209,12 @@ class PayosDatabaseIntegrationTest {
     }
 
     private int events(long orderId) {
-        return jdbc.queryForObject("select count(*) from dbo.payment_provider_events e join dbo.payments p on p.payment_id = e.payment_id "
+        return jdbc.queryForObject("select count(*) from payment_provider_events e join payments p on p.payment_id = e.payment_id "
                 + "where p.order_id = ?", Integer.class, orderId);
     }
 
     private int ledger(long orderId) {
-        return jdbc.queryForObject("select count(*) from dbo.payment_refunds where order_id = ?", Integer.class, orderId);
+        return jdbc.queryForObject("select count(*) from payment_refunds where order_id = ?", Integer.class, orderId);
     }
 
     private <T> T asAdmin(java.util.function.Supplier<T> action) {
@@ -227,7 +227,7 @@ class PayosDatabaseIntegrationTest {
     @DisplayName("PAYOS-01 a link is created from the database total, stored with its unique orderCode, expiring at the order deadline")
     void linkIsCreatedAndStored() {
         long order = order();
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payments where order_id = ?", Integer.class, order))
+        assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ?", Integer.class, order))
                 .isZero(); // checkout made no (mock) attempt: the link is made when the customer presses pay
 
         String url = start(order);
@@ -239,7 +239,7 @@ class PayosDatabaseIntegrationTest {
         assertThat(row.get("checkout_url")).isEqualTo(url);
         assertThat(row.get("provider_link_id")).isEqualTo("link-" + code(order));
         assertThat(payos.requests.get(code(order)).amount()).isEqualTo(total(order));
-        assertThat(((java.sql.Timestamp) row.get("expires_at")).toLocalDateTime())
+        assertThat(row.get("expires_at"))
                 .isEqualTo(created(order).plusMinutes(15));
         assertThat(payos.requests.get(code(order)).returnUrl())
                 .isEqualTo("https://shop.example.com/orders/" + order + "/payments/payos/return");
@@ -265,7 +265,7 @@ class PayosDatabaseIntegrationTest {
         } finally {
             pool.shutdownNow();
         }
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payments where order_id = ?", Integer.class, second)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ?", Integer.class, second)).isEqualTo(1);
         assertThat(payos.creates.get()).isEqualTo(2); // one link per order, not one per click
     }
 
@@ -287,7 +287,7 @@ class PayosDatabaseIntegrationTest {
         String url = start(order);
 
         assertThat(url).isEqualTo("https://pay.payos.vn/web/link-" + stored);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payments where order_id = ?", Integer.class, order)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ?", Integer.class, order)).isEqualTo(1);
         assertThat(code(order)).isEqualTo(stored);
     }
 
@@ -310,7 +310,7 @@ class PayosDatabaseIntegrationTest {
         assertThat(data.paymentStatus(order)).isEqualTo("PAID");
         Map<String, Object> row = row(order);
         assertThat(row.get("status")).isEqualTo("SUCCESS");
-        assertThat(((java.sql.Timestamp) row.get("paid_at")).toLocalDateTime()).isEqualTo(paidAt.withNano(0)); // the bank's time
+        assertThat(row.get("paid_at")).isEqualTo(paidAt.withNano(0)); // the bank's time
         assertThat(row.get("provider_status")).isEqualTo("PAID");
         assertThat(events(order)).isEqualTo(1);
         assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(stock); // confirmation never touches stock
@@ -419,7 +419,7 @@ class PayosDatabaseIntegrationTest {
         data.ageOrder(order, 20);
         payos.pay(code(order), total(order), LocalDateTime.now().minusMinutes(2));
         flow.sync(order, PaymentReconciliationService.Trigger.CUSTOMER_RETURN);
-        long refundId = jdbc.queryForObject("select refund_id from dbo.payment_refunds where order_id = ?", Long.class, order);
+        long refundId = jdbc.queryForObject("select refund_id from payment_refunds where order_id = ?", Long.class, order);
 
         assertThat(manualRefunds.getClass()).isNotNull();
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> manualRefunds.confirm(order, refundId, "FT1", null))
@@ -432,7 +432,7 @@ class PayosDatabaseIntegrationTest {
         assertThat(asAdmin(() -> manualRefunds.confirm(order, refundId, "FT26300077", null)))
                 .isEqualTo(ManualRefundService.Result.ALREADY_CONFIRMED);
 
-        Map<String, Object> refund = jdbc.queryForMap("select * from dbo.payment_refunds where refund_id = ?", refundId);
+        Map<String, Object> refund = jdbc.queryForMap("select * from payment_refunds where refund_id = ?", refundId);
         assertThat(refund.get("status")).isEqualTo("REFUNDED");
         assertThat(refund.get("evidence_reference")).isEqualTo("FT26300077");
         assertThat(refund.get("processed_by_user_id")).isNotNull();
@@ -490,7 +490,7 @@ class PayosDatabaseIntegrationTest {
             String status = data.orderStatus(order);
             assertThat(status).isIn("CONFIRMED", "CANCELLED");
             assertThat(data.cancelRestores(order)).isLessThanOrEqualTo(1);
-            assertThat(jdbc.queryForObject("select count(*) from dbo.payments where order_id = ? and status = 'SUCCESS'",
+            assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ? and status = 'SUCCESS'",
                     Integer.class, order)).isEqualTo(1); // collected exactly once
             if (status.equals("CANCELLED")) {
                 assertThat(ledger(order)).isEqualTo(1);        // the money is owed back, once

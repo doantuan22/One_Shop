@@ -28,6 +28,8 @@ public class ImageCleanupService {
         this.cloudinary = cloudinary;
         independent = new TransactionTemplate(manager);
         independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        // Keep absent reference ranges locked until the provider delete has finished.
+        independent.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
     /** Same transaction as removal of the metadata: durable even if the process dies just after commit. */

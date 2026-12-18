@@ -9,7 +9,7 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import java.time.LocalDateTime;
 
 /**
- * Tables that only have {@code created_at}. The columns are DATETIME2 filled by SYSDATETIME() in the
+ * Tables that only have {@code created_at}. The columns are DATETIME(6) filled by CURRENT_TIMESTAMP(6) in the
  * database scripts, so the application uses LocalDateTime (server local time) to stay consistent.
  */
 @MappedSuperclass

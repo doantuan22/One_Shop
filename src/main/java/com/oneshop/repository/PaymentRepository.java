@@ -19,12 +19,11 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     /**
      * Caller holds this Order's write lock. No legitimate concurrent writer can own one of its Payment rows.
-     * READPAST therefore skips only unrelated Orders' locked rows when SQL Server scans the unindexed FK;
-     * it avoids a cycle between two already flushed attempts without dirty reads or a schema change.
+     * Skip locked rows without waiting for unrelated transactions.
      * Ordinary views must use the regular committed query above.
      */
-    @Query(value = "select p.* from dbo.payments p with (readpast, readcommittedlock, rowlock) "
-            + "where p.order_id = :orderId order by p.payment_id", nativeQuery = true)
+    @Query(value = "select p.* from payments p "
+            + "where p.order_id = :orderId order by p.payment_id for update skip locked", nativeQuery = true)
     List<Payment> findForLockedOrder(@Param("orderId") Long orderId);
 
     Optional<Payment> findByIdAndOrderId(Long paymentId, Long orderId);

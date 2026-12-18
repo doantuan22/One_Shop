@@ -397,7 +397,7 @@ public class ProductServiceImpl implements ProductService {
                 .orElseThrow(() -> new BadRequestException("brandId", "Thương hiệu không tồn tại")));
     }
 
-    /** SKU codes are compared as typed by SQL Server (case-insensitive collation); only surrounding blanks go. */
+    /** SKU codes are compared as typed by MySQL (case-insensitive collation); only surrounding blanks go. */
     private static String normalizeSku(String sku) {
         return sku.trim();
     }
@@ -427,7 +427,7 @@ public class ProductServiceImpl implements ProductService {
         ProductImage chosen = image(productId, imageId);
         productImageRepository.findByProductIdOrderBySortOrderAsc(productId)
                 .forEach(image -> image.setPrimary(false));
-        // SQL Server's filtered unique index is immediate: remove the old key before inserting the new one.
+        // MySQL's conditional unique index is immediate: remove the old key before inserting the new one.
         productImageRepository.flush();
         chosen.setPrimary(true);
         productImageRepository.flush();

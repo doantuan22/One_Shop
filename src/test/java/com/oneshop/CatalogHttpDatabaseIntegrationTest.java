@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 /**
- * Phase 6 end to end: real Tomcat (SiteMesh, security filters, cookies, CSRF) on the real SQL Server with its seed
+ * Phase 6 end to end: real Tomcat (SiteMesh, security filters, cookies, CSRF) on the real MySQL with its seed
  * data. Requests are made the way a browser makes them.
  *
  * <p>Skipped without a configured database. Nothing here changes the database: the pages are read, and the only

@@ -46,7 +46,7 @@ import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doThrow;
 
 /**
- * V3 checkout with REAL, separately committed SQL Server transactions: no overselling when customers race for the
+ * V3 checkout with REAL, separately committed MySQL transactions: no overselling when customers race for the
  * last unit (one Store and several Stores), a double submit of one cart, a failure in the middle of a multi-Store
  * order (everything rolls back), a failing payment initialization (everything rolls back) and opposite lock orders.
  *
@@ -120,12 +120,12 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
     }
 
     private int stock(long storeProductId) {
-        return jdbc.queryForObject("select quantity from dbo.store_products where store_product_id = ?",
+        return jdbc.queryForObject("select quantity from store_products where store_product_id = ?",
                 Integer.class, storeProductId);
     }
 
     private void setStock(long storeProductId, int quantity) {
-        jdbc.update("update dbo.store_products set quantity = ? where store_product_id = ?", quantity, storeProductId);
+        jdbc.update("update store_products set quantity = ? where store_product_id = ?", quantity, storeProductId);
     }
 
     /** Adds a line (committed) and returns the cart item id. */
@@ -215,7 +215,7 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
             assertThat(after.get("inventory_movements") - before.get("inventory_movements")).isEqualTo(1);
             CheckoutResultResponse won = (CheckoutResultResponse) winners.get(0);
             Map<String, Object> movement = jdbc.queryForMap("select type, quantity_before, quantity_change, "
-                    + "quantity_after from dbo.inventory_movements where reference_order_id = ?",
+                    + "quantity_after from inventory_movements where reference_order_id = ?",
                     won.orders().get(0).orderId());
             assertThat(movement.get("type")).isEqualTo("ORDER");
             assertThat(movement.get("quantity_before")).isEqualTo(1);
@@ -264,7 +264,7 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
 
     private void whipStock(Map<String, Integer> byStore) {
         for (String code : List.of("OS-THUDUC", "OS-GOVAP", "OS-QUAN7", "OS-QUAN10", "OS-HOANKIEM")) {
-            jdbc.update("update dbo.store_products set quantity = ?, reserved_quantity = 0 where store_product_id = ?",
+            jdbc.update("update store_products set quantity = ?, reserved_quantity = 0 where store_product_id = ?",
                     byStore.getOrDefault(code, 0), sp("SIMPLE-REFRESH-150", code));
         }
     }
@@ -295,8 +295,8 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
         assertThat(after.get("order_fulfillments") - before.get("order_fulfillments")).isEqualTo(2);
         assertThat(after.get("order_items") - before.get("order_items")).isEqualTo(2);
         assertThat(after.get("inventory_movements") - before.get("inventory_movements")).isEqualTo(2);
-        assertThat(jdbc.queryForObject("select sum(quantity) from dbo.order_items where order_id > "
-                + "(select max(order_id) - 2 from dbo.orders)", Integer.class)).isEqualTo(5);
+        assertThat(jdbc.queryForObject("select sum(quantity) from order_items where order_id > "
+                + "(select max(order_id) - 2 from orders)", Integer.class)).isEqualTo(5);
     }
 
     private static PlaceOrderRequest codSplit(List<Long> ids, String signature) {
@@ -320,22 +320,22 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
         Map<String, Long> before = guard.counts();
 
         // 1. the Store becomes INACTIVE
-        jdbc.update("update dbo.stores set status = 'INACTIVE' where code = 'OS-THUDUC'");
+        jdbc.update("update stores set status = 'INACTIVE' where code = 'OS-THUDUC'");
         assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, pickup(lines, storeId("OS-THUDUC"))))
                 .isInstanceOf(BadRequestException.class);
         assertThat(guard.counts()).isEqualTo(before);
-        jdbc.update("update dbo.stores set status = 'ACTIVE' where code = 'OS-THUDUC'");
+        jdbc.update("update stores set status = 'ACTIVE' where code = 'OS-THUDUC'");
 
         // 2. the StoreProduct becomes INACTIVE
-        jdbc.update("update dbo.store_products set status = 'INACTIVE' where store_product_id = ?", thuDuc);
+        jdbc.update("update store_products set status = 'INACTIVE' where store_product_id = ?", thuDuc);
         assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, pickup(lines, storeId("OS-THUDUC"))))
                 .isInstanceOf(BadRequestException.class);
         assertThat(guard.counts()).isEqualTo(before);
-        jdbc.update("update dbo.store_products set status = 'ACTIVE' where store_product_id = ?", thuDuc);
+        jdbc.update("update store_products set status = 'ACTIVE' where store_product_id = ?", thuDuc);
 
         // 3. a legacy reservation eats the stock the customer wanted
         int quantity = stock(thuDuc);
-        jdbc.update("update dbo.store_products set reserved_quantity = ? where store_product_id = ?", quantity - 1, thuDuc);
+        jdbc.update("update store_products set reserved_quantity = ? where store_product_id = ?", quantity - 1, thuDuc);
         assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, pickup(lines, storeId("OS-THUDUC"))))
                 .isInstanceOf(BadRequestException.class);
         assertThat(guard.counts()).isEqualTo(before);

@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.*;
 /**
  * Explicit live verification, deliberately outside Surefire's default *Test pattern.
  * Run: mvn -Dtest=Phase12CloudinaryLiveVerification test
- * No mocks, assumptions or skips: requires configured SQL Server and real Cloudinary credentials/network.
+ * No mocks, assumptions or skips: requires configured MySQL and real Cloudinary credentials/network.
  * Uploads only its new fixture and removes it; never replaces an existing product image.
  */
 @org.junit.jupiter.api.Tag("live")
@@ -39,11 +39,11 @@ class Phase12CloudinaryLiveVerification {
 
     @Test void tc17LiveUploadStoresOnlyUrlAndPublicIdAndRemovesOnlyItsFixture() throws Exception {
         assertThat(properties.isConfigured()).as("Live credentials required; this test must not skip").isTrue();
-        var originalProducts=jdbc.queryForList("select * from dbo.products order by product_id");
-        var originalImages=jdbc.queryForList("select * from dbo.product_images order by image_id");
+        var originalProducts=jdbc.queryForList("select * from products order by product_id");
+        var originalImages=jdbc.queryForList("select * from product_images order by image_id");
         ProductRequest request=new ProductRequest();
-        request.setCategoryId(jdbc.queryForObject("select top 1 category_id from dbo.categories order by category_id",Long.class));
-        request.setBrandId(jdbc.queryForObject("select top 1 brand_id from dbo.brands order by brand_id",Long.class));
+        request.setCategoryId(jdbc.queryForObject("select category_id from categories order by category_id limit 1",Long.class));
+        request.setBrandId(jdbc.queryForObject("select brand_id from brands order by brand_id limit 1",Long.class));
         request.setSku("PH12-LIVE-"+UUID.randomUUID().toString().substring(0,16));
         request.setName("Phase12 live verification fixture");
         long product=products.createProduct(request).id();
@@ -67,8 +67,8 @@ class Phase12CloudinaryLiveVerification {
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())).build(),HttpResponse.BodyHandlers.ofString());
             assertThat(upload.statusCode()).isEqualTo(302);
             assertThat(upload.headers().firstValue("Location").orElse("")).endsWith("success=image-uploaded");
-            image=jdbc.queryForObject("select image_id from dbo.product_images where product_id=?",Long.class,product);
-            var row=jdbc.queryForMap("select * from dbo.product_images where image_id=?",image);
+            image=jdbc.queryForObject("select image_id from product_images where product_id=?",Long.class,product);
+            var row=jdbc.queryForMap("select * from product_images where image_id=?",image);
             String url=(String)row.get("image_url"),publicId=(String)row.get("public_id");
             uploadedPublicId=publicId;
             assertThat(url).startsWith("https://res.cloudinary.com/");
@@ -87,7 +87,7 @@ class Phase12CloudinaryLiveVerification {
             var deletion=scenario.post(cookie,"/admin/products/"+product+"/images/"+image+"/delete","");
             assertThat(deletion.statusCode()).isEqualTo(302);
             assertThat(deletion.headers().firstValue("Location").orElse("")).endsWith("success=image-deleted");image=null;uploadedPublicId=null;
-            assertThat(jdbc.queryForObject("select count(*) from dbo.product_images where product_id=?",Integer.class,product)).isZero();
+            assertThat(jdbc.queryForObject("select count(*) from product_images where product_id=?",Integer.class,product)).isZero();
             assertThatThrownBy(()->cloudinary.api().resource(publicId,ObjectUtils.asMap("resource_type","image")))
                 .as("Provider confirms newly created asset was deleted").hasMessageContaining("not found");
         } finally {
@@ -99,15 +99,15 @@ class Phase12CloudinaryLiveVerification {
                     try { cloudinary.uploader().destroy(uploadedPublicId, ObjectUtils.emptyMap()); } catch(Exception ignored) {}
                 }
             }
-            finally { jdbc.update("delete from dbo.products where product_id=? and sku=?",product,request.getSku()); }
-            assertThat(jdbc.queryForList("select * from dbo.products order by product_id")).isEqualTo(originalProducts);
-            assertThat(jdbc.queryForList("select * from dbo.product_images order by image_id")).isEqualTo(originalImages);
+            finally { jdbc.update("delete from products where product_id=? and sku=?",product,request.getSku()); }
+            assertThat(jdbc.queryForList("select * from products order by product_id")).isEqualTo(originalProducts);
+            assertThat(jdbc.queryForList("select * from product_images order by image_id")).isEqualTo(originalImages);
         }
     }
 
     @Test void tc18LiveBrandLogoUploadReplaceDeleteWithRealJpegAndWebp() throws Exception {
         assertThat(properties.isConfigured()).as("Live credentials required").isTrue();
-        var originalBrands = jdbc.queryForList("select * from dbo.brands order by brand_id");
+        var originalBrands = jdbc.queryForList("select * from brands order by brand_id");
         var scenario = new Phase9IntegrationScenario(jdbc, "http://localhost:" + port);
         String cookie = scenario.account("admin@example.com");
 
@@ -136,7 +136,7 @@ class Phase12CloudinaryLiveVerification {
             assertThat(uploadJpeg.statusCode()).isEqualTo(302);
             assertThat(uploadJpeg.headers().firstValue("Location").orElse("")).endsWith("success=logo-uploaded");
 
-            var row1 = jdbc.queryForMap("select logo_url, logo_public_id from dbo.brands where brand_id=?", brandId);
+            var row1 = jdbc.queryForMap("select logo_url, logo_public_id from brands where brand_id=?", brandId);
             initialPublicId = (String) row1.get("logo_public_id");
             assertThat(initialPublicId).isNotBlank();
             assertThat((String) row1.get("logo_url")).startsWith("https://res.cloudinary.com/");
@@ -147,7 +147,7 @@ class Phase12CloudinaryLiveVerification {
             assertThat(uploadWebp.statusCode()).isEqualTo(302);
             assertThat(uploadWebp.headers().firstValue("Location").orElse("")).endsWith("success=logo-uploaded");
 
-            var row2 = jdbc.queryForMap("select logo_url, logo_public_id from dbo.brands where brand_id=?", brandId);
+            var row2 = jdbc.queryForMap("select logo_url, logo_public_id from brands where brand_id=?", brandId);
             replacedPublicId = (String) row2.get("logo_public_id");
             assertThat(replacedPublicId).isNotBlank().isNotEqualTo(initialPublicId);
 
@@ -165,7 +165,7 @@ class Phase12CloudinaryLiveVerification {
             assertThat(removeResp.statusCode()).isEqualTo(302);
             assertThat(removeResp.headers().firstValue("Location").orElse("")).endsWith("success=logo-removed");
 
-            var row3 = jdbc.queryForMap("select logo_url, logo_public_id from dbo.brands where brand_id=?", brandId);
+            var row3 = jdbc.queryForMap("select logo_url, logo_public_id from brands where brand_id=?", brandId);
             assertThat(row3.get("logo_url")).isNull();
             assertThat(row3.get("logo_public_id")).isNull();
 
@@ -183,9 +183,9 @@ class Phase12CloudinaryLiveVerification {
                     try { cloudinary.uploader().destroy(replacedPublicId, ObjectUtils.emptyMap()); } catch (Exception ignored) {}
                 }
             } finally {
-                jdbc.update("delete from dbo.brands where brand_id=?", brandId);
+                jdbc.update("delete from brands where brand_id=?", brandId);
             }
-            assertThat(jdbc.queryForList("select * from dbo.brands order by brand_id")).isEqualTo(originalBrands);
+            assertThat(jdbc.queryForList("select * from brands order by brand_id")).isEqualTo(originalBrands);
         }
     }
 

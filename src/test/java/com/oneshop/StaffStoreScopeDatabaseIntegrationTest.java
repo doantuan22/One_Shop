@@ -28,7 +28,7 @@ import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.*;
 
-/** Real JWT/Security/Service/repositories/SQL Server. Probe routes are imported only in this test context. */
+/** Real JWT/Security/Service/repositories/MySQL. Probe routes are imported only in this test context. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "app.jwt.secret=test-only-secret-test-only-secret-1234567890")
 @ActiveProfiles("dev")
@@ -60,8 +60,8 @@ class StaffStoreScopeDatabaseIntegrationTest {
         SecurityContextHolder.setContext(context);
         try { return read.get(); } finally { SecurityContextHolder.setContext(previous); }
     }
-    private long staffId() { return jdbc.queryForObject("select user_id from dbo.users where email=?", Long.class, STAFF); }
-    private long product(long store) { return jdbc.queryForObject("select min(store_product_id) from dbo.store_products where store_id=?", Long.class, store); }
+    private long staffId() { return jdbc.queryForObject("select user_id from users where email=?", Long.class, STAFF); }
+    private long product(long store) { return jdbc.queryForObject("select min(store_product_id) from store_products where store_id=?", Long.class, store); }
 
     @Test void activeStaffResolvesActualAssignmentAndStore() {
         assertThat(as(STAFF, "STAFF", scope::getAssignedStoreIds)).containsExactly(1L);
@@ -77,16 +77,16 @@ class StaffStoreScopeDatabaseIntegrationTest {
         }
         // Get a valid JWT first, then revoke DB scope: the same JWT must not preserve yesterday's assignments.
         String cookie = verifier.account(STAFF); long user = staffId();
-        long role = jdbc.queryForObject("select role_id from dbo.users where user_id=?", Long.class, user);
-        var assignment = jdbc.queryForMap("select * from dbo.staff_store_assignments where user_id=? and store_id=1", user);
-        var store = jdbc.queryForMap("select * from dbo.stores where store_id=1");
-        var account = jdbc.queryForMap("select status,updated_at from dbo.users where user_id=?", user);
+        long role = jdbc.queryForObject("select role_id from users where user_id=?", Long.class, user);
+        var assignment = jdbc.queryForMap("select * from staff_store_assignments where user_id=? and store_id=1", user);
+        var store = jdbc.queryForMap("select * from stores where store_id=1");
+        var account = jdbc.queryForMap("select status,updated_at from users where user_id=?", user);
         try {
             switch (reason) {
-                case "INACTIVE_ASSIGNMENT" -> jdbc.update("update dbo.staff_store_assignments set status='INACTIVE' where user_id=?", user);
-                case "INACTIVE_STORE" -> jdbc.update("update dbo.stores set status='INACTIVE' where store_id=1");
-                case "INACTIVE_USER" -> jdbc.update("update dbo.users set status='INACTIVE' where user_id=?", user);
-                case "WRONG_DATABASE_ROLE" -> jdbc.update("update dbo.users set role_id=(select role_id from dbo.roles where name='CUSTOMER') where user_id=?", user);
+                case "INACTIVE_ASSIGNMENT" -> jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=?", user);
+                case "INACTIVE_STORE" -> jdbc.update("update stores set status='INACTIVE' where store_id=1");
+                case "INACTIVE_USER" -> jdbc.update("update users set status='INACTIVE' where user_id=?", user);
+                case "WRONG_DATABASE_ROLE" -> jdbc.update("update users set role_id=(select role_id from roles where name='CUSTOMER') where user_id=?", user);
                 default -> throw new AssertionError(reason);
             }
             assertThatThrownBy(() -> as(STAFF, "STAFF", scope::getAssignedStoreIds)).isInstanceOf(AccessDeniedException.class);
@@ -96,9 +96,9 @@ class StaffStoreScopeDatabaseIntegrationTest {
             assertThat(verifier.get(ROOT + "/scope?store_id=1&staffEmail=" + PEER, cookie).statusCode()).isEqualTo(reason.equals("INACTIVE_USER") ? 401 : 403);
             if (reason.equals("INACTIVE_ASSIGNMENT")) assertThat(verifier.get("/staff/orders/delivery?store_id=1", cookie).statusCode()).isEqualTo(403);
         } finally {
-            jdbc.update("update dbo.staff_store_assignments set status=? where assignment_id=?", assignment.get("status"), assignment.get("assignment_id"));
-            jdbc.update("update dbo.stores set status=?,updated_at=? where store_id=1", store.get("status"), store.get("updated_at"));
-            jdbc.update("update dbo.users set role_id=?,status=?,updated_at=? where user_id=?", role, account.get("status"), account.get("updated_at"), user);
+            jdbc.update("update staff_store_assignments set status=? where assignment_id=?", assignment.get("status"), assignment.get("assignment_id"));
+            jdbc.update("update stores set status=?,updated_at=? where store_id=1", store.get("status"), store.get("updated_at"));
+            jdbc.update("update users set role_id=?,status=?,updated_at=? where user_id=?", role, account.get("status"), account.get("updated_at"), user);
         }
     }
     @Test void unauthenticatedServiceCallIsDeniedBeforeResourceLookup() {
@@ -124,25 +124,25 @@ class StaffStoreScopeDatabaseIntegrationTest {
         assertThatThrownBy(() -> as(STAFF, "STAFF", () -> scope.requireStoreProduct(null))).isInstanceOf(ResourceNotFoundException.class);
     }
     @Test void transferredStaffKeepsOnlyTheNewScopeAndResolvesFreshAfterRevocation() {
-        long user = staffId(), max = jdbc.queryForObject("select max(assignment_id) from dbo.staff_store_assignments", Long.class);
+        long user = staffId(), max = jdbc.queryForObject("select max(assignment_id) from staff_store_assignments", Long.class);
         // a Staff works at one Store: a second ACTIVE assignment is rejected by the database
-        assertThatThrownBy(() -> jdbc.update("insert into dbo.staff_store_assignments(user_id,store_id,status,assigned_at) values (?,2,'ACTIVE',SYSDATETIME())", user))
+        assertThatThrownBy(() -> jdbc.update("insert into staff_store_assignments(user_id,store_id,status,assigned_at) values (?,2,'ACTIVE',CURRENT_TIMESTAMP(6))", user))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         try {
             // moved from Thủ Đức (1) to Gò Vấp (2); a suspended row at Quận 10 (4) grants nothing
-            jdbc.update("update dbo.staff_store_assignments set status='INACTIVE' where user_id=? and store_id=1", user);
-            jdbc.update("insert into dbo.staff_store_assignments(user_id,store_id,status,assigned_at) values (?,2,'ACTIVE',SYSDATETIME()),(?,4,'INACTIVE',SYSDATETIME())", user, user);
+            jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=? and store_id=1", user);
+            jdbc.update("insert into staff_store_assignments(user_id,store_id,status,assigned_at) values (?,2,'ACTIVE',CURRENT_TIMESTAMP(6)),(?,4,'INACTIVE',CURRENT_TIMESTAMP(6))", user, user);
             assertThat(as(STAFF, "STAFF", scope::getAssignedStoreIds)).containsExactly(2L);
             assertThat(as(STAFF, "STAFF", () -> scope.requireOrder(5L)).getStore().getId()).isEqualTo(2L);
             assertThat(as(STAFF, "STAFF", () -> scope.requireStoreProduct(product(2))).getStore().getId()).isEqualTo(2L);
             assertThatThrownBy(() -> as(STAFF, "STAFF", () -> scope.requireStoreProduct(product(1)))).isInstanceOf(ResourceNotFoundException.class);
             assertThatThrownBy(() -> as(STAFF, "STAFF", () -> scope.requireStoreProduct(product(4)))).isInstanceOf(ResourceNotFoundException.class);
-            jdbc.update("update dbo.staff_store_assignments set status='INACTIVE' where assignment_id>? and store_id=2", max);
+            jdbc.update("update staff_store_assignments set status='INACTIVE' where assignment_id>? and store_id=2", max);
             assertThatThrownBy(() -> as(STAFF, "STAFF", scope::getAssignedStoreIds)).isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> as(STAFF, "STAFF", () -> scope.requireOrder(5L))).isInstanceOf(AccessDeniedException.class);
         } finally {
-            jdbc.update("delete from dbo.staff_store_assignments where assignment_id>? and user_id=?", max, user);
-            jdbc.update("update dbo.staff_store_assignments set status='ACTIVE' where user_id=? and store_id=1", user);
+            jdbc.update("delete from staff_store_assignments where assignment_id>? and user_id=?", max, user);
+            jdbc.update("update staff_store_assignments set status='ACTIVE' where user_id=? and store_id=1", user);
         }
     }
     @ParameterizedTest @ValueSource(strings = {"query", "form", "body", "path"})
@@ -178,8 +178,8 @@ class StaffStoreScopeDatabaseIntegrationTest {
     @Test void existingOrderUrlsStillEnforceStoreScopeWithForgedRequestStore() throws Exception {
         String cookie = verifier.account(STAFF);
         // V3-BE-04: the Staff unit is the Fulfillment, authorized by order_fulfillments.store_id (spec V3-T16)
-        long own = jdbc.queryForObject("select min(fulfillment_id) from dbo.order_fulfillments where store_id=1", Long.class);
-        long foreign = jdbc.queryForObject("select min(fulfillment_id) from dbo.order_fulfillments where store_id=2", Long.class);
+        long own = jdbc.queryForObject("select min(fulfillment_id) from order_fulfillments where store_id=1", Long.class);
+        long foreign = jdbc.queryForObject("select min(fulfillment_id) from order_fulfillments where store_id=2", Long.class);
         assertThat(verifier.get("/staff/fulfillments/" + own + "?store_id=2&storeId=2", cookie).statusCode()).isEqualTo(200);
         assertThat(verifier.get("/staff/fulfillments/" + foreign + "?store_id=1&storeId=1", cookie).statusCode()).isEqualTo(403);
         assertThat(verifier.get("/staff/fulfillments/999999999?store_id=1", cookie).statusCode()).isEqualTo(404);

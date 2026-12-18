@@ -13,8 +13,8 @@ class QaFixSqlDayRangeTest {
         assertThat(range.toExclusive()).isEqualTo(day.plusDays(1).atStartOfDay());
     }
     @Test void maximumSqlDateNeverCreatesYear10000() {
-        var range=SqlDayRange.of(LocalDate.of(1,1,1),SqlDayRange.MAX_DATE);
-        assertThat(range.fromInclusive().getYear()).isEqualTo(1);
+        var range=SqlDayRange.of(LocalDate.of(1000,1,1),SqlDayRange.MAX_DATE);
+        assertThat(range.fromInclusive().getYear()).isEqualTo(1000);
         assertThat(range.toExclusive()).isNull();
     }
     @Test void optionalBoundsAndLeapDays() {
@@ -23,7 +23,7 @@ class QaFixSqlDayRangeTest {
     }
     @Test void invertedAndUnsupportedYearsAreRejectedNotSilentlyEmptied() {
         assertThatThrownBy(()->SqlDayRange.of(LocalDate.of(2026,10,25),LocalDate.of(2026,10,24))).isInstanceOf(BadRequestException.class);
-        for(var date:java.util.List.of(LocalDate.MIN,LocalDate.MAX,LocalDate.of(0,1,1),LocalDate.of(10000,1,1)))
+        for(var date:java.util.List.of(LocalDate.MIN,LocalDate.MAX,LocalDate.of(999,12,31),LocalDate.of(10000,1,1)))
             assertThatThrownBy(()->SqlDayRange.of(date,date)).isInstanceOf(BadRequestException.class);
     }
 }

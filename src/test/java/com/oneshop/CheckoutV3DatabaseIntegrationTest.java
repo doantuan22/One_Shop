@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Phase V3-BE-03 on the real SQL Server test database (BE03-01 .. BE03-30): central checkout, store allocation,
+ * Phase V3-BE-03 on the real MySQL test database (BE03-01 .. BE03-30): central checkout, store allocation,
  * immediate stock deduction, one ONLINE Order with N Fulfillments, COD split with consent, pickup, the 15-minute
  * PENDING_PAYMENT boundary and the payment gate.
  *
@@ -131,22 +131,22 @@ class CheckoutV3DatabaseIntegrationTest {
     }
 
     int stock(long storeProductId) {
-        return jdbc.queryForObject("select quantity from dbo.store_products where store_product_id = ?",
+        return jdbc.queryForObject("select quantity from store_products where store_product_id = ?",
                 Integer.class, storeProductId);
     }
 
     int reserved(long storeProductId) {
-        return jdbc.queryForObject("select reserved_quantity from dbo.store_products where store_product_id = ?",
+        return jdbc.queryForObject("select reserved_quantity from store_products where store_product_id = ?",
                 Integer.class, storeProductId);
     }
 
     void setStock(long storeProductId, int quantity) {
-        jdbc.update("update dbo.store_products set quantity = ? where store_product_id = ?", quantity, storeProductId);
+        jdbc.update("update store_products set quantity = ? where store_product_id = ?", quantity, storeProductId);
         sync();
     }
 
     long count(String table) {
-        return jdbc.queryForObject("select count(*) from dbo." + table, Long.class);
+        return jdbc.queryForObject("select count(*) from " + table, Long.class);
     }
 
     /** The customer's cart becomes exactly these lines (SKU, quantity, SKU, quantity, ...); returns SKU -> cart item id. */
@@ -183,12 +183,12 @@ class CheckoutV3DatabaseIntegrationTest {
 
     List<Map<String, Object>> fulfillments(long orderId) {
         return jdbc.queryForList("select fulfillment_id, store_id, fulfillment_type, status from "
-                + "dbo.order_fulfillments where order_id = ? order by store_id", orderId);
+                + "order_fulfillments where order_id = ? order by store_id", orderId);
     }
 
     Map<String, Object> orderRow(long orderId) {
         return jdbc.queryForMap("select order_id, checkout_id, store_id, fulfillment_type, payment_method, "
-                + "payment_status, order_status, total_amount, shipping_fee, created_at from dbo.orders where order_id = ?",
+                + "payment_status, order_status, total_amount, shipping_fee, created_at from orders where order_id = ?",
                 orderId);
     }
 
@@ -223,10 +223,10 @@ class CheckoutV3DatabaseIntegrationTest {
         assertThat(fulfillments(orderId)).extracting(f -> f.get("store_id"))
                 .containsExactly(storeId(THU_DUC), storeId(GO_VAP));
         // no parent/child Orders: the checkout session has exactly this Order
-        assertThat(jdbc.queryForObject("select count(*) from dbo.orders where checkout_id = ?", Long.class,
+        assertThat(jdbc.queryForObject("select count(*) from orders where checkout_id = ?", Long.class,
                 result.checkoutId())).isEqualTo(1);
         // one payment obligation for the whole Order
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payments where order_id = ?", Long.class, orderId))
+        assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ?", Long.class, orderId))
                 .isEqualTo(1);
         assertThat(orderRow(orderId).get("store_id")).isNull();
     }
@@ -267,7 +267,7 @@ class CheckoutV3DatabaseIntegrationTest {
         // Quan 10 is the only Store holding the SKU
         for (String store : List.of(THU_DUC, GO_VAP, QUAN_7, HOAN_KIEM)) {
             long id = sp(WHIP, store);
-            jdbc.update("update dbo.store_products set quantity = 0 where store_product_id = ?", id);
+            jdbc.update("update store_products set quantity = 0 where store_product_id = ?", id);
         }
         Map<String, Long> lines = cart(ALICE, WHIP, 1);
         long ordersBefore = count("orders");
@@ -318,8 +318,8 @@ class CheckoutV3DatabaseIntegrationTest {
         CheckoutResultResponse result = place(ALICE, delivery(lines.values(), PaymentMethod.ONLINE));
 
         assertThat(result.orders()).hasSize(1);
-        List<Map<String, Object>> items = jdbc.queryForList("select oi.quantity, sp.store_id from dbo.order_items oi "
-                + "join dbo.store_products sp on sp.store_product_id = oi.store_product_id where oi.order_id = ? "
+        List<Map<String, Object>> items = jdbc.queryForList("select oi.quantity, sp.store_id from order_items oi "
+                + "join store_products sp on sp.store_product_id = oi.store_product_id where oi.order_id = ? "
                 + "order by sp.store_id", result.orders().get(0).orderId());
         assertThat(items.stream().mapToInt(i -> (Integer) i.get("quantity")).sum()).isEqualTo(100);
         assertThat(items.size()).isGreaterThan(1);
@@ -350,7 +350,7 @@ class CheckoutV3DatabaseIntegrationTest {
         assertThat(item.unitPrice()).isEqualByComparingTo(price);
         assertThat(item.subtotal()).isEqualByComparingTo(price.multiply(BigDecimal.valueOf(2)));
         // the legacy StoreProduct.price is not used
-        BigDecimal legacy = jdbc.queryForObject("select price from dbo.store_products where store_product_id = ?",
+        BigDecimal legacy = jdbc.queryForObject("select price from store_products where store_product_id = ?",
                 BigDecimal.class, sp(SERUM, THU_DUC));
         if (legacy != null && legacy.compareTo(price) != 0) {
             assertThat(item.unitPrice()).isNotEqualByComparingTo(legacy);
@@ -364,10 +364,10 @@ class CheckoutV3DatabaseIntegrationTest {
         CheckoutResultResponse result = place(ALICE, delivery(lines.values(), PaymentMethod.COD));
         BigDecimal snapshot = result.orders().get(0).items().get(0).unitPrice();
 
-        jdbc.update("update dbo.products set price = price + 1000 where sku = ?", SERUM);
+        jdbc.update("update products set price = price + 1000 where sku = ?", SERUM);
         sync();
 
-        assertThat(jdbc.queryForObject("select unit_price from dbo.order_items where order_id = ?", BigDecimal.class,
+        assertThat(jdbc.queryForObject("select unit_price from order_items where order_id = ?", BigDecimal.class,
                 result.orders().get(0).orderId())).isEqualByComparingTo(snapshot);
         assertThat(checkoutService.getCheckout(ALICE, result.checkoutId()).orders().get(0).items().get(0).unitPrice())
                 .isEqualByComparingTo(snapshot);
@@ -382,16 +382,16 @@ class CheckoutV3DatabaseIntegrationTest {
         CheckoutResultResponse result = place(ALICE, delivery(lines.values(), PaymentMethod.ONLINE));
         long orderId = result.orders().get(0).orderId();
 
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_items oi where oi.order_id = ?", Long.class, orderId))
+        assertThat(jdbc.queryForObject("select count(*) from order_items oi where oi.order_id = ?", Long.class, orderId))
                 .isEqualTo(3);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_items oi join dbo.order_fulfillments f "
+        assertThat(jdbc.queryForObject("select count(*) from order_items oi join order_fulfillments f "
                 + "on f.fulfillment_id = oi.fulfillment_id where oi.order_id = ? and f.order_id <> oi.order_id",
                 Long.class, orderId)).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_items oi join dbo.order_fulfillments f "
-                + "on f.fulfillment_id = oi.fulfillment_id join dbo.store_products sp "
+        assertThat(jdbc.queryForObject("select count(*) from order_items oi join order_fulfillments f "
+                + "on f.fulfillment_id = oi.fulfillment_id join store_products sp "
                 + "on sp.store_product_id = oi.store_product_id where oi.order_id = ? and sp.store_id <> f.store_id",
                 Long.class, orderId)).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_items where order_id = ? and fulfillment_id is null",
+        assertThat(jdbc.queryForObject("select count(*) from order_items where order_id = ? and fulfillment_id is null",
                 Long.class, orderId)).isZero();
     }
 
@@ -423,7 +423,7 @@ class CheckoutV3DatabaseIntegrationTest {
         long orderId = result.orders().get(0).orderId();
 
         List<Map<String, Object>> movements = jdbc.queryForList("select store_product_id, type, quantity_before, "
-                + "quantity_change, quantity_after from dbo.inventory_movements where reference_order_id = ? "
+                + "quantity_change, quantity_after from inventory_movements where reference_order_id = ? "
                 + "order by store_product_id", orderId);
         assertThat(movements).hasSize(2);
         assertThat(movements).allSatisfy(m -> {
@@ -444,7 +444,7 @@ class CheckoutV3DatabaseIntegrationTest {
     void be03_12_reservedQuantityIsRespected() {
         long serum = sp(SERUM, THU_DUC);
         Map<String, Long> lines = cart(ALICE, SERUM, 2);
-        jdbc.update("update dbo.store_products set quantity = 40, reserved_quantity = 39 where store_product_id = ?", serum);
+        jdbc.update("update store_products set quantity = 40, reserved_quantity = 39 where store_product_id = ?", serum);
         sync();
 
         // available is 1 < 2 although quantity is 40
@@ -452,7 +452,7 @@ class CheckoutV3DatabaseIntegrationTest {
                 .isInstanceOf(CheckoutConflictException.class);
         assertThat(stock(serum)).isEqualTo(40);
 
-        jdbc.update("update dbo.store_products set reserved_quantity = 38 where store_product_id = ?", serum);
+        jdbc.update("update store_products set reserved_quantity = 38 where store_product_id = ?", serum);
         sync();
         place(ALICE, delivery(lines.values(), PaymentMethod.COD));
 
@@ -475,7 +475,7 @@ class CheckoutV3DatabaseIntegrationTest {
         assertThat(order.get("payment_status")).isEqualTo("UNPAID");
         assertThat(order.get("payment_method")).isEqualTo("COD");
         assertThat(order.get("store_id")).isEqualTo(storeId(THU_DUC));
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payments where order_id = ?", Long.class,
+        assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ?", Long.class,
                 result.orders().get(0).orderId())).isZero();
         assertThat(result.orders().get(0).paymentDeadline()).isNull();
     }
@@ -520,9 +520,9 @@ class CheckoutV3DatabaseIntegrationTest {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         assertThat(result.totalAmount()).isEqualByComparingTo(sum);
         // independent: same checkout session, no payment attempt for COD
-        assertThat(jdbc.queryForObject("select count(distinct checkout_id) from dbo.orders where order_id in (?, ?)",
+        assertThat(jdbc.queryForObject("select count(distinct checkout_id) from orders where order_id in (?, ?)",
                 Long.class, result.orders().get(0).orderId(), result.orders().get(1).orderId())).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payments where order_id in (?, ?)", Long.class,
+        assertThat(jdbc.queryForObject("select count(*) from payments where order_id in (?, ?)", Long.class,
                 result.orders().get(0).orderId(), result.orders().get(1).orderId())).isZero();
     }
 
@@ -574,14 +574,14 @@ class CheckoutV3DatabaseIntegrationTest {
         assertThat(order.get("order_status")).isEqualTo("PENDING_PAYMENT");
         assertThat(order.get("payment_status")).isEqualTo("UNPAID");
         Map<String, Object> payment = jdbc.queryForMap("select amount, status, refund_status, transaction_code, "
-                + "paid_at from dbo.payments where order_id = ?", summary.orderId());
+                + "paid_at from payments where order_id = ?", summary.orderId());
         assertThat((BigDecimal) payment.get("amount")).isEqualByComparingTo(summary.totalAmount());
         assertThat(payment.get("status")).isEqualTo("PENDING");
         assertThat(payment.get("refund_status")).isEqualTo("NONE");
         assertThat(payment.get("paid_at")).isNull();
         assertThat((String) payment.get("transaction_code")).startsWith("MOCK-");
 
-        java.time.LocalDateTime created = ((java.sql.Timestamp) order.get("created_at")).toLocalDateTime();
+        java.time.LocalDateTime created = (java.time.LocalDateTime) order.get("created_at");
         assertThat(summary.paymentDeadline()).isEqualTo(created.plusMinutes(15));
         // fulfillments wait: CONFIRMED but gated
         assertThat(fulfillments(summary.orderId())).extracting(f -> f.get("status")).containsOnly("CONFIRMED");
@@ -611,14 +611,14 @@ class CheckoutV3DatabaseIntegrationTest {
     void be03_47_browserCannotConfirmPayment() {
         Map<String, Long> lines = cart(ALICE, SERUM, 1);
         long orderId = place(ALICE, delivery(lines.values(), PaymentMethod.ONLINE)).orders().get(0).orderId();
-        long paymentId = jdbc.queryForObject("select payment_id from dbo.payments where order_id = ?", Long.class, orderId);
+        long paymentId = jdbc.queryForObject("select payment_id from payments where order_id = ?", Long.class, orderId);
 
         // there is no service operation that takes a payment result from the caller (the routes are gone as well)
         assertThat(com.oneshop.service.PaymentService.class.getMethods())
                 .noneMatch(method -> method.getName().startsWith("markOnlinePayment"));
 
         assertThat(orderRow(orderId).get("order_status")).isEqualTo("PENDING_PAYMENT");
-        assertThat(jdbc.queryForObject("select status from dbo.payments where payment_id = ?", String.class, paymentId))
+        assertThat(jdbc.queryForObject("select status from payments where payment_id = ?", String.class, paymentId))
                 .isEqualTo("PENDING");
     }
 
@@ -631,7 +631,7 @@ class CheckoutV3DatabaseIntegrationTest {
         java.time.LocalDateTime deadline = result.orders().get(0).paymentDeadline();
 
         // 20 minutes have passed since the Order was created
-        jdbc.update("update dbo.orders set created_at = dateadd(minute, -20, created_at) where order_id = ?", orderId);
+        jdbc.update("update orders set created_at = date_sub(created_at, interval 20 minute) where order_id = ?", orderId);
         sync();
 
         OrderPaymentResponse payments = paymentService.getOrderPayments(ALICE, orderId);
@@ -668,11 +668,11 @@ class CheckoutV3DatabaseIntegrationTest {
         CheckoutResultResponse result = place(ALICE, delivery(lines.values(), PaymentMethod.ONLINE));
         long orderId = result.orders().get(0).orderId();
 
-        BigDecimal items = jdbc.queryForObject("select sum(subtotal) from dbo.order_items where order_id = ?",
+        BigDecimal items = jdbc.queryForObject("select sum(subtotal) from order_items where order_id = ?",
                 BigDecimal.class, orderId);
         BigDecimal fee = (BigDecimal) orderRow(orderId).get("shipping_fee");
         assertThat((BigDecimal) orderRow(orderId).get("total_amount")).isEqualByComparingTo(items.add(fee));
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_items where order_id = ? "
+        assertThat(jdbc.queryForObject("select count(*) from order_items where order_id = ? "
                 + "and subtotal <> unit_price * quantity", Long.class, orderId)).isZero();
         assertThat(result.totalAmount()).isEqualByComparingTo(items.add(fee));
         // ONLINE across several Stores: ONE shipping fee of 30.000, not one per Fulfillment
@@ -707,28 +707,28 @@ class CheckoutV3DatabaseIntegrationTest {
                 null, null));
 
         // every item, whole database: fulfillment belongs to the item's order, and to the store of its StoreProduct
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_items oi join dbo.order_fulfillments f "
+        assertThat(jdbc.queryForObject("select count(*) from order_items oi join order_fulfillments f "
                 + "on f.fulfillment_id = oi.fulfillment_id where f.order_id <> oi.order_id", Long.class)).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_items oi join dbo.order_fulfillments f "
-                + "on f.fulfillment_id = oi.fulfillment_id join dbo.store_products sp "
+        assertThat(jdbc.queryForObject("select count(*) from order_items oi join order_fulfillments f "
+                + "on f.fulfillment_id = oi.fulfillment_id join store_products sp "
                 + "on sp.store_product_id = oi.store_product_id where sp.store_id <> f.store_id", Long.class)).isZero();
         // only the statuses and movement types the schema accepts (and none for a transfer)
-        assertThat(jdbc.queryForObject("select count(*) from dbo.inventory_movements where type not in "
+        assertThat(jdbc.queryForObject("select count(*) from inventory_movements where type not in "
                 + "('ORDER','CANCEL_ORDER','STOCK_ADJUST')", Long.class)).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from dbo.orders where order_status not in ('PENDING_PAYMENT',"
+        assertThat(jdbc.queryForObject("select count(*) from orders where order_status not in ('PENDING_PAYMENT',"
                 + "'CONFIRMED','PROCESSING','SHIPPING','PARTIALLY_COMPLETED','COMPLETED','CANCELLED','NEEDS_ATTENTION')",
                 Long.class)).isZero();
         // stock never negative, reserved never above quantity
-        assertThat(jdbc.queryForObject("select count(*) from dbo.store_products where quantity < 0 "
+        assertThat(jdbc.queryForObject("select count(*) from store_products where quantity < 0 "
                 + "or reserved_quantity > quantity", Long.class)).isZero();
         // each movement of the new orders is at a store that has a Fulfillment of that order
-        assertThat(jdbc.queryForObject("select count(*) from dbo.inventory_movements m join dbo.store_products sp "
+        assertThat(jdbc.queryForObject("select count(*) from inventory_movements m join store_products sp "
                 + "on sp.store_product_id = m.store_product_id where m.type = 'ORDER' and not exists (select 1 "
-                + "from dbo.order_fulfillments f where f.order_id = m.reference_order_id and f.store_id = sp.store_id)",
+                + "from order_fulfillments f where f.order_id = m.reference_order_id and f.store_id = sp.store_id)",
                 Long.class)).isZero();
         // each order's fulfillments sum back to the order lines (no quantity lost or invented)
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_fulfillments f where f.order_id > "
-                + "(select max(order_id) - 2 from dbo.orders) and not exists (select 1 from dbo.order_items i "
+        assertThat(jdbc.queryForObject("select count(*) from order_fulfillments f where f.order_id > "
+                + "(select max(order_id) - 2 from orders) and not exists (select 1 from order_items i "
                 + "where i.fulfillment_id = f.fulfillment_id)", Long.class)).isZero();
     }
 
@@ -766,7 +766,7 @@ class CheckoutV3DatabaseIntegrationTest {
         Map<String, Long> lines = cart(ALICE, SERUM, 1);
         CheckoutPreviewResponse preview = checkoutService.preview(ALICE, lines.values(), FulfillmentType.DELIVERY,
                 PaymentMethod.COD, null, "12 Đường Thử Nghiệm, Quận 1");
-        jdbc.update("update dbo.products set price = price + 5000 where sku = ?", SERUM);
+        jdbc.update("update products set price = price + 5000 where sku = ?", SERUM);
         sync();
         long ordersBefore = count("orders");
 

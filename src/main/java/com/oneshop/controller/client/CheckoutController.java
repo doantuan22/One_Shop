@@ -87,7 +87,7 @@ public class CheckoutController {
             } catch (BadRequestException ex) {
                 error = ex.getMessage();
             } catch (ConcurrencyFailureException ex) {
-                // SQL Server chose this transaction as a deadlock victim or a lock wait ran out: nothing was kept
+                // MySQL chose this transaction as a deadlock victim or a lock wait ran out: nothing was kept
                 error = BUSY;
             }
         }

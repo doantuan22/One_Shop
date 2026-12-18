@@ -44,7 +44,7 @@ class PickupDatabaseIntegrationTest extends V3RegressionTestSupport {
     @ParameterizedTest @CsvSource({"ONLINE,PREPARE","ONLINE,READY","ONLINE,COMPLETE","PAY_AT_STORE,PREPARE","PAY_AT_STORE,READY","PAY_AT_STORE,COMPLETE"})
     void inconsistentPaymentStatusAtEveryStageIsRejected(PaymentMethod method,PickupAction action) throws Exception {
         long id=pickup(method,method==PaymentMethod.ONLINE);toStage(id,pickupAction(action).getFrom());
-        jdbc.update("update dbo.orders set payment_status=? where order_id=?",method==PaymentMethod.ONLINE?"UNPAID":"PAID",id);
+        jdbc.update("update orders set payment_status=? where order_id=?",method==PaymentMethod.ONLINE?"UNPAID":"PAID",id);
         if(method==PaymentMethod.ONLINE||action==PickupAction.COMPLETE)unchanged(id,()->act(id,pickupAction(action),data.pickupCode(part(id))),RuntimeException.class);
         else {act(id,pickupAction(action));assertThat(data.successfulPayments(id)).isZero();}
     }
@@ -83,7 +83,7 @@ class PickupDatabaseIntegrationTest extends V3RegressionTestSupport {
     }
 
     @ParameterizedTest @CsvSource({"PAY_AT_STORE,READY,1","PAY_AT_STORE,READY,2","PAY_AT_STORE,READY,3","PAY_AT_STORE,COMPLETE,1","PAY_AT_STORE,COMPLETE,2","PAY_AT_STORE,COMPLETE,3","ONLINE,COMPLETE,1","ONLINE,COMPLETE,2","ONLINE,COMPLETE,3"})
-    void sqlServerRaceSerializesReadyAndBothCompletionMethods(PaymentMethod method,PickupAction action,int round) throws Exception {
+    void mySqlRaceSerializesReadyAndBothCompletionMethods(PaymentMethod method,PickupAction action,int round) throws Exception {
         transitionRace(FulfillmentType.STORE_PICKUP,method,pickupAction(action));
     }
 
@@ -110,8 +110,8 @@ class PickupDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void mixedCheckoutPickupDoesNotMutateNeighborOrdersOrPayments() throws Exception {
-        long neighbor=cod();var before=state(neighbor);long id=pickup(PaymentMethod.PAY_AT_STORE,false);var neighbors=jdbc.queryForMap("select * from dbo.orders where order_id=?",neighbor);
-        toStage(id,OrderFulfillmentStatus.COMPLETED);assertThat(jdbc.queryForMap("select * from dbo.orders where order_id=?",neighbor)).isEqualTo(neighbors);
+        long neighbor=cod();var before=state(neighbor);long id=pickup(PaymentMethod.PAY_AT_STORE,false);var neighbors=jdbc.queryForMap("select * from orders where order_id=?",neighbor);
+        toStage(id,OrderFulfillmentStatus.COMPLETED);assertThat(jdbc.queryForMap("select * from orders where order_id=?",neighbor)).isEqualTo(neighbors);
         assertThat(data.successfulPayments(neighbor)).isZero();assertThat(data.orderStatus(id)).isEqualTo("COMPLETED");
     }
 
@@ -122,9 +122,9 @@ class PickupDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void existingSeedCodeConventionWorksWithoutRewritingHistoricalCode() throws Exception {
-        var before=jdbc.queryForMap("select * from dbo.order_fulfillments where pickup_code='PK8391'");long f=((Number)before.get("fulfillment_id")).longValue();
+        var before=jdbc.queryForMap("select * from order_fulfillments where pickup_code='PK8391'");long f=((Number)before.get("fulfillment_id")).longValue();
         assertThat(getAs(BOB,"/orders/"+before.get("order_id")).body()).contains("PK8391");assertThat(getAs(STAFF_THUDUC,"/staff/fulfillments/"+f).body()).doesNotContain("PK8391");
-        assertThat(jdbc.queryForMap("select * from dbo.order_fulfillments where fulfillment_id=?",f)).isEqualTo(before);
+        assertThat(jdbc.queryForMap("select * from order_fulfillments where fulfillment_id=?",f)).isEqualTo(before);
     }
 
     @ParameterizedTest @EnumSource(value=PaymentMethod.class,names={"ONLINE","PAY_AT_STORE"})

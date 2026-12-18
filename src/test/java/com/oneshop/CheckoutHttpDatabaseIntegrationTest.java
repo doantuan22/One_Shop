@@ -34,12 +34,12 @@ class CheckoutHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void aStoreThatDoesNotDeliverOffersPickupOnly() throws Exception {
-        long l=selected(6,1);jdbc.update("update dbo.stores set delivery_enabled=0 where store_id=?",data.storeId("OS-THUDUC"));var p=checkout.preview(ALICE,List.of(l),FulfillmentType.DELIVERY,PaymentMethod.COD,null,ADDRESS);assertThat(p.plan()).isNull();var before=checkoutState();assertThat(postAs(ALICE,"/checkout",checkoutForm(l,FulfillmentType.DELIVERY,PaymentMethod.COD,null),true).statusCode()).isEqualTo(400);assertThat(checkoutState()).isEqualTo(before);assertThat(getAs(ALICE,"/checkout?cartItemIds="+l+"&fulfillmentType=STORE_PICKUP&paymentMethod=PAY_AT_STORE&pickupStoreId=1").statusCode()).isEqualTo(200);
+        long l=selected(6,1);jdbc.update("update stores set delivery_enabled=0 where store_id=?",data.storeId("OS-THUDUC"));var p=checkout.preview(ALICE,List.of(l),FulfillmentType.DELIVERY,PaymentMethod.COD,null,ADDRESS);assertThat(p.plan()).isNull();var before=checkoutState();assertThat(postAs(ALICE,"/checkout",checkoutForm(l,FulfillmentType.DELIVERY,PaymentMethod.COD,null),true).statusCode()).isEqualTo(400);assertThat(checkoutState()).isEqualTo(before);assertThat(getAs(ALICE,"/checkout?cartItemIds="+l+"&fulfillmentType=STORE_PICKUP&paymentMethod=PAY_AT_STORE&pickupStoreId=1").statusCode()).isEqualTo(200);
     }
 
     @Test
     void linesThatCannotBeCheckedOutLeadBackToTheCartWithTheReason() throws Exception {
-        long l=selected(6,1);jdbc.update("update dbo.products set status='INACTIVE' where sku=?",SERUM);var page=getAs(ALICE,"/checkout?cartItemIds="+l);assertThat(page.statusCode()).isEqualTo(400);assertThat(page.body()).contains("/cart");
+        long l=selected(6,1);jdbc.update("update products set status='INACTIVE' where sku=?",SERUM);var page=getAs(ALICE,"/checkout?cartItemIds="+l);assertThat(page.statusCode()).isEqualTo(400);assertThat(page.body()).contains("/cart");
     }
 
     @Test
@@ -49,12 +49,12 @@ class CheckoutHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void tc14_resultPageKeepsShowingTheSnapshotAfterThePriceChanges() throws Exception {
-        long l=selected(6,1);var result=place(List.of(l));String name=result.orders().getFirst().items().getFirst().productName();jdbc.update("update dbo.products set name=N'Changed for HTTP regression',price=price+1000 where sku=?",SERUM);assertThat(getAs(ALICE,"/checkout/"+result.checkoutId()).body()).contains(name).doesNotContain("Changed for HTTP regression");
+        long l=selected(6,1);var result=place(List.of(l));String name=result.orders().getFirst().items().getFirst().productName();jdbc.update("update products set name='Changed for HTTP regression',price=price+1000 where sku=?",SERUM);assertThat(getAs(ALICE,"/checkout/"+result.checkoutId()).body()).contains(name).doesNotContain("Changed for HTTP regression");
     }
 
     @Test
     void oneLineOutOfStockRefusesTheWholeCheckoutAndShowsWhy() throws Exception {
-        long l=selected(6,2);jdbc.update("update dbo.store_products set quantity=0 where product_id=?",data.productId(SERUM));var before=checkoutState();var r=postAs(ALICE,"/checkout",checkoutForm(l,FulfillmentType.DELIVERY,PaymentMethod.COD,null),true);assertThat(r.statusCode()).isEqualTo(400);assertThat(r.body()).contains("/cart");assertThat(checkoutState()).isEqualTo(before);
+        long l=selected(6,2);jdbc.update("update store_products set quantity=0 where product_id=?",data.productId(SERUM));var before=checkoutState();var r=postAs(ALICE,"/checkout",checkoutForm(l,FulfillmentType.DELIVERY,PaymentMethod.COD,null),true);assertThat(r.statusCode()).isEqualTo(400);assertThat(r.body()).contains("/cart");assertThat(checkoutState()).isEqualTo(before);
     }
 
     @Test

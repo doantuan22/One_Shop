@@ -10,7 +10,6 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.dao.DataIntegrityViolationException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -46,14 +45,14 @@ class Phase9IntegrationWebDatabaseTest extends V3RegressionTestSupport {
     void transferredStaffActsOnlyAtTheNewStoreAndUsesAuthenticatedActor() throws Exception {
         long id=cod();
         assertThatThrownBy(()->data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PREPARE,null))).isInstanceOf(AccessDeniedException.class);
-        transfer(STAFF_GOVAP,"OS-THUDUC");data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PREPARE,null));assertThat(count("select count(*) from dbo.order_fulfillment_status_history where fulfillment_id=? and changed_by_user_id=?",part(id),userId(STAFF_GOVAP))).isEqualTo(1);jdbc.update("update dbo.staff_store_assignments set status='INACTIVE' where user_id=? and store_id=1",userId(STAFF_GOVAP));unchanged(id,()->data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PACK,null)),AccessDeniedException.class);
+        transfer(STAFF_GOVAP,"OS-THUDUC");data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PREPARE,null));assertThat(count("select count(*) from order_fulfillment_status_history where fulfillment_id=? and changed_by_user_id=?",part(id),userId(STAFF_GOVAP))).isEqualTo(1);jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=? and store_id=1",userId(STAFF_GOVAP));unchanged(id,()->data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PACK,null)),AccessDeniedException.class);
     }
 
     @ParameterizedTest @CsvSource({"DELIVERY,PAY_AT_STORE", "STORE_PICKUP,COD"})
     void invalidMatrixPairingsAreRejectedByBusinessAndActualSqlChecks(String type, String method) throws Exception {
         long l=selected(5,1);var before=checkoutState();assertThatThrownBy(()->checkout.placeOrder(ALICE,request(List.of(l),FulfillmentType.valueOf(type),PaymentMethod.valueOf(method),data.storeId("OS-THUDUC"),false,null,null))).isInstanceOf(BadRequestException.class);assertThat(checkoutState()).isEqualTo(before);
         // Approved V3 schema constrains enum domains; the cross-field matrix is enforced by the service.
-        long id=cod();var saved=state(id);assertThatThrownBy(()->tx.execute(s->{jdbc.update("update dbo.orders set fulfillment_type='INVALID' where order_id=?",id);return null;})).isInstanceOf(DataIntegrityViolationException.class);assertThat(state(id)).isEqualTo(saved);
+        long id=cod();var saved=state(id);assertThatThrownBy(()->tx.execute(s->{jdbc.update("update orders set fulfillment_type='INVALID' where order_id=?",id);return null;})).matches(MySqlFixtures::isCheckViolation);assertThat(state(id)).isEqualTo(saved);
     }
 
     @Test
@@ -68,7 +67,7 @@ class Phase9IntegrationWebDatabaseTest extends V3RegressionTestSupport {
 
     @Test
     void pickupSiblingCommitsWhileDeliveryPackTransactionRemainsOpen() throws Exception {
-        long first=cod();toStage(first,OrderFulfillmentStatus.PREPARING);long second=data.payAtStorePickup("OS-GOVAP",SHAMPOO,1);long secondPart=part(second);holdWhileIndependent(()->act(first,FulfillmentAction.PACK),()->{data.asStaff(STAFF_GOVAP,()->staff.perform(secondPart,FulfillmentAction.PREPARE,null));assertThat(jdbc.queryForObject("select status from dbo.order_fulfillments where fulfillment_id=?",String.class,secondPart)).isEqualTo("PREPARING");});assertThat(data.fulfillmentStatus(part(first))).isEqualTo("PACKED");
+        long first=cod();toStage(first,OrderFulfillmentStatus.PREPARING);long second=data.payAtStorePickup("OS-GOVAP",SHAMPOO,1);long secondPart=part(second);holdWhileIndependent(()->act(first,FulfillmentAction.PACK),()->{data.asStaff(STAFF_GOVAP,()->staff.perform(secondPart,FulfillmentAction.PREPARE,null));assertThat(jdbc.queryForObject("select status from order_fulfillments where fulfillment_id=?",String.class,secondPart)).isEqualTo("PREPARING");});assertThat(data.fulfillmentStatus(part(first))).isEqualTo("PACKED");
     }
 
     @ParameterizedTest @ValueSource(strings = {"PAYMENT_RESULT", "DELIVERY_PREPARE", "COD_COMPLETE", "PICKUP_READY", "PICKUP_COMPLETE"})

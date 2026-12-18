@@ -35,13 +35,13 @@ class QaAuditRaceDatabaseIntegrationTest extends V3RegressionTestSupport {
     @AfterEach void restoreAuditRows() {
         reset(auditUsers, auditImages, auditProducts);
         if (savedUser != null) {
-            jdbc.update("update dbo.users set role_id=?,status=?,full_name=?,phone=?,updated_at=? where user_id=?",
+            jdbc.update("update users set role_id=?,status=?,full_name=?,phone=?,updated_at=? where user_id=?",
                     savedUser.get("role_id"), savedUser.get("status"), savedUser.get("full_name"),
                     savedUser.get("phone"), savedUser.get("updated_at"), savedUser.get("user_id"));
         }
         if (savedImages != null) {
-            jdbc.update("delete from dbo.product_images where public_id like 'qa-audit-race-%'");
-            for (var row : savedImages) jdbc.update("update dbo.product_images set is_primary=? where image_id=?",
+            jdbc.update("delete from product_images where public_id like 'qa-audit-race-%'");
+            for (var row : savedImages) jdbc.update("update product_images set is_primary=? where image_id=?",
                     row.get("is_primary"), row.get("image_id"));
         }
     }
@@ -62,7 +62,7 @@ class QaAuditRaceDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     private void profileRace(boolean revokeRole) throws Exception {
         String email=STAFF_THUDUC;
-        savedUser=jdbc.queryForMap("select user_id,role_id,status,full_name,phone,updated_at from dbo.users where email=?",email);
+        savedUser=jdbc.queryForMap("select user_id,role_id,status,full_name,phone,updated_at from users where email=?",email);
         long id=((Number)savedUser.get("user_id")).longValue();
         // Same original interleaving at the new persistence boundary, without relying on the removed User merge.
         CountDownLatch atSave=new CountDownLatch(1), resume=new CountDownLatch(1);
@@ -79,10 +79,10 @@ class QaAuditRaceDatabaseIntegrationTest extends V3RegressionTestSupport {
             admin(()->accountAdmin.update(id,new AdminUserRequest(email,"staff_thuduc",savedUser.get("full_name").toString(),
                     savedUser.get("phone").toString(),revokeRole?RoleName.CUSTOMER:RoleName.STAFF,
                     revokeRole?ActiveStatus.ACTIVE:ActiveStatus.INACTIVE,null)));
-            var afterAdmin=jdbc.queryForMap("select role_id,status from dbo.users where user_id=?",id);
+            var afterAdmin=jdbc.queryForMap("select role_id,status from users where user_id=?",id);
             resume.countDown();
             var response=request.get(30,TimeUnit.SECONDS);
-            var afterProfile=jdbc.queryForMap("select role_id,status from dbo.users where user_id=?",id);
+            var afterProfile=jdbc.queryForMap("select role_id,status from users where user_id=?",id);
             evidence(revokeRole?"account-role":"account-status",Map.of("before",savedUser,"afterAdmin",afterAdmin,
                     "afterProfile",afterProfile,"httpStatus",response.statusCode(),
                     "nextStaffHttpStatus",getAs(email,"/staff/dashboard").statusCode()));
@@ -94,11 +94,11 @@ class QaAuditRaceDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @RepeatedTest(3) void parallelPrimaryImageSelectionMustLeaveExactlyOnePrimary() throws Exception {
         long product=data.productId(SERUM);
-        savedImages=jdbc.queryForList("select image_id,is_primary from dbo.product_images where product_id=?",product);
+        savedImages=jdbc.queryForList("select image_id,is_primary from product_images where product_id=?",product);
         assertThat(savedImages.stream().filter(r->Boolean.TRUE.equals(r.get("is_primary"))).count()).isEqualTo(1);
-        for(int i=0;i<2;i++) jdbc.update("insert into dbo.product_images(product_id,image_url,public_id,is_primary,sort_order) values(?,?,?,0,?)",
+        for(int i=0;i<2;i++) jdbc.update("insert into product_images(product_id,image_url,public_id,is_primary,sort_order) values(?,?,?,0,?)",
                 product,"https://example.invalid/audit.png","qa-audit-race-"+i,90+i);
-        List<Long> ids=jdbc.queryForList("select image_id from dbo.product_images where product_id=? and public_id like 'qa-audit-race-%' order by image_id",Long.class,product);
+        List<Long> ids=jdbc.queryForList("select image_id from product_images where product_id=? and public_id like 'qa-audit-race-%' order by image_id",Long.class,product);
         // Barrier at lock acquisition, not after reading the rows: forcing two reads while holding the same
         // exclusive lock would deadlock the harness, not test the fixed serialization protocol.
         CountDownLatch bothEntered=new CountDownLatch(2);
@@ -112,7 +112,7 @@ class QaAuditRaceDatabaseIntegrationTest extends V3RegressionTestSupport {
             Future<?> first=pool.submit(()->productService.setPrimaryProductImage(product,ids.get(0)));
             Future<?> second=pool.submit(()->productService.setPrimaryProductImage(product,ids.get(1)));
             first.get(30,TimeUnit.SECONDS);second.get(30,TimeUnit.SECONDS);
-            var after=jdbc.queryForList("select image_id,is_primary from dbo.product_images where product_id=? order by image_id",product);
+            var after=jdbc.queryForList("select image_id,is_primary from product_images where product_id=? order by image_id",product);
             evidence("primary-image",Map.of("before",savedImages,"after",after,"bothTransactionsCommitted",true));
             assertThat(after.stream().filter(r->Boolean.TRUE.equals(r.get("is_primary"))).count())
                     .as("exactly one primary per Product after overlapping Admin selections").isEqualTo(1);

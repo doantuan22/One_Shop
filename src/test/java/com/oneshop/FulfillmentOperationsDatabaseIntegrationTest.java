@@ -51,7 +51,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * V3-BE-04 on the real SQL Server: Staff authorization by {@code order_fulfillments.store_id}, the DELIVERY and
+ * V3-BE-04 on the real MySQL: Staff authorization by {@code order_fulfillments.store_id}, the DELIVERY and
  * STORE_PICKUP state machines, pickup code, COD / PAY_AT_STORE collection, payment gate, Order aggregation and the
  * guarantee that no status change touches stock. Orders are made by the real checkout.
  *
@@ -225,14 +225,14 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     void be04_06_inactiveAssignment() {
         long order = data.codDelivery("OS-QUAN7", SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
-        jdbc.update("update dbo.staff_store_assignments set status = 'INACTIVE' where user_id = 4");
+        jdbc.update("update staff_store_assignments set status = 'INACTIVE' where user_id = 4");
         try {
             assertThatThrownBy(() -> queue(STAFF_QUAN7, FulfillmentQueueFilter.none()))
                     .isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> act(STAFF_QUAN7, fulfillment, FulfillmentAction.PREPARE))
                     .isInstanceOf(AccessDeniedException.class);
         } finally {
-            jdbc.update("update dbo.staff_store_assignments set status = 'ACTIVE' where user_id = 4");
+            jdbc.update("update staff_store_assignments set status = 'ACTIVE' where user_id = 4");
         }
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("CONFIRMED");
     }
@@ -265,11 +265,11 @@ class FulfillmentOperationsDatabaseIntegrationTest {
         assertThat(queue(STAFF_THUDUC, FulfillmentQueueFilter.openWork()).stream()
                 .map(FulfillmentQueueItemResponse::fulfillmentId).toList()).contains(inThuDuc).doesNotContain(inGoVap, inQuan7);
         // a second ACTIVE assignment is refused by the database (UX_ssa_one_active_store_per_user)
-        assertThatThrownBy(() -> jdbc.update("insert into dbo.staff_store_assignments (user_id, store_id, status) values (2, 2, 'ACTIVE')"))
+        assertThatThrownBy(() -> jdbc.update("insert into staff_store_assignments (user_id, store_id, status) values (2, 2, 'ACTIVE')"))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         // the transfer suspends Thủ Đức and opens Gò Vấp
-        jdbc.update("update dbo.staff_store_assignments set status = 'INACTIVE' where user_id = 2 and store_id = 1");
-        jdbc.update("insert into dbo.staff_store_assignments (user_id, store_id, status) values (2, 2, 'ACTIVE')");
+        jdbc.update("update staff_store_assignments set status = 'INACTIVE' where user_id = 2 and store_id = 1");
+        jdbc.update("insert into staff_store_assignments (user_id, store_id, status) values (2, 2, 'ACTIVE')");
         try {
             List<Long> ids = queue(STAFF_THUDUC, FulfillmentQueueFilter.openWork()).stream()
                     .map(FulfillmentQueueItemResponse::fulfillmentId).toList();
@@ -281,8 +281,8 @@ class FulfillmentOperationsDatabaseIntegrationTest {
             assertThatThrownBy(() -> act(STAFF_THUDUC, inThuDuc, FulfillmentAction.PREPARE))
                     .isInstanceOf(AccessDeniedException.class);
         } finally {
-            jdbc.update("delete from dbo.staff_store_assignments where user_id = 2 and store_id = 2");
-            jdbc.update("update dbo.staff_store_assignments set status = 'ACTIVE' where user_id = 2 and store_id = 1");
+            jdbc.update("delete from staff_store_assignments where user_id = 2 and store_id = 2");
+            jdbc.update("update staff_store_assignments set status = 'ACTIVE' where user_id = 2 and store_id = 1");
         }
     }
 
@@ -291,7 +291,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     void be04_09_ordersStoreIdIsNotAuthority() {
         long order = data.codDelivery("OS-THUDUC", SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
-        jdbc.update("update dbo.orders set store_id = ? where order_id = ?", data.storeId("OS-GOVAP"), order);
+        jdbc.update("update orders set store_id = ? where order_id = ?", data.storeId("OS-GOVAP"), order);
 
         assertThatThrownBy(() -> act(STAFF_GOVAP, fulfillment, FulfillmentAction.PREPARE))
                 .isInstanceOf(AccessDeniedException.class);
@@ -340,12 +340,12 @@ class FulfillmentOperationsDatabaseIntegrationTest {
         assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
         assertThat(data.paymentStatus(order)).isEqualTo("PAID");
         assertThat(data.successfulPayments(order)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.payments p join dbo.orders o on o.order_id = "
+        assertThat(jdbc.queryForObject("select count(*) from payments p join orders o on o.order_id = "
                 + "p.order_id where p.order_id = ? and p.status = 'SUCCESS' and p.amount = o.total_amount "
                 + "and p.method = 'COD'", Integer.class, order)).isEqualTo(1);
         assertThat(data.fulfillmentHistory(fulfillment)).isEqualTo(fulfillmentHistory + 4);
         assertThat(data.orderHistory(order)).isEqualTo(orderHistory + 3);
-        assertThat(jdbc.queryForObject("select completed_at from dbo.order_fulfillments where fulfillment_id = ?",
+        assertThat(jdbc.queryForObject("select completed_at from order_fulfillments where fulfillment_id = ?",
                 Object.class, fulfillment)).isNotNull();
     }
 
@@ -498,10 +498,10 @@ class FulfillmentOperationsDatabaseIntegrationTest {
         assertThat(data.fulfillmentHistory(fulfillment)).isEqualTo(fulfillmentBefore + 2);
         // CONFIRMED → PROCESSING is a change; PROCESSING stays PROCESSING for PACK: no Order history row
         assertThat(data.orderHistory(order)).isEqualTo(before + 1);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_fulfillment_status_history h "
-                + "join dbo.users u on u.user_id = h.changed_by_user_id where h.fulfillment_id = ? "
+        assertThat(jdbc.queryForObject("select count(*) from order_fulfillment_status_history h "
+                + "join users u on u.user_id = h.changed_by_user_id where h.fulfillment_id = ? "
                 + "and u.email = ?", Integer.class, fulfillment, STAFF_THUDUC)).isEqualTo(2);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_fulfillment_status_history "
+        assertThat(jdbc.queryForObject("select count(*) from order_fulfillment_status_history "
                 + "where fulfillment_id = ? and changed_by_user_id is null and old_status is null",
                 Integer.class, fulfillment)).isEqualTo(1); // the creation row of the checkout
         assertThat(detail(STAFF_THUDUC, fulfillment).statusHistory()).extracting(h -> h.newStatus().name())
@@ -530,7 +530,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
         assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
         assertThat(data.paymentStatus(order)).isEqualTo("PAID");
         assertThat(data.successfulPayments(order)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.order_fulfillments where fulfillment_id = ? "
+        assertThat(jdbc.queryForObject("select count(*) from order_fulfillments where fulfillment_id = ? "
                 + "and picked_up_at is not null and ready_at is not null", Integer.class, fulfillment)).isEqualTo(1);
     }
 
@@ -602,7 +602,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
         assertThat(detail.pickupCodeIssued()).isTrue();
         assertThat(detail.toString()).doesNotContain(code);
         assertThat(queue(STAFF_THUDUC, FulfillmentQueueFilter.openWork()).toString()).doesNotContain(code);
-        assertThat(jdbc.queryForList("select note from dbo.order_fulfillment_status_history where fulfillment_id = ?",
+        assertThat(jdbc.queryForList("select note from order_fulfillment_status_history where fulfillment_id = ?",
                 String.class, fulfillment).toString()).doesNotContain(code);
     }
 
@@ -860,7 +860,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
 
         assertThat(data.stockSnapshot()).isEqualTo(stock);
         assertThat(data.movements()).isEqualTo(movements);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.inventory_movements where reference_order_id = ? "
+        assertThat(jdbc.queryForObject("select count(*) from inventory_movements where reference_order_id = ? "
                 + "and type not in ('ORDER')", Integer.class, order)).isZero();
     }
 
@@ -919,7 +919,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
 
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("CANCELLED");
         assertThat(data.movements()).isEqualTo(movements + 1);
-        assertThat(jdbc.queryForObject("select count(*) from dbo.inventory_movements where reference_order_id = ? "
+        assertThat(jdbc.queryForObject("select count(*) from inventory_movements where reference_order_id = ? "
                 + "and type = 'CANCEL_ORDER'", Integer.class, order)).isEqualTo(1);
     }
 

@@ -34,9 +34,9 @@ final class Phase9IntegrationScenario {
         Map<String, List<Map<String, Object>>> result = new LinkedHashMap<>();
         TABLES.forEach(t -> result.put(t, rows(t))); return result;
     }
-    List<Map<String, Object>> rows(String table) { return jdbc.queryForList("select * from dbo." + table + " order by 1"); }
+    List<Map<String, Object>> rows(String table) { return jdbc.queryForList("select * from " + table + " order by 1"); }
     Map<String, List<Map<String, Object>>> scope() {
-        return Map.of("users", jdbc.queryForList("select user_id,role_id,email,full_name,phone,status,created_at,updated_at from dbo.users order by 1"),
+        return Map.of("users", jdbc.queryForList("select user_id,role_id,email,full_name,phone,status,created_at,updated_at from users order by 1"),
                 "stores", rows("stores"), "assignments", rows("staff_store_assignments"));
     }
     final class Cleanup implements AutoCloseable {
@@ -53,14 +53,14 @@ final class Phase9IntegrationScenario {
     }
     Cleanup cleanup() { return new Cleanup(); }
     record Mixed(long checkout, long a, long b, long c) { List<Long> ids() { return List.of(a, b, c); } }
-    Map<String, Object> order(long id) { return jdbc.queryForMap("select * from dbo.orders where order_id=?", id); }
+    Map<String, Object> order(long id) { return jdbc.queryForMap("select * from orders where order_id=?", id); }
     String code(long id) { return (String) order(id).get("pickup_code"); }
-    List<Map<String, Object>> receipts(long id) { return jdbc.queryForList("select * from dbo.payments where order_id=? order by payment_id", id); }
-    List<Map<String, Object>> history(long id) { return jdbc.queryForList("select * from dbo.order_status_history where order_id=? order by changed_at,history_id", id); }
+    List<Map<String, Object>> receipts(long id) { return jdbc.queryForList("select * from payments where order_id=? order by payment_id", id); }
+    List<Map<String, Object>> history(long id) { return jdbc.queryForList("select * from order_status_history where order_id=? order by changed_at,history_id", id); }
     Map<String, Object> aggregate(long id) {
-        return Map.of("order", order(id), "items", jdbc.queryForList("select * from dbo.order_items where order_id=? order by 1", id),
+        return Map.of("order", order(id), "items", jdbc.queryForList("select * from order_items where order_id=? order by 1", id),
                 "payments", receipts(id), "history", history(id),
-                "movements", jdbc.queryForList("select * from dbo.inventory_movements where reference_order_id=? order by 1", id));
+                "movements", jdbc.queryForList("select * from inventory_movements where reference_order_id=? order by 1", id));
     }
     private void state(long id, String status, String payment) {
         check(order(id).get("order_status").equals(status) && order(id).get("payment_status").equals(payment), "order state/payment");
@@ -98,9 +98,9 @@ final class Phase9IntegrationScenario {
                 + (type.equals("DELIVERY") ? "&" + p + "shippingAddress=9+Integration+Street" : "");
     }
     private long add(long store, String sku) throws Exception {
-        long product=jdbc.queryForObject("select product_id from dbo.products where sku=?",Long.class,sku);
+        long product=jdbc.queryForObject("select product_id from products where sku=?",Long.class,sku);
         check(post(account(CUSTOMER),"/cart/items","productId="+product+"&quantity=1").statusCode()==302,"V3 central cart add");
-        long line=jdbc.queryForObject("select ci.cart_item_id from dbo.cart_items ci join dbo.carts c on c.cart_id=ci.cart_id join dbo.users u on u.user_id=c.user_id where u.email=? and ci.product_id=?",Long.class,CUSTOMER,product);
+        long line=jdbc.queryForObject("select ci.cart_item_id from cart_items ci join carts c on c.cart_id=ci.cart_id join users u on u.user_id=c.user_id where u.email=? and ci.product_id=?",Long.class,CUSTOMER,product);
         check(post(account(CUSTOMER),"/cart/items/"+line,"quantity=1").statusCode()==302,"one central unit");return line;
     }
     private long place(List<Long> lines, List<String> choices) throws Exception {
@@ -114,17 +114,17 @@ final class Phase9IntegrationScenario {
         long a=place(List.of(add(1,"SIMPLE-PURIFY-150")),List.of("fulfillmentType=DELIVERY&paymentMethod=COD&receiverName=Fixture&receiverPhone=0912345678&shippingAddress=11+Test+Street+TP+Ho+Chi+Minh"));
         long b=place(List.of(add(2,"VASELINE-LIP-ORIG-48")),List.of("fulfillmentType=STORE_PICKUP&paymentMethod=ONLINE&pickupStoreId=2&receiverName=Fixture&receiverPhone=0912345678"));
         long c=place(List.of(add(4,"SIMPLE-REFRESH-150")),List.of("fulfillmentType=STORE_PICKUP&paymentMethod=PAY_AT_STORE&pickupStoreId=4&receiverName=Fixture&receiverPhone=0912345678"));
-        return new Mixed(a,jdbc.queryForObject("select order_id from dbo.orders where checkout_id=?",Long.class,a),jdbc.queryForObject("select order_id from dbo.orders where checkout_id=?",Long.class,b),jdbc.queryForObject("select order_id from dbo.orders where checkout_id=?",Long.class,c));
+        return new Mixed(a,jdbc.queryForObject("select order_id from orders where checkout_id=?",Long.class,a),jdbc.queryForObject("select order_id from orders where checkout_id=?",Long.class,b),jdbc.queryForObject("select order_id from orders where checkout_id=?",Long.class,c));
     }
     @FunctionalInterface interface Action { void run() throws Exception; }
     void isolated(Mixed f, long target, boolean inventoryUnchanged, Action action) throws Exception {
         var siblings = new LinkedHashMap<Long, Map<String, Object>>();
         f.ids().stream().filter(id -> id != target).forEach(id -> siblings.put(id, aggregate(id)));
-        var grouping = jdbc.queryForMap("select * from dbo.checkout_sessions where checkout_id=?", f.checkout);
+        var grouping = jdbc.queryForMap("select * from checkout_sessions where checkout_id=?", f.checkout);
         var stock = rows("store_products"); var movements = rows("inventory_movements");
         action.run();
         siblings.forEach((id, before) -> check(aggregate(id).equals(before), "sibling order/items/payments/history/movements exact unchanged"));
-        check(jdbc.queryForMap("select * from dbo.checkout_sessions where checkout_id=?", f.checkout).equals(grouping), "grouping exact unchanged, no aggregation");
+        check(jdbc.queryForMap("select * from checkout_sessions where checkout_id=?", f.checkout).equals(grouping), "grouping exact unchanged, no aggregation");
         if (inventoryUnchanged) check(rows("store_products").equals(stock) && rows("inventory_movements").equals(movements), "fulfillment/payment success do not touch inventory");
     }
     private void mutate(Mixed f, long id, String path, String email, String body) throws Exception {
@@ -175,7 +175,7 @@ final class Phase9IntegrationScenario {
     }
     private void timeline(long id, String staff, List<String> states, int systemEntries) {
         var entries = history(id); check(entries.size() == states.size(), "complete timeline count");
-        long actor = jdbc.queryForObject("select user_id from dbo.users where email=?", Long.class, staff);
+        long actor = jdbc.queryForObject("select user_id from users where email=?", Long.class, staff);
         for (int i = 0; i < states.size(); i++) {
             var h = entries.get(i); check(Objects.equals(h.get("old_status"), i == 0 ? null : states.get(i - 1)) && h.get("new_status").equals(states.get(i))
                     && h.get("order_id").equals(id) && Objects.equals(h.get("changed_by_user_id"), i < systemEntries ? null : actor) && h.get("changed_at") != null, "timeline edge/order/system or authenticated staff actor");
@@ -183,13 +183,13 @@ final class Phase9IntegrationScenario {
     }
     void happy(boolean changeCatalog) throws Exception {
         try (var ignored = cleanup()) {
-            Mixed f = mixed(); var catalog = rows("products"); var snapshots = jdbc.queryForList("select oi.* from dbo.order_items oi join dbo.orders o on o.order_id=oi.order_id where o.checkout_id=? order by 1", f.checkout);
+            Mixed f = mixed(); var catalog = rows("products"); var snapshots = jdbc.queryForList("select oi.* from order_items oi join orders o on o.order_id=oi.order_id where o.checkout_id=? order by 1", f.checkout);
             try {
                 if (changeCatalog) {
                     for (long id : f.ids()) {
                         long sp = number(((List<?>) aggregate(id).get("items")).stream().map(v -> (Map<?, ?>) v).findFirst().orElseThrow().get("store_product_id"));
-                        jdbc.update("update dbo.products set name='CURRENT CATALOG CHANGED' where product_id=(select product_id from dbo.store_products where store_product_id=?)", sp);
-                        jdbc.update("update dbo.store_products set price=price+12345 where store_product_id=?", sp);
+                        jdbc.update("update products set name='CURRENT CATALOG CHANGED' where product_id=(select product_id from store_products where store_product_id=?)", sp);
+                        jdbc.update("update store_products set price=price+12345 where store_product_id=?", sp);
                     }
                 }
                 delivery(f); onlineResult(f, true); var onlineReceipt = receipts(f.b);
@@ -203,25 +203,25 @@ final class Phase9IntegrationScenario {
                     String originalName = snapshots.stream().filter(i -> number(i.get("order_id")) == id).findFirst().orElseThrow().get("product_name").toString();
                     check(customer.body().contains(originalName) && staff.body().contains(originalName) && !customer.body().contains("CURRENT CATALOG CHANGED") && !staff.body().contains("CURRENT CATALOG CHANGED"), "snapshot UI after catalog changes");
                 }
-                check(jdbc.queryForList("select oi.* from dbo.order_items oi join dbo.orders o on o.order_id=oi.order_id where o.checkout_id=? order by 1", f.checkout).equals(snapshots), "items exact unchanged throughout full checkout");
+                check(jdbc.queryForList("select oi.* from order_items oi join orders o on o.order_id=oi.order_id where o.checkout_id=? order by 1", f.checkout).equals(snapshots), "items exact unchanged throughout full checkout");
                 var before = snapshot();
                 for (long id : f.ids()) check(post(account(STAFF.get(number(order(id).get("store_id")))), "/staff/orders/" + (id == f.a ? "delivery" : "pickup") + "/" + id + "/complete", "pickupCode=" + (code(id) == null ? "" : code(id))).statusCode() == 400, "terminal cannot recollect");
                 check(snapshot().equals(before), "terminal exact unchanged");
             } finally {
-                if (changeCatalog) for (var p : catalog) jdbc.update("update dbo.products set name=? where product_id=?", p.get("name"), p.get("product_id"));
+                if (changeCatalog) for (var p : catalog) jdbc.update("update products set name=? where product_id=?", p.get("name"), p.get("product_id"));
             }
         }
     }
     void mixedFailure() throws Exception {
         try (var ignored = cleanup()) {
             Mixed f = mixed(); var stock = rows("store_products"); long payment = onlineResult(f, false);
-            long sp = number(jdbc.queryForMap("select * from dbo.order_items where order_id=?", f.b).get("store_product_id"));
+            long sp = number(jdbc.queryForMap("select * from order_items where order_id=?", f.b).get("store_product_id"));
             for (var prior : stock) {
-                var current = jdbc.queryForMap("select * from dbo.store_products where store_product_id=?", prior.get("store_product_id"));
+                var current = jdbc.queryForMap("select * from store_products where store_product_id=?", prior.get("store_product_id"));
                 if (number(prior.get("store_product_id")) == sp) check(number(current.get("quantity")) == number(prior.get("quantity")) + 1, "only failed target restores Q");
                 else check(current.equals(prior), "all sibling and unrelated stock exact unchanged");
             }
-            var movement = jdbc.queryForMap("select * from dbo.inventory_movements where reference_order_id=? and type='CANCEL_ORDER'", f.b);
+            var movement = jdbc.queryForMap("select * from inventory_movements where reference_order_id=? and type='CANCEL_ORDER'", f.b);
             check(movement.get("store_product_id").equals(sp) && number(movement.get("quantity_change")) == 1 && movement.get("staff_id") == null, "cancel FK/change/system actor");
             timeline(f.b, STAFF.get(2L), List.of("PENDING_PAYMENT", "CANCELLED"), 2);
             delivery(f); pickupReady(f, f.c, 4);
@@ -278,16 +278,16 @@ final class Phase9IntegrationScenario {
     }
     void multiAssignment() throws Exception {
         try (var ignored = cleanup()) {
-            Mixed f = mixed(); String staff = account(STAFF.get(1L)); long actor = jdbc.queryForObject("select user_id from dbo.users where email=?", Long.class, STAFF.get(1L));
-            long max = jdbc.queryForObject("select max(assignment_id) from dbo.staff_store_assignments", Long.class);
+            Mixed f = mixed(); String staff = account(STAFF.get(1L)); long actor = jdbc.queryForObject("select user_id from users where email=?", Long.class, STAFF.get(1L));
+            long max = jdbc.queryForObject("select max(assignment_id) from staff_store_assignments", Long.class);
             try {
-                jdbc.update("insert into dbo.staff_store_assignments(user_id,store_id,status,assigned_at) values (?,2,'ACTIVE',SYSDATETIME()),(?,4,'INACTIVE',SYSDATETIME())", actor, actor);
+                jdbc.update("insert into staff_store_assignments(user_id,store_id,status,assigned_at) values (?,2,'ACTIVE',CURRENT_TIMESTAMP(6)),(?,4,'INACTIVE',CURRENT_TIMESTAMP(6))", actor, actor);
                 var page = get("/staff/orders/pickup", staff); check(page.statusCode() == 200 && page.body().contains("data-order-id=\"" + f.b + "\"") && !page.body().contains("data-order-id=\"" + f.c + "\""), "active assignment list only");
                 onlineResult(f, true); mutate(f, f.b, "/staff/orders/pickup/" + f.b + "/prepare", STAFF.get(1L), FORGED);
                 check(number(history(f.b).get(2).get("changed_by_user_id")) == actor, "second active store allowed with actual actor");
                 var before = snapshot(); check(get("/staff/orders/pickup/" + f.c, staff).statusCode() == 404 && post(staff, "/staff/orders/pickup/" + f.c + "/prepare", FORGED).statusCode() == 403, "inactive assignment no scope");
                 check(snapshot().equals(before), "inactive assignment zero mutation");
-            } finally { jdbc.update("delete from dbo.staff_store_assignments where assignment_id>? and user_id=?", max, actor); }
+            } finally { jdbc.update("delete from staff_store_assignments where assignment_id>? and user_id=?", max, actor); }
         }
     }
     void invalidCombination(String type, String method) throws Exception {
@@ -296,11 +296,14 @@ final class Phase9IntegrationScenario {
             var response = post(account(CUSTOMER), "/checkout", "cartItemIds=" + line + "&" + group(0, 1, type, method));
             check(response.statusCode() == 400 && snapshot().equals(before), "business invalid combination rejected atomically");
             long checkout = place(List.of(line), List.of(group(0, 1, "DELIVERY", "COD")));
-            long id = jdbc.queryForObject("select order_id from dbo.orders where checkout_id=?", Long.class, checkout);
+            long id = jdbc.queryForObject("select order_id from orders where checkout_id=?", Long.class, checkout);
             var valid = snapshot(); boolean rejected = false;
-            try { jdbc.update("update dbo.orders set fulfillment_type=?,payment_method=? where order_id=?", type, method, id); }
-            catch (org.springframework.dao.DataIntegrityViolationException expected) { rejected = true; }
-            check(rejected && snapshot().equals(valid), "SQL Server CHECK also rejects invalid pairing without disabling constraints");
+            try { jdbc.update("update orders set fulfillment_type=?,payment_method=? where order_id=?", type, method, id); }
+            catch (org.springframework.dao.DataAccessException expected) {
+                if (!MySqlFixtures.isCheckViolation(expected)) throw expected;
+                rejected = true;
+            }
+            check(rejected && snapshot().equals(valid), "MySQL CHECK also rejects invalid pairing without disabling constraints");
         }
     }
 }

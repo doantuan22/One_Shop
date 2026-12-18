@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Phase V3-BE-01 Read-Only JPA Integrity Test.
  * Validates entity mapping, relationships, and seed data across all 23 tables in OneShop V3 schema.
- * Runs with Hibernate 'ddl-auto=validate' on profile 'dev' against real SQL Server database.
+ * Runs with Hibernate 'ddl-auto=validate' on profile 'dev' against real MySQL database.
  */
 @SpringBootTest(properties = "app.jwt.secret=test-only-secret-test-only-secret-1234567890")
 @ActiveProfiles("dev")

@@ -128,7 +128,7 @@ class PaymentGatewayDisabledDatabaseIntegrationTest {
         data.isolate(SERUM, "OS-THUDUC", 21);
         long line = data.addToCart(ALICE, SERUM, 1);
         long store = data.storeId("OS-THUDUC");
-        long ordersBefore = jdbc.queryForObject("select count(*) from dbo.orders", Long.class);
+        long ordersBefore = jdbc.queryForObject("select count(*) from orders", Long.class);
 
         boolean offered = data.asRole(ALICE, "ROLE_CUSTOMER", () -> checkoutService.preview(ALICE, List.of(line),
                 FulfillmentType.STORE_PICKUP, PaymentMethod.ONLINE, store, null, null).onlineEnabled());
@@ -139,7 +139,7 @@ class PaymentGatewayDisabledDatabaseIntegrationTest {
                         "Người Nhận", "0912345678", null, store, false, null, null))))
                 .isInstanceOfSatisfying(CheckoutConflictException.class, ex -> assertThat(ex.getCode())
                         .isEqualTo(CheckoutConflictException.CODE_ONLINE_CHECKOUT_DISABLED));
-        assertThat(jdbc.queryForObject("select count(*) from dbo.orders", Long.class)).isEqualTo(ordersBefore);
+        assertThat(jdbc.queryForObject("select count(*) from orders", Long.class)).isEqualTo(ordersBefore);
     }
 
     private boolean paymentPageSimulation(long order) {

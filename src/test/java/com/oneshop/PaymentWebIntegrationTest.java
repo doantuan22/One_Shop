@@ -22,7 +22,7 @@ import java.util.regex.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** Real web/security/layout with a mocked service; runnable without SQL Server. */
+/** Real web/security/layout with a mocked service; runnable without MySQL. */
 class PaymentWebIntegrationTest extends AbstractIntegrationTest {
     private static final String EMAIL = "customer@oneshop.test";
     private static final String PATH = "/orders/10/payments";

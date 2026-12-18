@@ -34,12 +34,12 @@ class CheckoutConcurrencyDatabaseIntegrationTest extends V3RegressionTestSupport
 
     @Test
     void customersBuyingTheSameSkusInOppositeOrderBothSucceedWithoutDeadlock() throws Exception {
-        data.isolate(SERUM,"OS-THUDUC",10);data.isolate(SHAMPOO,"OS-THUDUC",10);long a=line(ALICE,SERUM,1,true),b=line(ALICE,SHAMPOO,1,false),c=line(BOB,SHAMPOO,1,true),d=line(BOB,SERUM,1,false);var r=race(()->place(List.of(a,b)),()->checkout.placeOrder(BOB,request(List.of(c,d),FulfillmentType.DELIVERY,PaymentMethod.COD,null,false,null,null)));assertThat(r).containsOnly("ok");assertThat(jdbc.queryForList("select quantity from dbo.store_products where store_product_id in (?,?)",Integer.class,data.storeProduct(SERUM,"OS-THUDUC"),data.storeProduct(SHAMPOO,"OS-THUDUC"))).containsOnly(8);
+        data.isolate(SERUM,"OS-THUDUC",10);data.isolate(SHAMPOO,"OS-THUDUC",10);long a=line(ALICE,SERUM,1,true),b=line(ALICE,SHAMPOO,1,false),c=line(BOB,SHAMPOO,1,true),d=line(BOB,SERUM,1,false);var r=race(()->place(List.of(a,b)),()->checkout.placeOrder(BOB,request(List.of(c,d),FulfillmentType.DELIVERY,PaymentMethod.COD,null,false,null,null)));assertThat(r).containsOnly("ok");assertThat(jdbc.queryForList("select quantity from store_products where store_product_id in (?,?)",Integer.class,data.storeProduct(SERUM,"OS-THUDUC"),data.storeProduct(SHAMPOO,"OS-THUDUC"))).containsOnly(8);
     }
 
     @Test
     void theSameCheckoutSubmittedTwiceAtOnceIsPlacedOnce() throws Exception {
-        long l=selected(10,1);long n=count("select count(*) from dbo.orders");var r=race(()->place(List.of(l)),()->place(List.of(l)));assertThat(r.stream().filter("ok"::equals).count()).isEqualTo(1);assertThat(count("select count(*) from dbo.orders")).isEqualTo(n+1);assertThat(carts.getCart(ALICE).cartItemIds()).doesNotContain(l);
+        long l=selected(10,1);long n=count("select count(*) from orders");var r=race(()->place(List.of(l)),()->place(List.of(l)));assertThat(r.stream().filter("ok"::equals).count()).isEqualTo(1);assertThat(count("select count(*) from orders")).isEqualTo(n+1);assertThat(carts.getCart(ALICE).cartItemIds()).doesNotContain(l);
     }
 
     @Test

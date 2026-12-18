@@ -83,8 +83,8 @@ class FulfillmentExceptionHttpDatabaseIntegrationTest extends V3RegressionTestSu
     void undeliverableOverHttp() throws Exception {
         long order = failedCod();
         long part = data.onlyFulfillment(order);
-        int stock = jdbc.queryForObject("select quantity from dbo.store_products where store_product_id = (select top 1 "
-                + "store_product_id from dbo.order_items where order_id = ?)", Integer.class, order);
+        int stock = jdbc.queryForObject("select quantity from store_products where store_product_id = (select "
+                + "store_product_id from order_items where order_id = ? order by order_item_id limit 1)", Integer.class, order);
 
         assertThat(location(postAs(ADMIN, path(order, part, "undeliverable"), "goods=RETURNED&reason=ab", true)))
                 .endsWith("exception=invalid:reason");
@@ -102,12 +102,12 @@ class FulfillmentExceptionHttpDatabaseIntegrationTest extends V3RegressionTestSu
         assertThat(location(ok)).endsWith("exception=closed");
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
         assertThat(data.fulfillmentStatus(part)).isEqualTo("CANCELLED");
-        int restored = jdbc.queryForObject("select quantity from dbo.store_products where store_product_id = (select top 1 "
-                + "store_product_id from dbo.order_items where order_id = ?)", Integer.class, order);
+        int restored = jdbc.queryForObject("select quantity from store_products where store_product_id = (select "
+                + "store_product_id from order_items where order_id = ? order by order_item_id limit 1)", Integer.class, order);
         assertThat(restored).isEqualTo(stock + 1);
         assertThat(location(postAs(ADMIN, path(order, part, "undeliverable"), "goods=RETURNED&reason=" + enc("Gửi lại"), true)))
                 .endsWith("exception=refused:FAILURE_ALREADY_RESOLVED");
-        assertThat(jdbc.queryForObject("select count(*) from dbo.inventory_movements where reference_order_id = ? and "
+        assertThat(jdbc.queryForObject("select count(*) from inventory_movements where reference_order_id = ? and "
                 + "type = 'CANCEL_ORDER'", Integer.class, order)).isEqualTo(1);
         assertThat(getAs(ADMIN, "/admin/orders?attention=true").body()).doesNotContain("data-order-id=\"" + order + "\"");
     }

@@ -354,7 +354,7 @@ public class PaymentReconciliationService {
     }
 
     private Order lockOwnOrder(String email, Long orderId) {
-        // PK-only lock first, then ownership: no user join that would lock unrelated rows on SQL Server
+        // PK-only lock first, then ownership: no user join that would lock unrelated rows on MySQL
         Order order = orders.findByIdForUpdate(orderId).orElseThrow(PaymentReconciliationService::notFound);
         if (!order.getUser().getEmail().equals(email)) {
             throw notFound();

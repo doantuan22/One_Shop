@@ -27,7 +27,7 @@ class OrderStateDatabaseIntegrationTest extends V3RegressionTestSupport {
     void validTransitionHasOneHistoryActorTimestampNoteAndNoSideEffects(FulfillmentType type) throws Exception {
         long id=single(type,type==FulfillmentType.DELIVERY?PaymentMethod.COD:PaymentMethod.PAY_AT_STORE,false);var before=state(id);act(id,FulfillmentAction.PREPARE);
         assertThat(data.orderStatus(id)).isEqualTo("PROCESSING");assertThat(data.fulfillmentHistory(part(id))).isEqualTo(2);
-        assertThat(jdbc.queryForMap("select top 1 * from dbo.order_fulfillment_status_history where fulfillment_id=? order by history_id desc",part(id))).containsEntry("changed_by_user_id",userId(STAFF_THUDUC));
+        assertThat(jdbc.queryForMap("select * from order_fulfillment_status_history where fulfillment_id=? order by history_id desc limit 1",part(id))).containsEntry("changed_by_user_id",userId(STAFF_THUDUC));
         assertThat(state(id).get("stock")).isEqualTo(before.get("stock"));assertThat(state(id).get("movements")).isEqualTo(before.get("movements"));
     }
 
@@ -60,7 +60,7 @@ class OrderStateDatabaseIntegrationTest extends V3RegressionTestSupport {
     @ParameterizedTest
         @ValueSource(booleans = {true, false})
     void paymentOutcomesUseCentralPolicyAndKeepSystemHistory(boolean success) throws Exception {
-        long id=online();settle(id,success);assertThat(data.orderStatus(id)).isEqualTo(success?"CONFIRMED":"CANCELLED");assertThat(data.paymentStatus(id)).isEqualTo(success?"PAID":"FAILED");assertThat(count("select count(*) from dbo.order_status_history where order_id=? and changed_by_user_id is null",id)).isEqualTo(2);
+        long id=online();settle(id,success);assertThat(data.orderStatus(id)).isEqualTo(success?"CONFIRMED":"CANCELLED");assertThat(data.paymentStatus(id)).isEqualTo(success?"PAID":"FAILED");assertThat(count("select count(*) from order_status_history where order_id=? and changed_by_user_id is null",id)).isEqualTo(2);
     }
 
     @Test
@@ -71,7 +71,7 @@ class OrderStateDatabaseIntegrationTest extends V3RegressionTestSupport {
     @Test
     void noteLimitIsCheckedBeforeWritesAndNullSystemActorIsStored() throws Exception {
         long id=cod();unchanged(id,()->act(id,FulfillmentAction.FAIL_DELIVERY,"x".repeat(501)),FulfillmentConflictException.class);
-        assertThat(jdbc.queryForObject("select changed_by_user_id from dbo.order_fulfillment_status_history where fulfillment_id=?",Long.class,part(id))).isNull();
+        assertThat(jdbc.queryForObject("select changed_by_user_id from order_fulfillment_status_history where fulfillment_id=?",Long.class,part(id))).isNull();
     }
 
     @Test

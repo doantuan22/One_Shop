@@ -60,7 +60,7 @@ class StaffOperationsDatabaseIntegrationTest {
     private long count(String sql, Object... args) { return jdbc.queryForObject(sql, Long.class, args); }
     private List<Long> ids(long store) {
         // V3-BE-04: the queue is the Store's Fulfillments, open work first (oldest first), then finished work
-        return jdbc.queryForList("select fulfillment_id from dbo.order_fulfillments where store_id=? order by case when status in ('CONFIRMED','PREPARING','PACKED','SHIPPING','READY_FOR_PICKUP')"
+        return jdbc.queryForList("select fulfillment_id from order_fulfillments where store_id=? order by case when status in ('CONFIRMED','PREPARING','PACKED','SHIPPING','READY_FOR_PICKUP')"
                 + " then 0 else 1 end, assigned_at asc, fulfillment_id asc", Long.class, store);
     }
     private static List<Long> htmlIds(String html) {
@@ -69,12 +69,12 @@ class StaffOperationsDatabaseIntegrationTest {
     }
     private void assertCounts(StaffStoreDashboardResponse stats, long store) {
         assertThat(stats.store().id()).isEqualTo(store);
-        assertThat(stats.pendingOrderCount()).isEqualTo(count("select count(*) from dbo.order_fulfillments f join dbo.orders o on o.order_id=f.order_id"
+        assertThat(stats.pendingOrderCount()).isEqualTo(count("select count(*) from order_fulfillments f join orders o on o.order_id=f.order_id"
                 + " where f.store_id=? and f.status in ('CONFIRMED','PREPARING','PACKED','SHIPPING','READY_FOR_PICKUP') and o.order_status not in ('PENDING_PAYMENT','NEEDS_ATTENTION','CANCELLED')", store));
-        assertThat(stats.waitingPickupCount()).isEqualTo(count("select count(*) from dbo.order_fulfillments f join dbo.orders o on o.order_id=f.order_id"
+        assertThat(stats.waitingPickupCount()).isEqualTo(count("select count(*) from order_fulfillments f join orders o on o.order_id=f.order_id"
                 + " where f.store_id=? and f.status='READY_FOR_PICKUP' and o.order_status not in ('PENDING_PAYMENT','NEEDS_ATTENTION','CANCELLED')", store));
-        assertThat(stats.lowStockSkuCount()).isEqualTo(count("select count(*) from dbo.store_products where store_id=? and status='ACTIVE' and quantity between 1 and 5", store));
-        assertThat(stats.outOfStockSkuCount()).isEqualTo(count("select count(*) from dbo.store_products where store_id=? and status='ACTIVE' and quantity=0", store));
+        assertThat(stats.lowStockSkuCount()).isEqualTo(count("select count(*) from store_products where store_id=? and status='ACTIVE' and quantity between 1 and 5", store));
+        assertThat(stats.outOfStockSkuCount()).isEqualTo(count("select count(*) from store_products where store_id=? and status='ACTIVE' and quantity=0", store));
     }
     private void assertDashboardHtml(String html, StaffDashboardResponse dashboard) {
         for (var stats : dashboard.stores()) {
@@ -90,13 +90,12 @@ class StaffOperationsDatabaseIntegrationTest {
     }
     private long fixtureOrder(long store, String status) {
         boolean pickup = status.equals("READY_FOR_PICKUP");
-        return jdbc.queryForObject("""
-                insert into dbo.orders(checkout_id,user_id,store_id,fulfillment_type,payment_method,payment_status,
+        return MySqlFixtures.insert(jdbc, """
+                insert into orders(checkout_id,user_id,store_id,fulfillment_type,payment_method,payment_status,
                   order_status,receiver_name,receiver_phone,shipping_address,pickup_code,ready_at,total_amount,created_at,updated_at)
-                output inserted.order_id
                 select checkout_id,user_id,?,?,?,'UNPAID',?,'Phase10 read fixture','0912345678',?,?,?,total_amount,
-                  '2026-10-06T09:00:00','2026-10-06T09:00:00' from dbo.orders where order_id=1
-                """, Long.class, store, pickup ? "STORE_PICKUP" : "DELIVERY", pickup ? "PAY_AT_STORE" : "ONLINE",
+                  '2026-10-06T09:00:00','2026-10-06T09:00:00' from orders where order_id=1
+                """, store, pickup ? "STORE_PICKUP" : "DELIVERY", pickup ? "PAY_AT_STORE" : "ONLINE",
                 Set.of("PREPARING","PACKED","READY_FOR_PICKUP").contains(status)?"PROCESSING":status, pickup ? null : "Phase10 fixture address", pickup ? "TEST1234" : null,
                 pickup ? java.time.LocalDateTime.of(2026, 10, 6, 9, 0) : null);
     }
@@ -104,8 +103,8 @@ class StaffOperationsDatabaseIntegrationTest {
         long order = fixtureOrder(store, status);
         // the Fulfillment status a V3 checkout/step sequence would show for that Order status
         String fulfillmentStatus = status.equals("PENDING_PAYMENT") ? "CONFIRMED" : status;
-        jdbc.update("insert into dbo.order_fulfillments(order_id,store_id,fulfillment_type,status,assigned_at)"
-                + " select order_id,store_id,fulfillment_type,?,'2026-10-06T09:00:00' from dbo.orders where order_id=?",
+        jdbc.update("insert into order_fulfillments(order_id,store_id,fulfillment_type,status,assigned_at)"
+                + " select order_id,store_id,fulfillment_type,?,'2026-10-06T09:00:00' from orders where order_id=?",
                 fulfillmentStatus, order);
         return order;
     }
@@ -124,13 +123,13 @@ class StaffOperationsDatabaseIntegrationTest {
     }
     @Test void lowStockBoundariesInactiveSkusAndOtherStoreInventoryAreCountedSeparately() throws Exception {
         try (var ignored = scenario.cleanup()) {
-            var products = jdbc.queryForList("select store_product_id from dbo.store_products where store_id=1 order by 1", Long.class);
+            var products = jdbc.queryForList("select store_product_id from store_products where store_id=1 order by 1", Long.class);
             assertThat(products).hasSizeGreaterThanOrEqualTo(5);
-            jdbc.update("update dbo.store_products set quantity=100,status='ACTIVE' where store_id=1");
+            jdbc.update("update store_products set quantity=100,status='ACTIVE' where store_id=1");
             int[] quantities = {0, 1, 5, 6, 0};
-            for (int i = 0; i < quantities.length; i++) jdbc.update("update dbo.store_products set quantity=?,status=? where store_product_id=?",
+            for (int i = 0; i < quantities.length; i++) jdbc.update("update store_products set quantity=?,status=? where store_product_id=?",
                     quantities[i], i == 4 ? "INACTIVE" : "ACTIVE", products.get(i));
-            jdbc.update("update dbo.store_products set quantity=0,status='ACTIVE' where store_id=2");
+            jdbc.update("update store_products set quantity=0,status='ACTIVE' where store_id=2");
             var dashboard = as(STAFF, operations::getDashboard); var stats = dashboard.stores().get(0);
             assertCounts(stats, 1); assertThat(stats.lowStockSkuCount()).isEqualTo(2); assertThat(stats.outOfStockSkuCount()).isEqualTo(1);
             assertDashboardHtml(scenario.get("/staff/dashboard", scenario.account(STAFF)).body(), dashboard);
@@ -170,28 +169,28 @@ class StaffOperationsDatabaseIntegrationTest {
             assertThat(htmlIds(scenario.get("/staff/orders?open=false&page=-1", cookie).body())).containsExactlyElementsOf(own.subList(0, 20));
             assertThat(htmlIds(scenario.get("/staff/orders?open=false&page=999", cookie).body())).isEmpty();
             var dashboard = as(STAFF, operations::getDashboard);
-            var open = own.stream().filter(id -> jdbc.queryForObject("select status from dbo.order_fulfillments where fulfillment_id=?", String.class, id)
+            var open = own.stream().filter(id -> jdbc.queryForObject("select status from order_fulfillments where fulfillment_id=?", String.class, id)
                     .matches("CONFIRMED|PREPARING|PACKED|SHIPPING|READY_FOR_PICKUP")).toList();
             assertThat(dashboard.recentOrders().stream().map(o -> o.fulfillmentId())).containsExactlyElementsOf(open.subList(0, 5));
         }
     }
     @ParameterizedTest @ValueSource(longs = {1, 2})
     void ownDeliveryAndPickupDetailReuseSnapshotsPaymentsTimelineAndHideStoredPickupCode(long id) throws Exception {
-        long store=id==1?1:2;String email=id==1?STAFF:PEER;long f=jdbc.queryForObject("select min(fulfillment_id) from dbo.order_fulfillments where order_id=? and store_id=?",Long.class,id,store);var detail=as(email,()->fulfillmentService.getFulfillment(f));assertThat(detail.summary().orderId()).isEqualTo(id);assertThat(detail.summary().storeId()).isEqualTo(store);assertThat(detail.items()).hasSize((int)count("select count(*) from dbo.order_items where fulfillment_id=?",f));assertThat(detail.statusHistory()).hasSize((int)count("select count(*) from dbo.order_fulfillment_status_history where fulfillment_id=?",f));var response=scenario.get("/staff/fulfillments/"+f,scenario.account(email));assertThat(response.statusCode()).isEqualTo(200);assertThat(response.body()).contains("data-layout=\"staff\"");String code=jdbc.queryForObject("select pickup_code from dbo.order_fulfillments where fulfillment_id=?",String.class,f);if(code!=null)assertThat(response.body()).doesNotContain(code);
+        long store=id==1?1:2;String email=id==1?STAFF:PEER;long f=jdbc.queryForObject("select min(fulfillment_id) from order_fulfillments where order_id=? and store_id=?",Long.class,id,store);var detail=as(email,()->fulfillmentService.getFulfillment(f));assertThat(detail.summary().orderId()).isEqualTo(id);assertThat(detail.summary().storeId()).isEqualTo(store);assertThat(detail.items()).hasSize((int)count("select count(*) from order_items where fulfillment_id=?",f));assertThat(detail.statusHistory()).hasSize((int)count("select count(*) from order_fulfillment_status_history where fulfillment_id=?",f));var response=scenario.get("/staff/fulfillments/"+f,scenario.account(email));assertThat(response.statusCode()).isEqualTo(200);assertThat(response.body()).contains("data-layout=\"staff\"");String code=jdbc.queryForObject("select pickup_code from order_fulfillments where fulfillment_id=?",String.class,f);if(code!=null)assertThat(response.body()).doesNotContain(code);
     }
     @ParameterizedTest @ValueSource(longs = {2, 0, -1, Long.MAX_VALUE})
     void crossStoreAndMissingDetailReturnSame404WithoutOrderResource(long id) throws Exception {
-        long f=id==2?jdbc.queryForObject("select min(fulfillment_id) from dbo.order_fulfillments where store_id=2",Long.class):id;var response=scenario.get("/staff/fulfillments/"+f,scenario.account(STAFF));assertThat(response.statusCode()).isEqualTo(id==2?403:404);assertThat(response.body()).doesNotContain("data-store-id=\"2\"","id=\"pickup-code\"");
+        long f=id==2?jdbc.queryForObject("select min(fulfillment_id) from order_fulfillments where store_id=2",Long.class):id;var response=scenario.get("/staff/fulfillments/"+f,scenario.account(STAFF));assertThat(response.statusCode()).isEqualTo(id==2?403:404);assertThat(response.body()).doesNotContain("data-store-id=\"2\"","id=\"pickup-code\"");
     }
     @Test void forgedQueryHeaderCookieAndGetBodyCannotChangeAssignedScope() throws Exception {
         String cookie=scenario.account(STAFF)+"; ONESHOP_STORE=2";String query="?storeId=2&store_id=2&assignedStores=2&staffEmail="+PEER;var before=scenario.snapshot();for(String content:List.of("application/json","application/x-www-form-urlencoded")){var request=HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/staff/fulfillments?store_id=2")).header("Cookie",cookie).header("X-Store-Id","2").header("Content-Type",content).method("GET",HttpRequest.BodyPublishers.ofString(content.equals("application/json")?"{\"storeId\":2}":"storeId=2")).build();var response=HttpClient.newHttpClient().send(request,HttpResponse.BodyHandlers.ofString());assertThat(response.statusCode()).isEqualTo(200);assertThat(response.body()).doesNotContain("data-store-id=\"2\"");}assertThat(scenario.get("/staff/fulfillments"+query,cookie).statusCode()).isEqualTo(403);assertThat(scenario.snapshot()).isEqualTo(before);
     }
     @Test void noActiveAssignmentDeniesAllDataRoutesEvenWithOldJwtAndForgedStore() throws Exception {
         String cookie = scenario.account(STAFF);
-        long user = count("select user_id from dbo.users where email=?", STAFF);
-        var assignment = jdbc.queryForMap("select * from dbo.staff_store_assignments where user_id=? and store_id=1", user);
+        long user = count("select user_id from users where email=?", STAFF);
+        var assignment = jdbc.queryForMap("select * from staff_store_assignments where user_id=? and store_id=1", user);
         try {
-            jdbc.update("update dbo.staff_store_assignments set status='INACTIVE' where assignment_id=?", assignment.get("assignment_id"));
+            jdbc.update("update staff_store_assignments set status='INACTIVE' where assignment_id=?", assignment.get("assignment_id"));
             assertThatThrownBy(() -> as(STAFF, operations::getDashboard)).isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> as(STAFF, () -> operations.getOrders(0))).isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> as(STAFF, () -> operations.getOrder(1L))).isInstanceOf(AccessDeniedException.class);
@@ -200,20 +199,20 @@ class StaffOperationsDatabaseIntegrationTest {
             var landing = scenario.get("/staff", cookie);
             assertThat(landing.statusCode()).isEqualTo(200);
             assertThat(landing.body()).contains("id=\"no-store-scope\"").doesNotContain("data-dashboard-store-id", "Đơn cần xử lý", "<table");
-        } finally { jdbc.update("update dbo.staff_store_assignments set status=? where assignment_id=?", assignment.get("status"), assignment.get("assignment_id")); }
+        } finally { jdbc.update("update staff_store_assignments set status=? where assignment_id=?", assignment.get("status"), assignment.get("assignment_id")); }
         assertThat(scenario.get("/staff/dashboard", cookie).statusCode()).isEqualTo(200);
     }
     @Test void transferredStaffSeesOnlyTheNewStoreAndRevocationImmediatelyRemovesItsResources() throws Exception {
-        long user = count("select user_id from dbo.users where email=?", STAFF);
-        long max = count("select coalesce(max(assignment_id),0) from dbo.staff_store_assignments");
+        long user = count("select user_id from users where email=?", STAFF);
+        long max = count("select coalesce(max(assignment_id),0) from staff_store_assignments");
         String cookie = scenario.account(STAFF);
         // a Staff works at one Store: a second ACTIVE assignment is rejected by the database
-        assertThatThrownBy(() -> jdbc.update("insert into dbo.staff_store_assignments(user_id,store_id,status,assigned_at) values (?,2,'ACTIVE',SYSDATETIME())", user))
+        assertThatThrownBy(() -> jdbc.update("insert into staff_store_assignments(user_id,store_id,status,assigned_at) values (?,2,'ACTIVE',CURRENT_TIMESTAMP(6))", user))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         try {
             // moved from Thủ Đức (1) to Gò Vấp (2); a suspended row at Quận 10 (4) grants nothing
-            jdbc.update("update dbo.staff_store_assignments set status='INACTIVE' where user_id=? and store_id=1", user);
-            jdbc.update("insert into dbo.staff_store_assignments(user_id,store_id,status,assigned_at) values (?,2,'ACTIVE',SYSDATETIME()),(?,4,'INACTIVE',SYSDATETIME())", user, user);
+            jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=? and store_id=1", user);
+            jdbc.update("insert into staff_store_assignments(user_id,store_id,status,assigned_at) values (?,2,'ACTIVE',CURRENT_TIMESTAMP(6)),(?,4,'INACTIVE',CURRENT_TIMESTAMP(6))", user, user);
             var dashboard = as(STAFF, operations::getDashboard);
             assertThat(dashboard.stores()).extracting(s -> s.store().id()).containsExactly(2L);
             dashboard.stores().forEach(s -> assertCounts(s, s.store().id()));
@@ -221,13 +220,13 @@ class StaffOperationsDatabaseIntegrationTest {
             assertThat(as(STAFF, () -> operations.getOrders(0)).getContent()).extracting(o -> o.order().storeId()).contains(2L).doesNotContain(1L, 4L, 5L);
             assertThat(scenario.get("/staff/fulfillments/3", cookie).statusCode()).isEqualTo(200);
             assertThat(scenario.get("/staff/fulfillments/1", cookie).statusCode()).isEqualTo(403);
-            jdbc.update("update dbo.staff_store_assignments set status='INACTIVE' where assignment_id>? and store_id=2", max);
+            jdbc.update("update staff_store_assignments set status='INACTIVE' where assignment_id>? and store_id=2", max);
             assertThat(scenario.get("/staff/fulfillments/3", cookie).statusCode()).isEqualTo(403);
             assertThat(scenario.get("/staff/orders?open=false", cookie).statusCode()).isEqualTo(403);
             assertThatThrownBy(() -> as(STAFF, operations::getDashboard)).isInstanceOf(AccessDeniedException.class);
         } finally {
-            jdbc.update("delete from dbo.staff_store_assignments where assignment_id>? and user_id=?", max, user);
-            jdbc.update("update dbo.staff_store_assignments set status='ACTIVE' where user_id=? and store_id=1", user);
+            jdbc.update("delete from staff_store_assignments where assignment_id>? and user_id=?", max, user);
+            jdbc.update("update staff_store_assignments set status='ACTIVE' where user_id=? and store_id=1", user);
         }
     }
     @ParameterizedTest @ValueSource(strings = {"khachhang1@example.com", "admin@example.com"})

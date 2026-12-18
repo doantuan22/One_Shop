@@ -29,6 +29,14 @@ class PaymentDeadlinePolicyTest {
 
     private static final LocalDateTime CREATED = LocalDateTime.of(2026, 10, 13, 10, 0, 0);
 
+    @Test
+    void preservesStoredMicrosecondsAtPaymentBoundary() {
+        Order order = order(PaymentMethod.ONLINE, OrderStatus.PENDING_PAYMENT, OrderPaymentStatus.UNPAID);
+        var created = CREATED.plusNanos(750_123_000);
+        ReflectionTestUtils.setField(order, "createdAt", created);
+        assertThat(policy(CREATED).paymentDeadline(order)).isEqualTo(created.plusMinutes(15));
+    }
+
     private static Clock at(LocalDateTime time) {
         return Clock.fixed(time.toInstant(ZoneOffset.UTC), ZoneId.of("UTC"));
     }

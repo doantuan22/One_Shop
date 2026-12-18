@@ -40,7 +40,7 @@ import java.util.stream.Collectors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Runs against the real SQL Server created by {@code database/*.sql} (Phase 2). Uses the {@code dev} profile, so
+ * Runs against the real MySQL created by {@code database/*.sql} (Phase 2). Uses the {@code dev} profile, so
  * Hibernate runs with {@code ddl-auto=validate}: the context only starts if all 19 entities match the schema.
  *
  * <p>Skipped unless {@code DB_USERNAME} is set in the environment or a {@code .env} file exists, so the normal build

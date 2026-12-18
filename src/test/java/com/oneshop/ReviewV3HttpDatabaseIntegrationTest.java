@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 import static com.oneshop.FulfillmentFixtures.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Production HTTP -> security/JWT/CSRF/SiteMesh/Thymeleaf -> real services -> SQL Server (no mocks). */
+/** Production HTTP -> security/JWT/CSRF/SiteMesh/Thymeleaf -> real services -> MySQL (no mocks). */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "app.jwt.secret=test-only-secret-test-only-secret-1234567890",
         "oneshop.checkout.online-enabled=true", "oneshop.payment.timeout-worker-enabled=false"})
@@ -86,7 +86,7 @@ class ReviewV3HttpDatabaseIntegrationTest extends ReviewV3TestSupport {
                 + enc("Tốt <script>alert(1)</script>") + "&userId=" + userId(BOB) + "&storeId=2", true);
         assertThat(response.statusCode()).isEqualTo(302);
         assertThat(location(response)).endsWith("/orders/" + order + "?reviewed#reviews");
-        var row = jdbc.queryForMap("select user_id,product_id from dbo.reviews where order_item_id=?", line);
+        var row = jdbc.queryForMap("select user_id,product_id from reviews where order_item_id=?", line);
         assertThat(row.get("user_id")).isEqualTo(userId(ALICE));
         assertThat(row.get("product_id")).isEqualTo(data.productId(SERUM));
         assertThat(get(ALICE, "/products/" + data.productId(SERUM)).body())
@@ -98,7 +98,7 @@ class ReviewV3HttpDatabaseIntegrationTest extends ReviewV3TestSupport {
         assertThat(post(BOB, "/reviews", "orderItemId=" + line + "&rating=5", true).statusCode()).isEqualTo(404);
         assertThat(post(ALICE, "/reviews", "orderItemId=" + line + "&orderId=" + (order + 9999) + "&rating=5", true).statusCode()).isEqualTo(404);
         assertThat(get(BOB, "/orders/" + order).statusCode()).isEqualTo(404);
-        assertThat(count("select count(*) from dbo.reviews where order_item_id=?", line)).isZero();
+        assertThat(count("select count(*) from reviews where order_item_id=?", line)).isZero();
     }
 
     @Test void ratingLengthAndMissingItemAreRejectedBeforeWriting() throws Exception {
@@ -109,7 +109,7 @@ class ReviewV3HttpDatabaseIntegrationTest extends ReviewV3TestSupport {
             assertThat(response.statusCode()).isEqualTo(302);
             assertThat(location(response)).contains("reviewError=invalid");
         }
-        assertThat(count("select count(*) from dbo.reviews where order_item_id=?", line)).isZero();
+        assertThat(count("select count(*) from reviews where order_item_id=?", line)).isZero();
     }
 
     @Test void cookieAndBearerReviewFormsBothRequireCsrf() throws Exception {
@@ -131,14 +131,14 @@ class ReviewV3HttpDatabaseIntegrationTest extends ReviewV3TestSupport {
         assertThat(post(STAFF_THUDUC, "/staff/reviews/" + id + "/reply", "reply=" + enc("Cảm ơn <b>bạn</b>")
                 + "&rating=1&comment=forged&storeId=2", true).statusCode()).isEqualTo(302);
         assertThat(get(ALICE, "/products/" + data.productId(SERUM)).body()).contains("Cảm ơn &lt;b&gt;bạn&lt;/b&gt;");
-        assertThat(jdbc.queryForObject("select rating from dbo.reviews where review_id=?", Integer.class, id)).isEqualTo(5);
+        assertThat(jdbc.queryForObject("select rating from reviews where review_id=?", Integer.class, id)).isEqualTo(5);
         assertThat(post(STAFF_THUDUC, "/staff/reviews/" + id + "/reply", "reply=No", false).statusCode()).isEqualTo(403);
     }
 
     @Test void revokedAssignmentIsEnforcedWithThePreviouslyIssuedJwt() throws Exception {
         long order = partiallyReceived(false), id = submit(item(order, "OS-THUDUC")).id();
         assertThat(get(STAFF_THUDUC, "/staff/reviews/" + id).statusCode()).isEqualTo(200);
-        jdbc.update("update dbo.staff_store_assignments set status='INACTIVE' where user_id=?", userId(STAFF_THUDUC));
+        jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=?", userId(STAFF_THUDUC));
         assertThat(get(STAFF_THUDUC, "/staff/reviews/" + id).statusCode()).isEqualTo(403);
         assertThat(post(STAFF_THUDUC, "/staff/reviews/" + id + "/reply", "reply=No", true).statusCode()).isEqualTo(403);
     }
@@ -155,14 +155,14 @@ class ReviewV3HttpDatabaseIntegrationTest extends ReviewV3TestSupport {
         assertThat(post(ADMIN, "/admin/reviews/" + id + "/status", "status=HIDDEN", true).statusCode()).isEqualTo(302);
         assertThat(get(STAFF_THUDUC, "/staff/reviews/" + id).statusCode()).isEqualTo(403);
         assertThat(reviews.getProductReviews(data.productId(SERUM)).latest()).noneMatch(r -> r.id().equals(id));
-        assertThat(count("select count(*) from dbo.review_replies where review_id=?", id)).isEqualTo(1);
+        assertThat(count("select count(*) from review_replies where review_id=?", id)).isEqualTo(1);
         assertThat(post(ALICE, "/admin/reviews/" + id + "/status", "status=ACTIVE", true).statusCode()).isEqualTo(403);
     }
 
     @Test void historicalReviewWithoutItemRendersSafelyAndNeverGrantsStaffAuthority() throws Exception {
-        jdbc.update("insert into dbo.reviews(user_id,product_id,rating,comment) values(?,?,5,N'BE06 lịch sử chưa xác minh')",
+        jdbc.update("insert into reviews(user_id,product_id,rating,comment) values(?,?,5,'BE06 lịch sử chưa xác minh')",
                 userId(BOB), data.productId(SERUM));
-        long id = jdbc.queryForObject("select max(review_id) from dbo.reviews", Long.class);
+        long id = jdbc.queryForObject("select max(review_id) from reviews", Long.class);
         assertThat(get(ADMIN, "/admin/reviews").body()).contains("BE06 lịch sử chưa xác minh", "Chưa xác minh nguồn chi nhánh");
         assertThat(get(ALICE, "/products/" + data.productId(SERUM)).body()).contains("BE06 lịch sử chưa xác minh");
         assertThat(get(STAFF_THUDUC, "/staff/reviews").body()).doesNotContain("BE06 lịch sử chưa xác minh");

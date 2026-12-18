@@ -37,7 +37,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-/** Real Tomcat/JWT/CSRF, services, transactions and SQL Server; repository spy only injects write failures. */
+/** Real Tomcat/JWT/CSRF, services, transactions and MySQL; repository spy only injects write failures. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"app.jwt.secret=test-only-secret-test-only-secret-1234567890","oneshop.checkout.online-enabled=true","oneshop.payment.timeout-worker-enabled=false"})
 @ActiveProfiles("dev")
@@ -61,8 +61,8 @@ class StaffInventoryDatabaseIntegrationTest {
     }
     @AfterEach void restore() {
         reset(movements); SecurityContextHolder.clearContext();
-        for (long id : fixtureStocks) jdbc.update("delete from dbo.store_products where store_product_id=?", id);
-        for (long id : fixtureProducts) jdbc.update("delete from dbo.products where product_id=?", id);
+        for (long id : fixtureStocks) jdbc.update("delete from store_products where store_product_id=?", id);
+        for (long id : fixtureProducts) jdbc.update("delete from products where product_id=?", id);
         cleanup.close();
     }
     private <T> T as(String email, Supplier<T> action) {
@@ -72,20 +72,20 @@ class StaffInventoryDatabaseIntegrationTest {
         try { return action.get(); } finally { SecurityContextHolder.setContext(previous); }
     }
     private long scalar(String sql, Object... args) { return jdbc.queryForObject(sql, Long.class, args); }
-    private long stock(long store) { return scalar("select min(store_product_id) from dbo.store_products where store_id=?", store); }
-    private int quantity(long id) { return jdbc.queryForObject("select quantity from dbo.store_products where store_product_id=?", Integer.class, id); }
+    private long stock(long store) { return scalar("select min(store_product_id) from store_products where store_id=?", store); }
+    private int quantity(long id) { return jdbc.queryForObject("select quantity from store_products where store_product_id=?", Integer.class, id); }
     private String adjustPath(long id) { return "/staff/stock/" + id + "/adjust"; }
     private String historyPath(long id) { return "/staff/inventory-history/" + id; }
     private boolean adjust(long id, int qty, String note) { return as(STAFF, () -> inventory.adjust(id, new StockAdjustRequest(qty, note))); }
     private List<Map<String, Object>> history(long id) {
-        return jdbc.queryForList("select * from dbo.inventory_movements where store_product_id=? order by created_at desc,movement_id desc", id);
+        return jdbc.queryForList("select * from inventory_movements where store_product_id=? order by created_at desc,movement_id desc", id);
     }
     private static List<Long> htmlIds(String html, String attribute) {
         var matcher = Pattern.compile(attribute + "=\"(\\d+)\"").matcher(html); List<Long> result = new ArrayList<>();
         while (matcher.find()) result.add(Long.parseLong(matcher.group(1))); return result;
     }
     private List<Long> stockIds(long store) {
-        return jdbc.queryForList("select sp.store_product_id from dbo.store_products sp join dbo.stores s on s.store_id=sp.store_id join dbo.products p on p.product_id=sp.product_id where sp.store_id=? order by s.name,p.name,sp.store_product_id", Long.class, store);
+        return jdbc.queryForList("select sp.store_product_id from store_products sp join stores s on s.store_id=sp.store_id join products p on p.product_id=sp.product_id where sp.store_id=? order by s.name,p.name,sp.store_product_id", Long.class, store);
     }
 
     @Test void stockAndHistorySelectionShowOnlyOwnSkusAllStatusesAndExactQuantity() throws Exception {
@@ -108,12 +108,11 @@ class StaffInventoryDatabaseIntegrationTest {
     }
     @Test void stockPaginationAndTotalStayScopedWhenMoreThanTwentyProductsExist() throws Exception {
         for (int i = 0; i < 25; i++) {
-            long product = jdbc.queryForObject("insert into dbo.products(sku,name,category_id,brand_id,status) output inserted.product_id select ?,?,category_id,brand_id,'ACTIVE' from dbo.products where product_id=1",
-                    Long.class, "P104-" + UUID.randomUUID(), "Phase104 stock fixture " + i);
+            long product = MySqlFixtures.insert(jdbc, "insert into products(sku,name,category_id,brand_id,status) select ?,?,category_id,brand_id,'ACTIVE' from products where product_id=1", "P104-" + UUID.randomUUID(), "Phase104 stock fixture " + i);
             fixtureProducts.add(product);
-            long own = jdbc.queryForObject("insert into dbo.store_products(store_id,product_id,price,quantity,status) output inserted.store_product_id values(1,?,1000,?,'INACTIVE')", Long.class, product, i);
+            long own = MySqlFixtures.insert(jdbc, "insert into store_products(store_id,product_id,price,quantity,status) values(1,?,1000,?,'INACTIVE')", product, i);
             fixtureStocks.add(own);
-            long peer = jdbc.queryForObject("insert into dbo.store_products(store_id,product_id,price,quantity,status) output inserted.store_product_id values(2,?,2000,99,'ACTIVE')", Long.class, product);
+            long peer = MySqlFixtures.insert(jdbc, "insert into store_products(store_id,product_id,price,quantity,status) values(2,?,2000,99,'ACTIVE')", product);
             fixtureStocks.add(peer);
         }
         var ids = stockIds(1); var first = as(STAFF, () -> inventory.getStock(0));
@@ -129,16 +128,16 @@ class StaffInventoryDatabaseIntegrationTest {
     }
     @ParameterizedTest @ValueSource(ints = {0, 3, Integer.MAX_VALUE})
     void validHttpAdjustmentWritesExactlyOneAccurateMovementAndKeepsOtherResourcesUnchanged(int qty) throws Exception {
-        long id = stock(1); int previous = quantity(id); long count = scalar("select count(*) from dbo.inventory_movements");
+        long id = stock(1); int previous = quantity(id); long count = scalar("select count(*) from inventory_movements");
         var before = scenario.snapshot(); String note = "  Kiểm kê <b>count</b>  ";
         var response = scenario.post(scenario.account(STAFF), adjustPath(id), "newQuantity=" + qty + "&note=" + Phase9IntegrationScenario.enc(note)
                 + "&store_id=2&storeId=2&staffEmail=" + PEER + "&staff_id=6&quantityBefore=999&quantityChange=999&price=1&status=INACTIVE");
         assertThat(response.statusCode()).isEqualTo(302); assertThat(response.headers().firstValue("Location").orElseThrow()).endsWith(historyPath(id) + "?success=adjusted");
-        assertThat(quantity(id)).isEqualTo(qty); assertThat(scalar("select count(*) from dbo.inventory_movements")).isEqualTo(count + 1);
+        assertThat(quantity(id)).isEqualTo(qty); assertThat(scalar("select count(*) from inventory_movements")).isEqualTo(count + 1);
         var movement = history(id).get(0);
         assertThat(movement).containsEntry("type", "STOCK_ADJUST").containsEntry("quantity_before", previous)
                 .containsEntry("quantity_after", qty).containsEntry("quantity_change", qty - previous)
-                .containsEntry("staff_id", scalar("select user_id from dbo.users where email=?", STAFF)).containsEntry("note", note.trim())
+                .containsEntry("staff_id", scalar("select user_id from users where email=?", STAFF)).containsEntry("note", note.trim())
                 .containsEntry("reference_order_id", null); assertThat(movement.get("created_at")).isNotNull();
         var after = scenario.snapshot();
         for (String table : Phase9IntegrationScenario.TABLES) if (!Set.of("store_products", "inventory_movements").contains(table)) assertThat(after.get(table)).as(table).isEqualTo(before.get(table));
@@ -195,7 +194,7 @@ class StaffInventoryDatabaseIntegrationTest {
     }
     @Test void historyIncludesSystemOrderCancellationAndStaffAdjustmentWithAccurateActors() throws Exception {
         var f = scenario.mixed(); scenario.onlineResult(f, false);
-        long id = scalar("select store_product_id from dbo.order_items where order_id=?", f.b());
+        long id = scalar("select store_product_id from order_items where order_id=?", f.b());
         int previous = quantity(id); String note = "Count after cancellation";
         assertThat(as(PEER, () -> inventory.adjust(id, new StockAdjustRequest(previous + 2, note)))).isTrue();
         var result = as(PEER, () -> inventory.getHistory(id, 0));
@@ -224,27 +223,27 @@ class StaffInventoryDatabaseIntegrationTest {
     }
     @Test void noActiveAssignmentDeniesStockHistoryAndAdjustmentWithTheSameJwt() throws Exception {
         String cookie = scenario.account(STAFF); long id = stock(1);
-        var assignment = jdbc.queryForMap("select * from dbo.staff_store_assignments where user_id=(select user_id from dbo.users where email=?) and store_id=1", STAFF);
+        var assignment = jdbc.queryForMap("select * from staff_store_assignments where user_id=(select user_id from users where email=?) and store_id=1", STAFF);
         try {
-            jdbc.update("update dbo.staff_store_assignments set status='INACTIVE' where assignment_id=?", assignment.get("assignment_id"));
+            jdbc.update("update staff_store_assignments set status='INACTIVE' where assignment_id=?", assignment.get("assignment_id"));
             var before = scenario.snapshot();
             for (String path : List.of("/staff/stock", "/staff/inventory-history", historyPath(id), adjustPath(id)))
                 assertThat(scenario.get(path + "?store_id=1", cookie).statusCode()).isEqualTo(403);
             assertThat(scenario.post(cookie, adjustPath(id), "newQuantity=1&note=Count").statusCode()).isEqualTo(403);
             assertThatThrownBy(() -> adjust(id, 1, "Count")).isInstanceOf(AccessDeniedException.class);
             assertThat(scenario.snapshot()).isEqualTo(before);
-        } finally { jdbc.update("update dbo.staff_store_assignments set status=? where assignment_id=?", assignment.get("status"), assignment.get("assignment_id")); }
+        } finally { jdbc.update("update staff_store_assignments set status=? where assignment_id=?", assignment.get("status"), assignment.get("assignment_id")); }
     }
     @Test void transferredStaffUsesOnlyTheNewStoresStockAndRevocationBlocksFurtherWrites() throws Exception {
-        long user = scalar("select user_id from dbo.users where email=?", STAFF), max = scalar("select coalesce(max(assignment_id),0) from dbo.staff_store_assignments");
+        long user = scalar("select user_id from users where email=?", STAFF), max = scalar("select coalesce(max(assignment_id),0) from staff_store_assignments");
         long own = stock(1), peer = stock(2); String cookie = scenario.account(STAFF);
         // a Staff works at one Store: a second ACTIVE assignment is rejected by the database
-        assertThatThrownBy(() -> jdbc.update("insert into dbo.staff_store_assignments(user_id,store_id,status,assigned_at) values (?,2,'ACTIVE',SYSDATETIME())", user))
+        assertThatThrownBy(() -> jdbc.update("insert into staff_store_assignments(user_id,store_id,status,assigned_at) values (?,2,'ACTIVE',CURRENT_TIMESTAMP(6))", user))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         try {
             // moved from Thủ Đức (1) to Gò Vấp (2); a suspended row at Quận 10 (4) grants nothing
-            jdbc.update("update dbo.staff_store_assignments set status='INACTIVE' where user_id=? and store_id=1", user);
-            jdbc.update("insert into dbo.staff_store_assignments(user_id,store_id,status,assigned_at) values (?,2,'ACTIVE',SYSDATETIME()),(?,4,'INACTIVE',SYSDATETIME())", user, user);
+            jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=? and store_id=1", user);
+            jdbc.update("insert into staff_store_assignments(user_id,store_id,status,assigned_at) values (?,2,'ACTIVE',CURRENT_TIMESTAMP(6)),(?,4,'INACTIVE',CURRENT_TIMESTAMP(6))", user, user);
             assertThat(as(STAFF, () -> inventory.getStock(0)).getContent()).extracting(s -> s.storeId()).contains(2L).doesNotContain(1L, 4L, 5L);
             assertThat(adjust(peer, quantity(peer) + 1, "New workplace")).isTrue();
             assertThat(history(peer).get(0)).containsEntry("staff_id", user);
@@ -252,14 +251,14 @@ class StaffInventoryDatabaseIntegrationTest {
             assertThat(scenario.get(historyPath(own), cookie).statusCode()).isEqualTo(404);
             assertThat(scenario.post(cookie, adjustPath(own), "newQuantity=1&note=Old+store&store_id=1").statusCode()).isEqualTo(403);
             assertThat(scenario.snapshot()).isEqualTo(beforeOld);
-            jdbc.update("update dbo.staff_store_assignments set status='INACTIVE' where assignment_id>? and store_id=2", max);
+            jdbc.update("update staff_store_assignments set status='INACTIVE' where assignment_id>? and store_id=2", max);
             var before = scenario.snapshot();
             assertThat(scenario.get(historyPath(peer), cookie).statusCode()).isEqualTo(403);
             assertThat(scenario.post(cookie, adjustPath(peer), "newQuantity=1&note=Revoked&store_id=2").statusCode()).isEqualTo(403);
             assertThat(scenario.snapshot()).isEqualTo(before);
         } finally {
-            jdbc.update("delete from dbo.staff_store_assignments where assignment_id>? and user_id=?", max, user);
-            jdbc.update("update dbo.staff_store_assignments set status='ACTIVE' where user_id=? and store_id=1", user);
+            jdbc.update("delete from staff_store_assignments where assignment_id>? and user_id=?", max, user);
+            jdbc.update("update staff_store_assignments set status='ACTIVE' where user_id=? and store_id=1", user);
         }
     }
     @ParameterizedTest @ValueSource(strings = {"khachhang1@example.com", "admin@example.com"})
@@ -273,7 +272,7 @@ class StaffInventoryDatabaseIntegrationTest {
     @Test void guestsAndCustomerCatalogCannotReadExactInventory() throws Exception {
         long id = stock(1);
         for (String path : List.of("/staff/stock", adjustPath(id), historyPath(id))) assertThat(scenario.get(path, "").statusCode()).isEqualTo(302);
-        long product = scalar("select product_id from dbo.store_products where store_product_id=?", id);
+        long product = scalar("select product_id from store_products where store_product_id=?", id);
         var page = scenario.get("/products/" + product, ""); assertThat(page.statusCode()).isEqualTo(200);
         assertThat(page.body()).doesNotContain("data-field=\"exact-quantity\"", "id=\"current-quantity\"", "data-movement-id");
         var admin = scenario.get("/admin/store-products/" + id + "/edit", scenario.account("admin@example.com"));
@@ -321,13 +320,13 @@ class StaffInventoryDatabaseIntegrationTest {
         assertThat(scenario.snapshot()).isEqualTo(before);
     }
     @Test void concurrentAdjustmentsKeepSerialBeforeAfterValuesAndOneMovementPerActualChange() throws Exception {
-        long id = stock(1); int original = quantity(id); long max = scalar("select coalesce(max(movement_id),0) from dbo.inventory_movements");
+        long id = stock(1); int original = quantity(id); long max = scalar("select coalesce(max(movement_id),0) from inventory_movements");
         var pool = Executors.newFixedThreadPool(2); var start = new CountDownLatch(1);
         try {
             var a = pool.submit(() -> { assertThat(start.await(10, TimeUnit.SECONDS)).isTrue(); return adjust(id, original + 1, "First count"); });
             var b = pool.submit(() -> { assertThat(start.await(10, TimeUnit.SECONDS)).isTrue(); return adjust(id, original + 2, "Second count"); });
             start.countDown(); assertThat(a.get(20, TimeUnit.SECONDS)).isTrue(); assertThat(b.get(20, TimeUnit.SECONDS)).isTrue();
-            var entries = jdbc.queryForList("select * from dbo.inventory_movements where movement_id>? order by movement_id", max);
+            var entries = jdbc.queryForList("select * from inventory_movements where movement_id>? order by movement_id", max);
             assertThat(entries).hasSize(2); assertThat(entries.get(0)).containsEntry("quantity_before", original);
             assertThat(entries.get(1).get("quantity_before")).isEqualTo(entries.get(0).get("quantity_after"));
             assertThat(quantity(id)).isEqualTo(entries.get(1).get("quantity_after"));
