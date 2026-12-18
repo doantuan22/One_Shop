@@ -190,7 +190,7 @@ class PromotionDatabaseIntegrationTest {
         String code = open("PERCENT", 100, null, 0, 10);
         long order = checkout.placeOrder(ALICE, new PlaceOrderRequest(List.of(line), FulfillmentType.STORE_PICKUP,
                 PaymentMethod.ONLINE, "Người Nhận", "0912345678", null, data.storeId("OS-THUDUC"),
-                false, null, null, code)).orders().getFirst().orderId();
+                null, null, code)).orders().getFirst().orderId();
         assertThat(data.orderStatus(order)).isEqualTo("CONFIRMED");
         assertThat(data.paymentStatus(order)).isEqualTo("PAID");
         assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ?", Integer.class, order)).isZero();
@@ -203,7 +203,7 @@ class PromotionDatabaseIntegrationTest {
         String code = open("PERCENT", 100, null, 0, 10);
         long order = checkout.placeOrder(ALICE, new PlaceOrderRequest(List.of(line), FulfillmentType.STORE_PICKUP,
                 PaymentMethod.PAY_AT_STORE, "Người Nhận", "0912345678", null, data.storeId("OS-THUDUC"),
-                false, null, null, code)).orders().getFirst().orderId();
+                null, null, code)).orders().getFirst().orderId();
         assertThat(data.orderStatus(order)).isEqualTo("CONFIRMED");
         assertThat(data.paymentStatus(order)).isEqualTo("UNPAID");
     }
