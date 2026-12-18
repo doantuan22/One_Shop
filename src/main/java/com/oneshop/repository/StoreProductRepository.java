@@ -298,15 +298,18 @@ public interface StoreProductRepository extends JpaRepository<StoreProduct, Long
     @Query("select sp from StoreProduct sp where sp.id in :ids order by sp.id")
     List<StoreProduct> findAllByIdForUpdate(@Param("ids") Collection<Long> ids);
 
+    /** Plain (non-locking) id lookup through UQ(store_id, product_id); never locks rows of other stores. */
+    @Query("select sp.id from StoreProduct sp where sp.store.id = :storeId and sp.product.id in :productIds order by sp.id")
+    List<Long> findIdsByStoreIdAndProductIdIn(@Param("storeId") Long storeId,
+                                              @Param("productIds") Collection<Long> productIds);
+
     /**
-     * Locks only the chosen fulfillment source's {@code store_products} rows for the demanded SKUs in ascending
-     * {@code sp.id} order (GĐ 2 single-source locking).
+     * Locks only the chosen fulfillment source's {@code store_products} rows for the demanded SKUs in ascending id
+     * order. The ids are resolved first without a lock: a locking predicate scan on the primary key would also lock
+     * (and wait on) the rows of other stores under InnoDB.
      */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("""
-            select sp from StoreProduct sp
-            where sp.store.id = :storeId and sp.product.id in :productIds
-            order by sp.id""")
-    List<StoreProduct> findByStoreIdAndProductIdInForUpdate(@Param("storeId") Long storeId,
-                                                            @Param("productIds") Collection<Long> productIds);
+    default List<StoreProduct> findByStoreIdAndProductIdInForUpdate(Long storeId, Collection<Long> productIds) {
+        List<Long> ids = findIdsByStoreIdAndProductIdIn(storeId, productIds);
+        return ids.isEmpty() ? List.of() : findAllByIdForUpdate(ids);
+    }
 }
