@@ -21,11 +21,13 @@ import com.oneshop.exception.ResourceNotFoundException;
 import com.oneshop.security.jwt.JwtService;
 import com.oneshop.security.service.CustomUserDetailsService;
 import com.oneshop.service.fulfillment.FulfillmentAction;
+import com.oneshop.service.fulfillment.FulfillmentQueueFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -43,7 +45,11 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -406,5 +412,94 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
                     "href=\"/staff/fulfillments/pickup\"");
             assertThat(page.body().split("aria-current=\"page\"", -1).length - 1).as(path).isEqualTo(1);
         }
+    }
+
+    @Test
+    @DisplayName("/warehouse/fulfillments and /store/fulfillments override any conflicting type query parameter")
+    void areaQueuesOverrideConflictingTypeQueryParam() throws Exception {
+        FulfillmentQueueItemResponse deliveryRow = row(FulfillmentType.DELIVERY, OrderFulfillmentStatus.CONFIRMED,
+                List.of(FulfillmentAction.PREPARE), null);
+        FulfillmentQueueItemResponse pickupRow = row(FulfillmentType.STORE_PICKUP, OrderFulfillmentStatus.CONFIRMED,
+                List.of(FulfillmentAction.PREPARE), null);
+        when(staffFulfillmentService.getQueue(any(), anyInt()))
+                .thenReturn(new PageImpl<>(List.of(deliveryRow)))
+                .thenReturn(new PageImpl<>(List.of(pickupRow)))
+                .thenReturn(new PageImpl<>(List.of(pickupRow)))
+                .thenReturn(new PageImpl<>(List.of(deliveryRow)));
+        when(staffFulfillmentService.getQueue(any(), anyInt(), anyString()))
+                .thenReturn(new PageImpl<>(List.of(deliveryRow)))
+                .thenReturn(new PageImpl<>(List.of(pickupRow)));
+
+        String warehouse = cookie(RoleName.WAREHOUSE_STAFF);
+        HttpResponse<String> whPage = get(
+                "/warehouse/fulfillments?type=STORE_PICKUP&status=PACKED&open=false&orderId=77",
+                "Cookie", warehouse);
+        assertThat(whPage.statusCode()).isEqualTo(200);
+        assertThat(whPage.body()).contains("data-layout=\"warehouse\"", "/warehouse/fulfillments/10")
+                .doesNotContain("id=\"f-type\"");
+        assertThat(get("/staff/fulfillments?type=DELIVERY", "Cookie", warehouse).statusCode()).isEqualTo(200);
+        assertThat(get("/warehouse/fulfillments?type=STORE_PICKUP&q=Alice", "Cookie", warehouse).statusCode())
+                .isEqualTo(200);
+
+        String store = cookie(RoleName.STORE_STAFF);
+        HttpResponse<String> stPage = get(
+                "/store/fulfillments?type=DELIVERY&status=READY_FOR_PICKUP&orderId=88",
+                "Cookie", store);
+        assertThat(stPage.statusCode()).isEqualTo(200);
+        assertThat(stPage.body()).contains("data-layout=\"store\"", "/store/fulfillments/10")
+                .doesNotContain("id=\"f-type\"");
+        // /staff keeps honoring the requested type filter when not area-fixed
+        assertThat(get("/staff/fulfillments?type=STORE_PICKUP", "Cookie", store).statusCode()).isEqualTo(200);
+        assertThat(get("/store/fulfillments?type=DELIVERY&q=Alice", "Cookie", store).statusCode())
+                .isEqualTo(200);
+
+        ArgumentCaptor<FulfillmentQueueFilter> filterCaptor = ArgumentCaptor.forClass(FulfillmentQueueFilter.class);
+        verify(staffFulfillmentService, times(4)).getQueue(filterCaptor.capture(), eq(0));
+        List<FulfillmentQueueFilter> captured = filterCaptor.getAllValues();
+        assertThat(captured.get(0).type()).isEqualTo(FulfillmentType.DELIVERY);
+        assertThat(captured.get(0).status()).isEqualTo(OrderFulfillmentStatus.PACKED);
+        assertThat(captured.get(0).orderId()).isEqualTo(77L);
+        assertThat(captured.get(1).type()).isEqualTo(FulfillmentType.DELIVERY);
+        assertThat(captured.get(2).type()).isEqualTo(FulfillmentType.STORE_PICKUP);
+        assertThat(captured.get(2).status()).isEqualTo(OrderFulfillmentStatus.READY_FOR_PICKUP);
+        assertThat(captured.get(2).orderId()).isEqualTo(88L);
+        assertThat(captured.get(3).type()).isEqualTo(FulfillmentType.STORE_PICKUP);
+
+        ArgumentCaptor<FulfillmentQueueFilter> searchCaptor = ArgumentCaptor.forClass(FulfillmentQueueFilter.class);
+        verify(staffFulfillmentService, times(2)).getQueue(searchCaptor.capture(), eq(0), eq("Alice"));
+        assertThat(searchCaptor.getAllValues().get(0).type()).isEqualTo(FulfillmentType.DELIVERY);
+        assertThat(searchCaptor.getAllValues().get(1).type()).isEqualTo(FulfillmentType.STORE_PICKUP);
+    }
+
+    @Test
+    @DisplayName("/warehouse and /store reject details, actions and handovers belonging to the other fulfillment type")
+    void areaRoutesRejectConflictingFulfillmentTypesAndActions() throws Exception {
+        FulfillmentDetailResponse pickupDetail = detail(row(FulfillmentType.STORE_PICKUP,
+                OrderFulfillmentStatus.CONFIRMED, List.of(FulfillmentAction.PREPARE), null), false);
+        FulfillmentDetailResponse deliveryDetail = detail(row(FulfillmentType.DELIVERY,
+                OrderFulfillmentStatus.CONFIRMED, List.of(FulfillmentAction.PREPARE), null), false);
+        when(staffFulfillmentService.getFulfillment(10L)).thenReturn(pickupDetail);
+        when(staffFulfillmentService.getFulfillment(11L)).thenReturn(deliveryDetail);
+
+        String warehouse = cookie(RoleName.WAREHOUSE_STAFF);
+        assertThat(get("/warehouse/fulfillments/10", "Cookie", warehouse).statusCode()).isEqualTo(403);
+        assertThat(postAs(warehouse, "/warehouse/fulfillments/10/" + FulfillmentAction.PREPARE.getPath(), "")
+                .statusCode()).isEqualTo(403);
+        assertThat(postAs(warehouse, "/warehouse/fulfillments/10/" + FulfillmentAction.MARK_READY.getPath(), "")
+                .statusCode()).isEqualTo(403);
+        assertThat(postAs(warehouse, "/warehouse/fulfillments/10/handover", "pickupCode=ABCD2345").statusCode())
+                .isEqualTo(403);
+
+        String store = cookie(RoleName.STORE_STAFF);
+        assertThat(get("/store/fulfillments/11", "Cookie", store).statusCode()).isEqualTo(403);
+        assertThat(postAs(store, "/store/fulfillments/11/" + FulfillmentAction.PREPARE.getPath(), "")
+                .statusCode()).isEqualTo(403);
+        assertThat(postAs(store, "/store/fulfillments/11/" + FulfillmentAction.SHIP.getPath(), "trackingCode=TRK-1")
+                .statusCode()).isEqualTo(403);
+        assertThat(postAs(store, "/store/fulfillments/11/handover", "pickupCode=ABCD2345").statusCode())
+                .isEqualTo(403);
+
+        verify(staffFulfillmentService, never()).perform(any(), any(), any());
+        verify(staffFulfillmentService, never()).handover(any(), any());
     }
 }
