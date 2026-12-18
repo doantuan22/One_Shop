@@ -441,7 +441,8 @@ public class CheckoutServiceImpl implements CheckoutService {
         order.setPaymentMethod(method);
         boolean free = total.signum() == 0;
         boolean needsGateway = !free && method == PaymentMethod.ONLINE;
-        order.setPaymentStatus(free ? OrderPaymentStatus.PAID : OrderPaymentStatus.UNPAID);
+        // only ONLINE has nothing left to collect; COD and PAY_AT_STORE are still recorded (0 VND) at hand-over so fulfillment and cancellation keep working
+        order.setPaymentStatus(free && method == PaymentMethod.ONLINE ? OrderPaymentStatus.PAID : OrderPaymentStatus.UNPAID);
         order.setOrderStatus(needsGateway ? OrderStatus.PENDING_PAYMENT : OrderStatus.CONFIRMED);
         order.setReceiverName(request.receiverName().trim());
         order.setReceiverPhone(request.receiverPhone().trim());
