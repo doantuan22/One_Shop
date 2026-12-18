@@ -25,14 +25,14 @@ public class ReviewReplyService {
         this.reviews = reviews; this.replies = replies; this.users = users;
     }
 
-    /** P0–P1: review replies belong to ADMIN (CS_AGENT will take over at P2); no Store assignment is required. */
     @Transactional
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CS_AGENT')")
     public void reply(Long id, String text) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         var actor = users.findByEmail(email)
-                .filter(u -> u.isActive() && u.getRole().getName() == RoleName.ADMIN)
-                .orElseThrow(() -> new AccessDeniedException("Chỉ quản trị viên được phản hồi đánh giá."));
+                .filter(u -> u.isActive() && (u.getRole().getName() == RoleName.ADMIN
+                        || u.getRole().getName() == RoleName.CS_AGENT))
+                .orElseThrow(() -> new AccessDeniedException("Bạn không có quyền phản hồi đánh giá."));
         Review review = id == null ? null : reviews.findByIdForUpdate(id).orElse(null);
         if (review == null) throw new ResourceNotFoundException("Không tìm thấy đánh giá.");
         requireReplyable(review);

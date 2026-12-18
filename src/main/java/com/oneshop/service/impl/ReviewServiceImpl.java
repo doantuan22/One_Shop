@@ -141,7 +141,7 @@ public class ReviewServiceImpl implements ReviewService {
     }
 
     @Override
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CS_AGENT')")
     @Transactional
     public void reply(Long reviewId, String text) {
         replies.reply(reviewId, text);

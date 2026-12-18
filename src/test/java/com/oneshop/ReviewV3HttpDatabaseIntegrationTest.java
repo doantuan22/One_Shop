@@ -121,6 +121,37 @@ class ReviewV3HttpDatabaseIntegrationTest extends ReviewV3TestSupport {
         assertThat(post(STAFF_THUDUC, "/reviews", body, true).statusCode()).isEqualTo(403);
     }
 
+    @Test void csAgentCanReplyHideAndShowWithCsrfOnly() throws Exception {
+        long id = submit(item(partiallyReceived(false), "OS-THUDUC")).id();
+        jdbc.update("update users set role_id=(select role_id from roles where name='CS_AGENT') where user_id=?", userId(BOB));
+        String path = "/cs/reviews/" + id;
+        var page = get(BOB, "/cs/reviews");
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).contains("action=\"" + path + "/reply\"", "action=\"" + path + "/status\"", "name=\"_csrf\"");
+        assertThat(post(BOB, path + "/reply", "reply=Thanks", false).statusCode()).isEqualTo(403);
+        assertThat(post(BOB, path + "/status", "status=HIDDEN", false).statusCode()).isEqualTo(403);
+        assertThat(post(BOB, path + "/reply", "reply=Thanks", true).statusCode()).isEqualTo(302);
+        assertThat(count("select count(*) from review_replies where review_id=? and staff_user_id=? and content='Thanks'",
+                id, userId(BOB))).isOne();
+        assertThat(post(BOB, path + "/status", "status=HIDDEN", true).statusCode()).isEqualTo(302);
+        assertThat(count("select count(*) from reviews where review_id=? and status='HIDDEN'", id)).isOne();
+        assertThat(get(BOB, "/cs/reviews").body()).contains("Thanks").doesNotContain(path + "/reply");
+        assertThat(post(BOB, path + "/reply", "reply=Hidden", true).statusCode()).isEqualTo(403);
+        assertThat(post(BOB, path + "/status", "status=ACTIVE", true).statusCode()).isEqualTo(302);
+        assertThat(count("select count(*) from reviews where review_id=? and status='ACTIVE'", id)).isOne();
+    }
+
+    @Test void customersAndStaffCannotModerateThroughCsFormsEvenWithCsrf() throws Exception {
+        long id = submit(item(partiallyReceived(false), "OS-THUDUC")).id();
+        String path = "/cs/reviews/" + id;
+        for (String email : new String[]{ALICE, STAFF_THUDUC}) {
+            assertThat(post(email, path + "/reply", "reply=No", true).statusCode()).isEqualTo(403);
+            assertThat(post(email, path + "/status", "status=HIDDEN", true).statusCode()).isEqualTo(403);
+        }
+        assertThat(count("select count(*) from review_replies where review_id=?", id)).isZero();
+        assertThat(count("select count(*) from reviews where review_id=? and status='ACTIVE'", id)).isOne();
+    }
+
     @Test void adminRepliesThroughAdminPageAndStaffReviewRoutesAreGone() throws Exception {
         long order = partiallyReceived(false), id = submit(item(order, "OS-THUDUC")).id();
         assertThat(get(STAFF_THUDUC, "/staff/reviews").statusCode()).isEqualTo(404);
