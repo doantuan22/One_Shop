@@ -141,9 +141,6 @@ public class AdminUserService {
     }
 
     private void apply(User user, AdminUserRequest request) {
-        if (request.role() == RoleName.CS_AGENT) {
-            throw new BadRequestException("role", "Vai trò CS_AGENT đang được bảo lưu cho giai đoạn P2 và chưa kích hoạt.");
-        }
         user.setFullName(request.fullName().trim());
         user.setPhone(request.phone() == null || request.phone().isBlank() ? null : request.phone().trim());
         user.setRole(roles.findByName(request.role()).orElseThrow(() -> new BadRequestException("Role không tồn tại.")));

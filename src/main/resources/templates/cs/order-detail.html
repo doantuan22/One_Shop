@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><title>Chi tiết đơn hàng | CSKH</title></head>
+<body>
+<a th:href="@{/cs/orders}">Danh sách đơn hàng</a>
+<h1 class="h3 my-3" th:text="|Đơn hàng #${order.orderId}|"></h1>
+<p>
+    <span th:replace="~{staff/delivery/fragments :: state(${order.orderStatus})}"></span>
+    <span th:replace="~{fragments/components :: fulfillmentType(${order.fulfillmentType})}"></span>
+    <span th:replace="~{staff/delivery/fragments :: method(${order.paymentMethod})}"></span>
+    <span th:replace="~{staff/delivery/fragments :: payment(${order.paymentStatus})}"></span>
+</p>
+<p>Người nhận: <span th:text="|${order.receiverName} · ${order.receiverPhone}|"></span></p>
+<p th:text="${order.shippingAddress ?: order.storeName}"></p>
+<table class="table">
+    <thead><tr><th>Sản phẩm</th><th>Số lượng</th><th>Thành tiền</th></tr></thead>
+    <tbody><tr th:each="item : ${items}">
+        <td th:text="${item.productName}"></td>
+        <td th:text="${item.quantity}"></td>
+        <td><span th:replace="~{fragments/components :: price(${item.subtotal})}"></span></td>
+    </tr></tbody>
+    <tfoot><tr><th colspan="2">Tổng đơn hàng</th><td><span th:replace="~{fragments/components :: price(${order.totalAmount})}"></span></td></tr></tfoot>
+</table>
+<section class="card card-body" th:if="${returnStatus != null}">
+    <h2 class="h5">Yêu cầu trả hàng</h2>
+    <p><span th:replace="~{fragments/returns :: status(${returnStatus})}"></span></p>
+    <p th:if="${maskedAccount != null}">Tài khoản nhận hoàn tiền: <span th:text="${maskedAccount}"></span></p>
+</section>
+</body></html>

@@ -84,11 +84,12 @@ public class SecurityConfig {
         RequestMatcher warehouseForms = paths.matcher("/warehouse/**");
         RequestMatcher storeForms = paths.matcher("/store/**");
         RequestMatcher staffForms = paths.matcher("/staff/**");
+        RequestMatcher csForms = paths.matcher("/cs/**");
         RequestMatcher adminPaymentForms = paths.matcher("/admin/payments/**");
         RequestMatcher customerReviewForms = paths.matcher("/reviews/**");
         RequestMatcher adminReviewForms = paths.matcher("/admin/reviews/**");
         RequestMatcher adminOrderForms = paths.matcher("/admin/orders/**");
-        // Bearer API requests need no CSRF token. Payment, warehouse, store and legacy staff form workflows require it.
+        // Bearer API requests need no CSRF token; protected form workflows require it.
         RequestMatcher bearerRequest = request -> {
             String header = request.getHeader(HttpHeaders.AUTHORIZATION);
             // Protected form workflows require CSRF even if a Bearer header is also supplied.
@@ -96,7 +97,7 @@ public class SecurityConfig {
             return header != null && header.startsWith("Bearer ") && !paymentForms.matches(request)
                     && !warehouseForms.matches(request) && !storeForms.matches(request) && !staffForms.matches(request)
                     && !adminPaymentForms.matches(request) && !customerReviewForms.matches(request)
-                    && !adminReviewForms.matches(request) && !adminOrderForms.matches(request);
+                    && !adminReviewForms.matches(request) && !adminOrderForms.matches(request) && !csForms.matches(request);
         };
 
         http
@@ -156,7 +157,7 @@ public class SecurityConfig {
                         // Legacy /staff/** forward-compatibility alias: any of the four branch staff roles
                         .requestMatchers("/staff/**", "/api/staff/**")
                         .hasAnyRole("WAREHOUSE_MANAGER", "WAREHOUSE_STAFF", "STORE_MANAGER", "STORE_STAFF")
-                        // Reserved for P2: CS_AGENT stays inactive (no accounts exist yet)
+                        // Customer support works across stores, without a staff assignment.
                         .requestMatchers("/cs/**", "/api/cs/**").hasRole("CS_AGENT")
                         .requestMatchers("/account/**").authenticated()
                         // Client: the cart belongs to a customer account (USER 1--1 CART), and only a customer

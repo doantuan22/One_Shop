@@ -1,6 +1,20 @@
 package com.oneshop;
 
 import com.oneshop.dto.response.StoreResponse;
+import com.oneshop.dto.response.OrderDetailResponse;
+import com.oneshop.dto.response.OrderViewResponse;
+import com.oneshop.entity.FulfillmentType;
+import com.oneshop.entity.Order;
+import com.oneshop.entity.OrderPaymentStatus;
+import com.oneshop.entity.OrderReturn;
+import com.oneshop.entity.OrderReturnStatus;
+import com.oneshop.entity.OrderStatus;
+import com.oneshop.entity.PaymentMethod;
+import com.oneshop.repository.OrderRepository;
+import com.oneshop.repository.OrderReturnRepository;
+import com.oneshop.service.OrderViewService;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.oneshop.entity.ActiveStatus;
 import com.oneshop.entity.Role;
 import com.oneshop.entity.RoleName;
@@ -14,6 +28,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.net.http.HttpResponse;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -53,6 +69,10 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private CustomUserDetailsService userDetailsService;
+
+    @MockitoBean OrderRepository orders;
+    @MockitoBean OrderReturnRepository returns;
+    @MockitoBean OrderViewService views;
 
     @BeforeEach
     void accounts() {
@@ -95,7 +115,7 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
     @Test
     void guestsAreSentToLoginForEveryProtectedArea() throws Exception {
         for (String path : List.of("/cart", "/staff", "/staff/orders", "/store", "/warehouse",
-                "/admin", "/admin/stores", "/anything-else")) {
+                "/admin", "/admin/stores", "/cs", "/cs/orders", "/anything-else")) {
             HttpResponse<String> response = get(path);
 
             assertThat(response.statusCode()).as(path).isEqualTo(302);
@@ -103,6 +123,61 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
         }
         assertThat(status("/api/staff/orders")).isEqualTo(401);
         assertThat(status("/api/admin/stores")).isEqualTo(401);
+        assertThat(status("/api/cs/orders")).isEqualTo(401);
+    }
+
+    @Test
+    void csLoginOpensReadOnlyOrdersWithMaskedReturnAccount() throws Exception {
+        String cs = "cs@oneshop.test";
+        user(cs, RoleName.CS_AGENT);
+        var login = webLogin(cs);
+        assertThat(login.headers().firstValue("Location").orElseThrow()).endsWith("/cs");
+        String cookie = jwtCookie(login).split(";")[0];
+        var dashboard = get("/cs", "Cookie", cookie);
+        assertThat(dashboard.statusCode()).isEqualTo(200);
+        assertThat(dashboard.body()).contains("href=\"/cs/orders\"", "href=\"/cs\"");
+
+        Order order = new Order();
+        var view = new OrderViewResponse(42L, 1L, "Store", null, LocalDateTime.now(), FulfillmentType.DELIVERY,
+                PaymentMethod.COD, OrderPaymentStatus.PAID, OrderStatus.COMPLETED, "Test", "0912345678", "Street",
+                BigDecimal.TEN, null, null, null, null);
+        when(orders.searchAdmin(null, "42", "", null, null, null, null, null, com.oneshop.service.query.Paging.page(0, 20)))
+                .thenReturn(new PageImpl<>(List.of(order)));
+        when(views.summary(order, false, null)).thenReturn(view);
+        when(orders.findById(42L)).thenReturn(Optional.of(order));
+        when(views.detail(order, false, null)).thenReturn(new OrderDetailResponse(view, List.of(), List.of(), List.of()));
+        OrderReturn request = new OrderReturn();
+        request.setStatus(OrderReturnStatus.REQUESTED);
+        request.setRefundAccountNumber("123456789012");
+        when(returns.findByOrderId(42L)).thenReturn(Optional.of(request));
+        var list = get("/cs/orders?orderId=42", "Cookie", cookie);
+        assertThat(list.statusCode()).isEqualTo(200);
+        assertThat(list.body()).contains("href=\"/cs/orders/42\"").doesNotContain("123456789012");
+        var detail = get("/cs/orders/42", "Cookie", cookie);
+        assertThat(detail.statusCode()).isEqualTo(200);
+        assertThat(detail.body()).contains("****9012").doesNotContain("123456789012", "undeliverable", "real-refunds");
+        assertThat(post("/cs/orders/42", "application/x-www-form-urlencoded", "",
+                "Authorization", "Bearer " + cookie.split("=", 2)[1]).statusCode()).isEqualTo(403);
+        for (String path : List.of("/admin/orders/42/fulfillments/1/undeliverable", "/admin/payments/42/real-refunds/1/confirm")) {
+            assertThat(post(path, "application/x-www-form-urlencoded", "_csrf=" + csrfField(detail),
+                    "Cookie", cookie + "; " + csrfCookie(detail)).statusCode()).as(path).isEqualTo(403);
+        }
+        assertThat(post("/cs/orders/42", "application/x-www-form-urlencoded", "_csrf=" + csrfField(detail),
+                "Cookie", cookie + "; " + csrfCookie(detail)).statusCode()).isEqualTo(405);
+    }
+
+    @Test
+    void customerSupportAndOtherWorkAreasAreIsolated() throws Exception {
+        String cs = "cs@oneshop.test";
+        user(cs, RoleName.CS_AGENT);
+        for (String path : List.of("/admin", "/warehouse", "/store", "/staff")) {
+            assertThat(status(path, as(cs))).as(path).isEqualTo(403);
+        }
+        for (String email : List.of(ADMIN, CUSTOMER, STAFF, STORE_MANAGER, WAREHOUSE_STAFF, WAREHOUSE_MANAGER)) {
+            for (String path : List.of("/cs", "/cs/orders", "/cs/orders/1", "/api/cs/orders")) {
+                assertThat(status(path, as(email))).as("%s %s", email, path).isEqualTo(403);
+            }
+        }
     }
 
     @Test

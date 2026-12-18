@@ -227,13 +227,14 @@ class Phase11AdminDatabaseIntegrationTest {
                     + ")", columns.stream().map(original::get).toArray());
         }
     }
-    @Test void csAgentIsReservedInactiveAndCannotBeCreatedOrSelected() throws Exception {
-        var before = rows("users");
+    @Test void adminCanSelectAndCreateCsAgentWithoutStoreAssignment() throws Exception {
+        assertThat(page("/admin/users/new")).contains("value=\"CS_AGENT\"", "Chăm sóc khách hàng", "STORE_STAFF", "WAREHOUSE_STAFF");
         String email = "cs." + UUID.randomUUID() + "@example.com";
-        assertThat(post("/admin/users", "email=" + email + "&fullName=CS+Agent&role=CS_AGENT&status=ACTIVE&password=Phase11@123").statusCode()).isEqualTo(200);
-        assertThat(scalar("select count(*) from users where email=?", email)).isZero();
-        assertThat(page("/admin/users/new")).doesNotContain("value=\"CS_AGENT\"").contains("STORE_STAFF", "WAREHOUSE_STAFF");
-        assertThat(rows("users").equals(before)).isTrue();
+        assertThat(post("/admin/users", "email=" + email + "&fullName=Test+Account&role=CS_AGENT"
+                + "&status=ACTIVE&password=OneShop@123").statusCode()).isEqualTo(302);
+        assertThat(page("/admin/users?role=CS_AGENT")).contains(email, "Chăm sóc khách hàng");
+        assertThat(scalar("select count(*) from staff_store_assignments where user_id=?", user(email))).isZero();
+        assertThat(scenario.get("/cs/orders", scenario.account(email)).statusCode()).isEqualTo(200);
     }
     @Test void assignmentsRejectCustomerAdminInactiveStaffAndInactiveStore() throws Exception {
         long staff = user(STAFF);

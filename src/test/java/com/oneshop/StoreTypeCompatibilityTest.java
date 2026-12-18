@@ -17,7 +17,8 @@ class StoreTypeCompatibilityTest {
                 RoleName.STORE_STAFF, RoleName.CS_AGENT);
         assertThat(RoleName.staffRoles()).containsExactlyInAnyOrder(RoleName.WAREHOUSE_MANAGER,
                 RoleName.WAREHOUSE_STAFF, RoleName.STORE_MANAGER, RoleName.STORE_STAFF);
-        assertThat(RoleName.selectable()).doesNotContain(RoleName.CS_AGENT).contains(RoleName.STORE_STAFF);
+        assertThat(RoleName.selectable()).contains(RoleName.CS_AGENT, RoleName.STORE_STAFF);
+        assertThat(RoleName.CS_AGENT.requiredStoreType()).isNull();
         assertThat(RoleName.isStaffAuthority("ROLE_STORE_STAFF")).isTrue();
         assertThat(RoleName.isStaffAuthority("ROLE_CS_AGENT")).isFalse();
         assertThat(RoleName.WAREHOUSE_MANAGER.requiredStoreType()).isEqualTo("WAREHOUSE");
