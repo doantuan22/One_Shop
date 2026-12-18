@@ -4,6 +4,7 @@ import com.oneshop.dto.response.OrderPaymentResponse;
 import com.oneshop.dto.response.PaymentResponse;
 import com.oneshop.entity.Order;
 import com.oneshop.entity.OrderFulfillment;
+import com.oneshop.entity.PaymentProvider;
 
 /**
  * Payment records per Order for ONLINE, COD and PAY_AT_STORE (BR-18).
@@ -16,8 +17,10 @@ public interface PaymentService {
     /** Returns the existing PENDING attempt on repeated clicks. FAILED cancels the Order permanently. */
     PaymentResponse createOnlinePaymentAttempt(String customerEmail, Long orderId);
 
+    PaymentResponse createOnlinePaymentAttempt(String customerEmail, Long orderId, PaymentProvider provider);
+
     /**
-     * Creates the single PENDING attempt of an ONLINE Order that checkout has just created, for the whole
+     * Returns null when the customer still needs to choose a gateway. Otherwise creates a PENDING attempt for the whole
      * {@code total_amount}, with a backend-made mock transaction reference. Caller owns the transaction; nothing is
      * collected and no result is simulated here.
      */

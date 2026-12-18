@@ -18,7 +18,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * and a transfer that still lands is found by reconciliation and refunded through the refund workflow.
  */
 @Component
-@ConditionalOnProperty(name = "oneshop.payment.provider", havingValue = "PAYOS")
+@ConditionalOnProperty(name = "oneshop.payos.enabled", havingValue = "true")
 public class PayosLinkCanceller implements PaymentLinkCanceller {
 
     private static final Logger log = LoggerFactory.getLogger(PayosLinkCanceller.class);

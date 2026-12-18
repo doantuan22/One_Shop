@@ -589,19 +589,17 @@ public class CheckoutServiceImpl implements CheckoutService {
     }
 
     /**
-     * ONLINE checkout is open only while the payment gateway can actually settle it: the switch is on AND the mock
-     * gateway is enabled. Otherwise an Order would be created, its stock deducted, and the customer could never pay it.
+     * ONLINE requires the checkout switch and at least one available provider.
      */
     private boolean onlineOpen() {
         boolean gatewayOpen = gateway != null ? gateway.onlineAvailable() : paymentProperties.isMockGatewayEnabled();
         return checkoutProperties.isOnlineEnabled() && gatewayOpen;
     }
 
-    private com.oneshop.service.payment.PaymentGateway gateway;
+    private com.oneshop.service.payment.PaymentGatewayRegistry gateway;
 
-    /** The configured gateway decides whether ONLINE can be settled: the mock when enabled, payOS when configured. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setGateway(com.oneshop.service.payment.PaymentGateway gateway) {
+    void setGateway(com.oneshop.service.payment.PaymentGatewayRegistry gateway) {
         this.gateway = gateway;
     }
 

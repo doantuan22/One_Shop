@@ -54,21 +54,21 @@ public class PaymentReconciliationService {
 
     private final OrderRepository orders;
     private final PaymentRepository payments;
-    private final PaymentGateway gateway;
+    private final PaymentGatewayRegistry gateways;
     private final PaymentDeadlinePolicy deadlines;
     private final OrderStatusWriter writer;
     private final OrderCancellationService cancellation;
     private final RefundService refunds;
     private final StockReservationService reservations;
 
-    public PaymentReconciliationService(OrderRepository orders, PaymentRepository payments, PaymentGateway gateway,
+    public PaymentReconciliationService(OrderRepository orders, PaymentRepository payments, PaymentGatewayRegistry gateways,
                                         PaymentDeadlinePolicy deadlines, OrderStatusWriter writer,
                                         OrderCancellationService cancellation, RefundService refunds,
                                         StockReservationService reservations) {
         this.reservations = reservations;
         this.orders = orders;
         this.payments = payments;
-        this.gateway = gateway;
+        this.gateways = gateways;
         this.deadlines = deadlines;
         this.writer = writer;
         this.cancellation = cancellation;
@@ -83,10 +83,6 @@ public class PaymentReconciliationService {
      */
     @Transactional
     public PaymentOutcome simulate(String customerEmail, Long orderId, Long paymentId, SimulatedResult scenario) {
-        if (!gateway.enabled()) {
-            throw new PaymentConflictException(PaymentConflictException.GATEWAY_DISABLED,
-                    "Cổng thanh toán không được bật trong môi trường này.");
-        }
         Order order = lockOwnOrder(customerEmail, orderId);
         if (order.getPaymentMethod() != PaymentMethod.ONLINE) {
             throw new PaymentConflictException(PaymentConflictException.NOT_A_PAYMENT_CASE,
@@ -95,6 +91,11 @@ public class PaymentReconciliationService {
         Payment attempt = payments.findByIdAndOrderId(paymentId, orderId)
                 .filter(p -> p.getMethod() == PaymentMethod.ONLINE)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lần thanh toán của đơn hàng này."));
+        PaymentGateway gateway = gateways.forAttempt(attempt);
+        if (attempt.isRealMoneyGateway() || !gateway.enabled()) {
+            throw new PaymentConflictException(PaymentConflictException.GATEWAY_DISABLED,
+                    "Cổng thanh toán không được bật trong môi trường này.");
+        }
         requireMatchingCollection(order, attempt);
         LocalDateTime now = deadlines.now().withNano(0);
         LedgerState state = MockLedger.stateOf(attempt);
@@ -103,6 +104,13 @@ public class PaymentReconciliationService {
             return PaymentOutcome.ALREADY_PAID; // duplicate callback: no second SUCCESS, no history
         }
         OrderStatus status = order.getOrderStatus();
+        if (attempt.getProvider() != null && attempt.getProvider().isQrMock()
+                && (status != OrderStatus.PENDING_PAYMENT || !deadlines.isPayableNow(order)
+                || attempt.getExpiresAt() == null || !deadlines.now().isBefore(attempt.getExpiresAt())
+                || scenario == SimulatedResult.UNKNOWN)) {
+            throw new PaymentConflictException(PaymentConflictException.PAYMENT_NOT_PAYABLE,
+                    "Mã QR không còn hiệu lực hoặc kịch bản không hợp lệ.");
+        }
         if (status == OrderStatus.CANCELLED) {
             if (scenario == SimulatedResult.SUCCESS) {
                 return recordLateCollection(order, attempt, now, null, Trigger.CUSTOMER_CALLBACK);
@@ -242,7 +250,7 @@ public class PaymentReconciliationService {
 
     private PaymentOutcome confirm(Order order, Payment row, LocalDateTime at, User actor, Trigger trigger,
                                    GatewayVerification verification) {
-        gateway.applyCollected(row, at);
+        gateways.forAttempt(row).applyCollected(row, at);
         payments.saveAndFlush(row);
         order.setPaymentStatus(OrderPaymentStatus.PAID);
         writer.write(order, OrderStatus.CONFIRMED, actor,
@@ -264,7 +272,7 @@ public class PaymentReconciliationService {
                                                 LocalDateTime deadline) {
         if (row != null) {
             // the money is collected: keep it as evidence, never confirm
-            gateway.applyCollected(row, at == null ? deadlines.now().withNano(0) : at);
+            gateways.forAttempt(row).applyCollected(row, at == null ? deadlines.now().withNano(0) : at);
             payments.saveAndFlush(row);
         }
         cancellation.cancelAndRestore(order,
@@ -285,7 +293,7 @@ public class PaymentReconciliationService {
             Payment named = rowOf(rows, verification);
             if (named != null && named.getStatus() != PaymentStatus.SUCCESS) {
                 requireMatchingCollection(order, named);
-                gateway.applyCollected(named, verification.capturedAt() != null ? verification.capturedAt()
+                gateways.forAttempt(named).applyCollected(named, verification.capturedAt() != null ? verification.capturedAt()
                         : deadlines.now().withNano(0));
                 payments.saveAndFlush(named);
             }
@@ -338,6 +346,8 @@ public class PaymentReconciliationService {
             Payment collected = new Payment();
             collected.setOrder(order);
             collected.setMethod(PaymentMethod.ONLINE);
+            collected.setProvider(attempt.getProvider());
+            collected.setProviderOrderCode(java.util.concurrent.ThreadLocalRandom.current().nextLong(1, 1L << 53));
             collected.setAmount(order.getTotalAmount());
             collected.setStatus(PaymentStatus.SUCCESS);
             collected.setTransactionCode(reference);
@@ -369,7 +379,7 @@ public class PaymentReconciliationService {
     /** A gateway that cannot answer is UNKNOWN, never FAILED (a timeout is not a decline). */
     private GatewayVerification verify(Order order, List<Payment> rows) {
         try {
-            return gateway.verify(order, rows);
+            return gateways.verify(order, rows);
         } catch (RuntimeException ex) {
             log.warn("Gateway verification of order {} failed: {}", order.getId(), ex.toString());
             String reference = rows.isEmpty() ? null : MockLedger.reference(rows.get(0).getTransactionCode());

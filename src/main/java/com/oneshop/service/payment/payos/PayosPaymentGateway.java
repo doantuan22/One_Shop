@@ -30,7 +30,7 @@ import java.util.List;
  * the Order keeps its payment deadline and the customer may open a new link until then.
  */
 @Component
-@ConditionalOnProperty(name = "oneshop.payment.provider", havingValue = "PAYOS")
+@ConditionalOnProperty(name = "oneshop.payos.enabled", havingValue = "true")
 public class PayosPaymentGateway implements PaymentGateway {
 
     private final PayosProperties properties;

@@ -4,6 +4,7 @@ import com.oneshop.config.PayosProperties;
 import com.oneshop.entity.Order;
 import com.oneshop.entity.Payment;
 import com.oneshop.entity.PaymentProviderEvent;
+import com.oneshop.entity.PaymentProvider;
 import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.PaymentProviderEventRepository;
 import com.oneshop.repository.PaymentRepository;
@@ -57,8 +58,8 @@ class PayosWebhookServiceTest {
         row = payos(100, order, 555L);
         row.setProviderLinkId("link-abc");
         when(orders.findByIdForUpdate(7L)).thenReturn(Optional.of(order));
-        when(payments.findOrderIdByProviderOrderCode(555L)).thenReturn(Optional.of(7L));
-        when(payments.findByProviderOrderCode(555L)).thenReturn(Optional.of(row));
+        when(payments.findOrderIdByProviderAndProviderOrderCode(PaymentProvider.PAYOS, 555L)).thenReturn(Optional.of(7L));
+        when(payments.findByProviderAndProviderOrderCode(PaymentProvider.PAYOS, 555L)).thenReturn(Optional.of(row));
         when(payments.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
         when(events.findByProviderAndEventKey(any(), anyString())).thenAnswer(i -> journal.stream()
                 .filter(e -> e.getEventKey().equals(i.getArgument(1))).findFirst());
@@ -80,7 +81,7 @@ class PayosWebhookServiceTest {
 
         assertThat(service.handle("raw")).isEqualTo(Result.INVALID_SIGNATURE);
 
-        verify(payments, never()).findOrderIdByProviderOrderCode(any());
+        verify(payments, never()).findOrderIdByProviderAndProviderOrderCode(any(), any());
         verify(reconciliation, never()).reconcileLocked(any(), any(), any());
         assertThat(journal).isEmpty();
     }
@@ -89,7 +90,7 @@ class PayosWebhookServiceTest {
     void payosSampleForAnUnknownOrderCodeIsAcknowledgedAndPaysNothing() {
         // what payOS sends when the webhook URL is confirmed: orderCode 123, 3000 VND, validly signed
         when(api.verifyWebhook("raw")).thenReturn(event(123L, 3000, "124c3329", "TF230204212323"));
-        when(payments.findOrderIdByProviderOrderCode(123L)).thenReturn(Optional.empty());
+        when(payments.findOrderIdByProviderAndProviderOrderCode(PaymentProvider.PAYOS, 123L)).thenReturn(Optional.empty());
 
         assertThat(service.handle("raw")).isEqualTo(Result.ACCEPTED);
 

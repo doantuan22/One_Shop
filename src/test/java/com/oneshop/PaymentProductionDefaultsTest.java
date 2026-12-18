@@ -12,6 +12,19 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class PaymentProductionDefaultsTest {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"mock-gateway", "momo-mock", "vnpay-mock"})
+    void productionContextRejectsEachSimulationProvider(String name) {
+        new org.springframework.boot.test.context.runner.ApplicationContextRunner()
+                .withUserConfiguration(MockConfig.class, com.oneshop.service.payment.MockPaymentGateway.class)
+                .withInitializer(ctx -> ctx.getEnvironment().setActiveProfiles("prod"))
+                .withPropertyValues("oneshop.payment.mock-gateway-enabled=false", "oneshop.payment." + name + "-enabled=true")
+                .run(ctx -> assertThat(ctx.getStartupFailure()).hasRootCauseMessage("Mock payment providers are forbidden in prod"));
+    }
+
+    @org.springframework.boot.context.properties.EnableConfigurationProperties(com.oneshop.config.PaymentProperties.class)
+    static class MockConfig {}
+
     @Test
     void productionDisablesMockGatewayAndOnlineCheckoutUnlessExplicitlyOverridden() throws IOException {
         MutablePropertySources sources = new MutablePropertySources();

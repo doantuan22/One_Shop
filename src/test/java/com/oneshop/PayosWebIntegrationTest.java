@@ -38,7 +38,9 @@ import static org.mockito.Mockito.when;
 
 /** The payOS HTTP surface with the real security chain (no MySQL): public signed webhook, safe return pages. */
 @TestPropertySource(properties = {
-        "oneshop.payment.provider=PAYOS",
+        "oneshop.payos.enabled=true",
+        "oneshop.payment.momo-mock-enabled=true",
+        "oneshop.payment.vnpay-mock-enabled=true",
         "oneshop.payos.client-id=test-client",
         "oneshop.payos.api-key=test-key",
         "oneshop.payos.checksum-key=test-checksum",
@@ -150,6 +152,27 @@ class PayosWebIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ------------------------------------------------------------------ payment page
+
+    @Test
+    void walletChoicesBecomeAnOrderBoundQrWithTwoScenarios() throws Exception {
+        String cookie = customerCookie();
+        LocalDateTime deadline = LocalDateTime.now().plusMinutes(10);
+        var amount = new BigDecimal("200000");
+        var qr = new com.oneshop.dto.response.PaymentResponse(12L, 10L, PaymentMethod.ONLINE, amount,
+                com.oneshop.entity.PaymentStatus.PENDING, "MOCK-1", null, LocalDateTime.now(),
+                com.oneshop.entity.PaymentProvider.MOMO_MOCK, 12345L, deadline);
+        when(payments.getOrderPayments(EMAIL, 10L)).thenReturn(new OrderPaymentResponse(10L, 3L, "OneShop",
+                amount, PaymentMethod.ONLINE, OrderPaymentStatus.UNPAID, OrderStatus.PENDING_PAYMENT,
+                List.of(), deadline, false, true, null, false, true));
+        assertThat(get("/orders/10/payments", "Cookie", cookie).body())
+                .contains("MOMO_MOCK", "VNPAY_MOCK", "payOS");
+        when(payments.getOrderPayments(EMAIL, 10L)).thenReturn(new OrderPaymentResponse(10L, 3L, "OneShop",
+                amount, PaymentMethod.ONLINE, OrderPaymentStatus.UNPAID, OrderStatus.PENDING_PAYMENT,
+                List.of(qr), deadline, false, true, "AWAITING", false, false));
+        assertThat(get("/orders/10/payments", "Cookie", cookie).body())
+                .contains("mock-qr", "12345", "/orders/10/payments/12/simulate", "value=\"SUCCESS\"", "value=\"FAILED\"")
+                .doesNotContain("id=\"start-payment\"");
+    }
 
     @Test
     void thePayButtonSendsTheCustomerToTheCheckoutUrlPayosReturned() throws Exception {

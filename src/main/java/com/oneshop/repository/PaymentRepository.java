@@ -1,6 +1,7 @@
 package com.oneshop.repository;
 
 import com.oneshop.entity.Payment;
+import com.oneshop.entity.PaymentProvider;
 import com.oneshop.entity.PaymentStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -28,12 +29,15 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     Optional<Payment> findByIdAndOrderId(Long paymentId, Long orderId);
 
-    Optional<Payment> findByProviderOrderCode(Long providerOrderCode);
+    Optional<Payment> findByProviderAndProviderOrderCode(PaymentProvider provider, Long providerOrderCode);
 
-    boolean existsByProviderOrderCode(Long providerOrderCode);
+    boolean existsByProviderAndProviderOrderCode(PaymentProvider provider, Long providerOrderCode);
 
-    @Query("select p.order.id from Payment p where p.providerOrderCode = :orderCode")
-    Optional<Long> findOrderIdByProviderOrderCode(@Param("orderCode") Long orderCode);
+    boolean existsByOrderIdAndProvider(Long orderId, PaymentProvider provider);
+
+    @Query("select p.order.id from Payment p where p.provider = :provider and p.providerOrderCode = :orderCode")
+    Optional<Long> findOrderIdByProviderAndProviderOrderCode(@Param("provider") PaymentProvider provider,
+                                                         @Param("orderCode") Long orderCode);
 
     /** The Order id of a Payment without loading the row (so the Order lock can be taken before the row is read). */
     @Query("select p.order.id from Payment p where p.id = :paymentId")

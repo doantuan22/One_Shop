@@ -3,6 +3,11 @@ package com.oneshop;
 import com.oneshop.service.CartService;
 import com.oneshop.service.CheckoutService;
 import com.oneshop.service.CustomerOrderService;
+import com.oneshop.service.PaymentService;
+import com.oneshop.entity.PaymentProvider;
+import com.oneshop.exception.PaymentConflictException;
+import com.oneshop.service.payment.PaymentReconciliationService.SimulatedResult;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.oneshop.service.payment.ManualRefundService;
 import com.oneshop.service.payment.PaymentOutcome;
 import com.oneshop.service.payment.PaymentReconciliationService;
@@ -62,7 +67,9 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(properties = {
         "app.jwt.secret=test-only-secret-test-only-secret-1234567890",
         "oneshop.checkout.online-enabled=true",
-        "oneshop.payment.provider=PAYOS",
+        "oneshop.payos.enabled=true",
+        "oneshop.payment.momo-mock-enabled=true",
+        "oneshop.payment.vnpay-mock-enabled=true",
         "oneshop.payos.client-id=test-client",
         "oneshop.payos.api-key=test-key",
         "oneshop.payos.checksum-key=test-checksum",
@@ -82,6 +89,7 @@ class PayosDatabaseIntegrationTest {
     @Autowired PaymentReconciliationService reconciliation;
     @Autowired ManualRefundService manualRefunds;
     @Autowired CustomerOrderService customerOrders;
+    @Autowired PaymentService paymentService;
     @Autowired CartService cartService;
     @Autowired CheckoutService checkoutService;
     @Autowired CartRepository cartRepository;
@@ -222,6 +230,63 @@ class PayosDatabaseIntegrationTest {
     }
 
     // ================================================================== link creation and reuse
+
+    @Test
+    void realAndSimulatedProvidersAreIsolatedAndOnlyMocksSimulateRefunds() {
+        long real = order();
+        start(real);
+        assertThatThrownBy(() -> reconciliation.simulate(ALICE, real, data.attemptId(real), SimulatedResult.SUCCESS))
+                .isInstanceOf(PaymentConflictException.class);
+        long momo = order();
+        var attempt = paymentService.createOnlinePaymentAttempt(ALICE, momo, PaymentProvider.MOMO_MOCK);
+        assertThat(attempt.providerOrderCode()).isPositive();
+        assertThat(attempt.expiresAt()).isEqualTo(created(momo).plusMinutes(15));
+        assertThat(paymentService.createOnlinePaymentAttempt(ALICE, momo, PaymentProvider.MOMO_MOCK).paymentId())
+                .isEqualTo(attempt.paymentId());
+        assertThatThrownBy(() -> start(momo)).isInstanceOf(PaymentConflictException.class);
+        assertThatThrownBy(() -> paymentService.createOnlinePaymentAttempt(ALICE, momo, PaymentProvider.VNPAY_MOCK))
+                .isInstanceOf(PaymentConflictException.class);
+        reconciliation.simulate(ALICE, momo, attempt.paymentId(), SimulatedResult.SUCCESS);
+        assertThat(data.orderStatus(momo)).isEqualTo("CONFIRMED");
+        data.asRole(ALICE, "ROLE_CUSTOMER", () -> customerOrders.cancelOrder(ALICE, momo));
+        assertThat(data.paymentStatus(momo)).isEqualTo("REFUNDED");
+        verify(simulator).simulate(any());
+
+        long vnpay = order();
+        var failed = paymentService.createOnlinePaymentAttempt(ALICE, vnpay, PaymentProvider.VNPAY_MOCK);
+        reconciliation.simulate(ALICE, vnpay, failed.paymentId(), SimulatedResult.FAILED);
+        assertThat(data.paymentStatus(vnpay)).isEqualTo("FAILED");
+        assertThat(data.orderStatus(real)).isEqualTo("PENDING_PAYMENT");
+    }
+
+    @Test
+    void anExpiredQrCannotBeCapturedOrExtended() {
+        long order = order();
+        var attempt = paymentService.createOnlinePaymentAttempt(ALICE, order, PaymentProvider.VNPAY_MOCK);
+        jdbc.update("update payments set expires_at = now() - interval 1 minute where payment_id = ?", attempt.paymentId());
+        assertThatThrownBy(() -> reconciliation.simulate(ALICE, order, attempt.paymentId(), SimulatedResult.SUCCESS))
+                .isInstanceOf(PaymentConflictException.class);
+        assertThat(data.paymentStatus(order)).isEqualTo("UNPAID");
+    }
+
+    @Test
+    void providerCodesAreScopedButPendingUniquenessIsOrderWide() {
+        long real = order();
+        start(real);
+        long mock = order();
+        String insert = "insert into payments(order_id,method,amount,status,provider,provider_order_code) "
+                + "values (?, 'ONLINE', ?, 'PENDING', ?, ?)";
+        assertThatThrownBy(() -> jdbc.update(insert, real, total(real), "MOMO_MOCK", code(real)))
+                .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+        assertThatThrownBy(() -> jdbc.update(insert, mock, total(mock), "VNPAY_MOCK", null))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.update(insert, mock, total(mock), "PAYOS", code(real)))
+                .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+        jdbc.update(insert, mock, total(mock), "MOMO_MOCK", code(real));
+        deliver("scoped-code", webhookFor(real, total(real), "FT-SCOPED", LocalDateTime.now()));
+        assertThat(data.paymentStatus(real)).isEqualTo("PAID");
+        assertThat(data.paymentStatus(mock)).isEqualTo("UNPAID");
+    }
 
     @Test
     @DisplayName("PAYOS-01 a link is created from the database total, stored with its unique orderCode, expiring at the order deadline")

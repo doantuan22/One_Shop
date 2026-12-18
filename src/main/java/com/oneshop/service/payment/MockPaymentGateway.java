@@ -4,6 +4,7 @@ import com.oneshop.config.PaymentProperties;
 import com.oneshop.entity.Order;
 import com.oneshop.entity.Payment;
 import com.oneshop.entity.PaymentMethod;
+import com.oneshop.entity.PaymentProvider;
 import com.oneshop.exception.BadRequestException;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,11 +20,10 @@ import java.util.List;
  * loses nothing: every answer is derived from the {@code payments} rows.
  */
 @Component
-@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = "oneshop.payment.provider", havingValue = "MOCK", matchIfMissing = true)
 public class MockPaymentGateway implements PaymentGateway {
 
     private final PaymentProperties properties;
-    private final Environment environment;
+    private final PaymentProvider provider;
 
     public MockPaymentGateway(PaymentProperties properties) {
         this(properties, new StandardEnvironment());
@@ -31,20 +31,42 @@ public class MockPaymentGateway implements PaymentGateway {
 
     @Autowired
     public MockPaymentGateway(PaymentProperties properties, Environment environment) {
+        this(properties, PaymentProvider.MOCK);
+        if (environment.matchesProfiles("prod") && (enabled() || properties.isMomoMockEnabled()
+                || properties.isVnpayMockEnabled())) {
+            throw new IllegalStateException("Mock payment providers are forbidden in prod");
+        }
+        if (!environment.matchesProfiles("dev", "demo", "test")
+                && (properties.isMomoMockEnabled() || properties.isVnpayMockEnabled())) {
+            throw new IllegalStateException("QR simulation requires dev, demo or test");
+        }
+    }
+
+    MockPaymentGateway(PaymentProperties properties, PaymentProvider provider) {
         this.properties = properties;
-        this.environment = environment;
+        this.provider = provider;
+    }
+
+    @Override
+    public PaymentProvider provider() {
+        return provider;
     }
 
     @Override
     public boolean enabled() {
-        return properties.isMockGatewayEnabled();
+        return switch (provider) {
+            case MOCK -> properties.isMockGatewayEnabled();
+            case MOMO_MOCK -> properties.isMomoMockEnabled();
+            case VNPAY_MOCK -> properties.isVnpayMockEnabled();
+            case PAYOS -> false;
+        };
     }
 
     @Override
     public GatewayVerification verify(Order order, List<Payment> attempts) {
         // An inconsistent persisted ledger is uncertain evidence, never a collected/not-collected conclusion.
         List<Payment> online = attempts.stream().filter(p -> p.getMethod() == PaymentMethod.ONLINE
-                && p.getProvider() != com.oneshop.entity.PaymentProvider.PAYOS).toList();
+                && (p.getProvider() == provider || (provider == PaymentProvider.MOCK && p.getProvider() == null))).toList();
         if (online.stream().anyMatch(p -> order == null || order.getId() == null || order.getTotalAmount() == null
                 || p.getOrder() == null || !order.getId().equals(p.getOrder().getId()) || p.getAmount() == null
                 || p.getAmount().compareTo(order.getTotalAmount()) != 0)) {

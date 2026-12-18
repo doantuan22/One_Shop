@@ -1,6 +1,9 @@
 package com.oneshop.controller.client;
 
 import com.oneshop.dto.response.PaymentResponse;
+import com.oneshop.entity.PaymentProvider;
+import com.oneshop.exception.PaymentConflictException;
+import com.oneshop.service.payment.PaymentGatewayRegistry;
 import com.oneshop.service.PaymentService;
 import com.oneshop.service.payment.PaymentOutcome;
 import com.oneshop.service.payment.PaymentReconciliationService;
@@ -29,15 +32,17 @@ import java.security.Principal;
 @RequestMapping("/orders/{orderId}/payments")
 public class PaymentController {
     private final PaymentService paymentService;
+    private final PaymentGatewayRegistry gateways;
     private final PaymentReconciliationService reconciliation;
 
     private final ObjectProvider<PayosPaymentFlow> payos;
 
     private final com.oneshop.service.CustomerOrderService customerOrders;
 
-    public PaymentController(PaymentService paymentService, PaymentReconciliationService reconciliation,
+    public PaymentController(PaymentService paymentService, PaymentReconciliationService reconciliation, PaymentGatewayRegistry gateways,
                              ObjectProvider<PayosPaymentFlow> payos, com.oneshop.service.CustomerOrderService customerOrders) {
         this.customerOrders = customerOrders;
+        this.gateways = gateways;
         this.paymentService = paymentService;
         this.reconciliation = reconciliation;
         this.payos = payos;
@@ -47,7 +52,8 @@ public class PaymentController {
     public String view(@PathVariable Long orderId, Principal principal, Model model) {
         var info = paymentService.getOrderPayments(principal.getName(), orderId);
         PayosPaymentFlow flow = payos.getIfAvailable();
-        if (flow != null && info.orderStatus() == com.oneshop.entity.OrderStatus.PENDING_PAYMENT) {
+        if (flow != null && info.realGateway() && info.hasPendingAttempt()
+                && info.orderStatus() == com.oneshop.entity.OrderStatus.PENDING_PAYMENT) {
             // real money: ask payOS (no lock held) before showing or deciding anything, so a missed webhook is recovered
             try {
                 flow.sync(orderId, PaymentReconciliationService.Trigger.CUSTOMER_RETURN);
@@ -55,20 +61,41 @@ public class PaymentController {
                 // the page still renders the stored state; nothing is decided from a failed query
             }
             info = paymentService.getOrderPayments(principal.getName(), orderId);
-        } else if (flow == null && info.expired() && info.orderStatus() == com.oneshop.entity.OrderStatus.PENDING_PAYMENT) {
+        } else if (info.expired() && info.orderStatus() == com.oneshop.entity.OrderStatus.PENDING_PAYMENT) {
             // the 15 minutes are over: cancel the unpaid order and give the stock back now, then show the real state
             reconciliation.reconcile(orderId, PaymentReconciliationService.Trigger.TIMEOUT_SCAN);
             info = paymentService.getOrderPayments(principal.getName(), orderId);
         }
         model.addAttribute("paymentOrder", info);
+        model.addAttribute("legacyMock", gateways.available(PaymentProvider.MOCK));
+        if (info.payable() && info.gatewayEnabled() && !info.reconciling()) {
+            if (info.attempts().isEmpty()) {
+                model.addAttribute("momo", gateways.available(PaymentProvider.MOMO_MOCK));
+                model.addAttribute("vnpay", gateways.available(PaymentProvider.VNPAY_MOCK));
+            } else if (info.canSimulate()) {
+                PaymentResponse attempt = info.attempts().getLast();
+                if (attempt.provider() != null && attempt.provider().isQrMock()) {
+                    model.addAttribute("qrAttempt", attempt);
+                    model.addAttribute("qrPath", mockQr(attempt.providerOrderCode()));
+                }
+            }
+        }
         model.addAttribute("orderNumber", customerOrders.getOrderNumbers(principal.getName()).get(orderId));
         return "payment/index";
     }
 
     @PostMapping("/attempts")
-    public String start(@PathVariable Long orderId, Principal principal) {
+    public String start(@PathVariable Long orderId, Principal principal,
+                        @RequestParam(required = false) PaymentProvider provider) {
+        if (provider != null && provider.isQrMock()) {
+            paymentService.createOnlinePaymentAttempt(principal.getName(), orderId, provider);
+            return "redirect:/orders/" + orderId + "/payments";
+        }
         PayosPaymentFlow flow = payos.getIfAvailable();
-        if (flow != null) {
+        if (provider == PaymentProvider.PAYOS || (provider == null && flow != null)) {
+            if (flow == null) {
+                throw new PaymentConflictException(PaymentConflictException.GATEWAY_DISABLED, "payOS chưa bật.");
+            }
             // real payment: create (or reuse) the payOS link and send the customer to its hosted checkout page
             String url = flow.start(principal.getName(), orderId).checkoutUrl();
             if (url == null || !url.startsWith("https://")) {
@@ -81,6 +108,19 @@ public class PaymentController {
         PaymentOutcome outcome = reconciliation.simulate(principal.getName(), orderId, attempt.paymentId(),
                 PaymentReconciliationService.SimulatedResult.SUCCESS);
         return "redirect:/orders/" + orderId + "/payments?outcome=" + outcome.name();
+    }
+
+    /** Decorative matrix only: no payment instructions, no third-party QR service. */
+    private static String mockQr(long code) {
+        var random = new java.util.Random(code);
+        var path = new StringBuilder();
+        for (int y = 0; y < 25; y++) {
+            for (int x = 0; x < 25; x++) {
+                if ((y < 8 && (x < 8 || x >= 17)) || (x < 8 && y >= 17)) continue;
+                if (random.nextBoolean()) path.append('M').append(x).append(' ').append(y).append("h1v1h-1z");
+            }
+        }
+        return path.toString();
     }
 
     /**

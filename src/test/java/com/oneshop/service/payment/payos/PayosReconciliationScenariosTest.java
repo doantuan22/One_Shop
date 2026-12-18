@@ -106,7 +106,9 @@ class PayosReconciliationScenariosTest {
         var reservations = mock(com.oneshop.service.inventory.StockReservationService.class);
         when(reservations.deadline(any(), any())).thenAnswer(i -> i.getArgument(1));
         when(reservations.consume(any())).thenReturn(com.oneshop.service.inventory.StockReservationService.Result.LEGACY);
-        engine = new PaymentReconciliationService(orders, payments, new PayosPaymentGateway(new PayosProperties()),
+        var registry = new com.oneshop.service.payment.PaymentGatewayRegistry(
+                List.of(new PayosPaymentGateway(new PayosProperties())), new PaymentProperties());
+        engine = new PaymentReconciliationService(orders, payments, registry,
                 deadlines, writer, cancellation, refunds, reservations);
     }
 
@@ -376,8 +378,8 @@ class PayosReconciliationScenariosTest {
 
     @Test
     void simulationIsRefusedWithRealMoneyAndNeverProducesASuccess() {
-        row(1, 111);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> engine.simulate("alice@test", 5L, 1L,
+        when(payments.findByIdAndOrderId(1L, 5L)).thenReturn(java.util.Optional.of(row(1, 111)));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> engine.simulate(order.getUser().getEmail(), 5L, 1L,
                         PaymentReconciliationService.SimulatedResult.SUCCESS))
                 .isInstanceOf(com.oneshop.exception.PaymentConflictException.class);
         assertThat(order.getPaymentStatus()).isEqualTo(OrderPaymentStatus.UNPAID);

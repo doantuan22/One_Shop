@@ -15,7 +15,6 @@ import com.oneshop.repository.PaymentRepository;
 import com.oneshop.service.PaymentDeadlinePolicy;
 import com.oneshop.service.payment.GatewayVerification;
 import com.oneshop.service.payment.PaymentEvidenceRefresher;
-import com.oneshop.service.payment.PaymentGateway;
 import com.oneshop.service.payment.PaymentOutcome;
 import com.oneshop.service.payment.PaymentReconciliationService;
 import org.slf4j.Logger;
@@ -45,7 +44,7 @@ import java.util.Map;
  * not touch payOS; the link expires at the Order's payment deadline, never later.
  */
 @Service
-@ConditionalOnProperty(name = "oneshop.payment.provider", havingValue = "PAYOS")
+@ConditionalOnProperty(name = "oneshop.payos.enabled", havingValue = "true")
 public class PayosPaymentFlow implements PaymentEvidenceRefresher {
 
     private static final Logger log = LoggerFactory.getLogger(PayosPaymentFlow.class);
@@ -59,7 +58,7 @@ public class PayosPaymentFlow implements PaymentEvidenceRefresher {
     private final PaymentRepository payments;
     private final OrderRepository orders;
     private final PaymentDeadlinePolicy deadlines;
-    private final PaymentGateway gateway;
+    private final PayosPaymentGateway gateway;
     private final PaymentReconciliationService reconciliation;
     private final Clock clock;
     private final PayosLinkCanceller canceller;
@@ -67,7 +66,7 @@ public class PayosPaymentFlow implements PaymentEvidenceRefresher {
 
     public PayosPaymentFlow(PayosApi api, PayosProperties properties, PayosEvidence evidence,
                             PaymentRepository payments, OrderRepository orders, PaymentDeadlinePolicy deadlines,
-                            PaymentGateway gateway, PaymentReconciliationService reconciliation, Clock clock,
+                            PayosPaymentGateway gateway, PaymentReconciliationService reconciliation, Clock clock,
                             PayosLinkCanceller canceller, PlatformTransactionManager transactionManager) {
         this.api = api;
         this.properties = properties;
@@ -154,6 +153,10 @@ public class PayosPaymentFlow implements PaymentEvidenceRefresher {
                     "Thanh toán trực tuyến hiện chưa khả dụng.");
         }
         List<Payment> rows = payments.findForLockedOrder(orderId);
+        if (rows.stream().anyMatch(p -> !p.isRealMoneyGateway())) {
+            throw new PaymentConflictException(PaymentConflictException.PAYMENT_NOT_PAYABLE,
+                    "Đơn hàng đã chọn cổng thanh toán khác.");
+        }
         GatewayVerification verification = gateway.verify(order, rows);
         if (verification.result() == GatewayVerification.Result.SUCCESS) {
             // the bank already has the money: let the engine apply it, never open a second link
@@ -195,7 +198,7 @@ public class PayosPaymentFlow implements PaymentEvidenceRefresher {
 
     private Payment newAttempt(Order order, LocalDateTime deadline) {
         long code = PayosMath.newOrderCode(deadlines.now(), clock.getZone());
-        for (int tries = 0; payments.existsByProviderOrderCode(code); tries++) {
+        for (int tries = 0; payments.existsByProviderAndProviderOrderCode(PaymentProvider.PAYOS, code); tries++) {
             if (tries >= 5) {
                 throw new IllegalStateException("Không tạo được mã đơn payOS duy nhất.");
             }
