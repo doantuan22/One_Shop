@@ -79,4 +79,20 @@ class CheckoutTemplateContractTest {
         assertThat(checkout).contains("name=\"deliveryMode\"", "id=\"express-delivery-options\"",
                 "value=\"EXPRESS_2H\"", "preview.expressAvailable", "preview.expressFee", "preview.expressEta");
     }
+
+    @Test
+    void codOtpActionsAreDisabledWhileAPreviewRefreshReplacesTheIdempotencyKey() throws Exception {
+        String checkout = Files.readString(CHECKOUT_TEMPLATE, StandardCharsets.UTF_8);
+
+        assertThat(checkout).contains(
+                "var previewRefreshPending = false;",
+                "function setOtpActionsDisabled(disabled)",
+                "if (send.disabled || previewRefreshPending) return;",
+                "if (verify.disabled || previewRefreshPending) return;");
+        int refresh = checkout.indexOf("function refreshPreview(");
+        int changeListener = checkout.indexOf("form.addEventListener(\"change\"", refresh);
+        String refreshBody = checkout.substring(refresh, changeListener);
+        assertThat(refreshBody).contains("previewRefreshPending = true;", "setOtpActionsDisabled(true);");
+        assertThat(checkout).contains("previewRefreshPending = false;", "setOtpActionsDisabled(false);");
+    }
 }

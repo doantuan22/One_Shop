@@ -83,6 +83,7 @@ class ExpressFulfillmentHttpDatabaseIntegrationTest {
         assumeTrue(guard.isTestDatabase(), "these tests commit: run with DB_NAME=*_test");
         guard.remember();
         remembered = true;
+        CodTestFixtures.ensurePriorCod(jdbc, ALICE);
         originalExpressFlags = jdbc.queryForList("select store_id, express_delivery_enabled from stores");
         thuducUserId = jdbc.queryForObject("select user_id from users where email = ?", Long.class, STAFF_THUDUC);
         thuducOriginalRoleId = jdbc.queryForObject("select role_id from users where user_id = ?", Long.class, thuducUserId);
