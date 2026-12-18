@@ -151,6 +151,16 @@
     white-space: nowrap;
 }
 
+.os-app .btn-topbar-user > span:last-child,
+.os-app .os-scope-pill > span:last-child {
+    max-width: min(18vw, 16rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.os-app .os-sidebar .os-store-scope { overflow-wrap: anywhere; }
+.os-app .os-appbar :focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.os-app .os-sidebar .nav-link:focus-visible { outline: 2px solid var(--os-action); }
+
 .os-app--admin .btn-topbar-user:hover,
 .os-app--staff .btn-topbar-user:hover,
 .os-app--admin .btn-topbar-user:focus,

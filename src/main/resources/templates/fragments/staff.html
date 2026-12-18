@@ -9,7 +9,7 @@
     scope itself is enforced by that interceptor, SecurityConfig and StoreService.requireAssignedStore.
 */-->
     <header th:fragment="topbar" class="navbar navbar-dark os-appbar sticky-top px-3 px-md-4 py-2 border-bottom shadow-sm"
-            th:with="stores=${assignedStores}, base=${areaBase != null ? areaBase : '/staff'}">
+            th:with="stores=${assignedStores}, base=${#authorization.expression('hasAnyRole(''WAREHOUSE_MANAGER'',''WAREHOUSE_STAFF'')') ? '/warehouse' : '/store'}">
         <div class="d-flex align-items-center gap-3">
             <button class="navbar-toggler d-lg-none border-0 p-1 me-1 shadow-none" type="button" data-bs-toggle="offcanvas"
                 data-bs-target="#appSidebar" aria-controls="appSidebar" aria-label="Mở menu">
@@ -19,12 +19,12 @@
                 <span class="os-brand-logo-wrap">
                     <img th:src="@{/images/One.png}" src="/images/One.png" alt="OneShop" class="os-appbar-logo">
                 </span>
-                <span class="os-brand-badge" th:text="${base == '/warehouse'} ? 'Kho tổng' : (${base == '/store'} ? 'Cửa hàng' : 'Staff')">Staff</span>
+                <span class="os-brand-badge" th:text="${base == '/warehouse'} ? 'Kho tổng' : 'Cửa hàng'">Cửa hàng</span>
             </a>
             <div class="d-none d-md-flex align-items-center ms-2">
                 <span class="os-scope-pill badge os-scope-badge" id="staff-scope-badge">
                     <span class="os-scope-dot"></span>
-                    <span th:text="${stores == null or stores.isEmpty()} ? 'Chưa được phân công' : (${stores.size() == 1} ? ${stores[0].name} : ${stores.size()} + ' chi nhánh')">Chi nhánh</span>
+                    <span th:text="${stores == null or stores.isEmpty()} ? 'Chưa được phân công' : (${stores.size() == 1} ? ${stores[0].name} : ${stores.size()} + (${base == '/warehouse'} ? ' kho' : ' chi nhánh'))">Chi nhánh</span>
                 </span>
             </div>
         </div>
@@ -51,9 +51,13 @@
 
                 <ul class="dropdown-menu dropdown-menu-end admin-dropdown-menu" aria-labelledby="staffUserDropdown">
                     <li class="admin-dropdown-header">
-                        <div class="text-secondary small" style="font-size: 0.72rem;">Tài khoản nhân viên</div>
+                        <div class="text-secondary small" style="font-size: 0.72rem;"><span sec:authorize="hasAnyRole('STORE_MANAGER','WAREHOUSE_MANAGER')">Quản lý</span>
+                            <span sec:authorize="hasAnyRole('STORE_STAFF','WAREHOUSE_STAFF')">Nhân viên</span>
+                            <span th:text="${base == '/warehouse'} ? 'kho tổng' : 'cửa hàng'"></span></div>
                         <div class="fw-bold text-dark text-truncate" sec:authentication="name">staff</div>
                     </li>
+                    <li><a class="dropdown-item" th:href="@{/account}">Thông tin cá nhân</a></li>
+                    <li class="d-md-none"><a class="dropdown-item" th:href="@{/}">Trang bán hàng</a></li>
                     <li>
                         <form th:action="@{/logout}" method="post" class="m-0">
                             <button type="submit" class="dropdown-item d-flex align-items-center gap-2 text-danger">
@@ -73,15 +77,15 @@
 
     <div th:fragment="sidebar" class="os-sidebar offcanvas-lg offcanvas-start col-lg-3 col-xl-2 p-0" tabindex="-1"
         id="appSidebar" aria-labelledby="appSidebarLabel"
-        th:with="stores=${assignedStores}, base=${areaBase != null ? areaBase : '/staff'}">
+        th:with="stores=${assignedStores}, base=${#authorization.expression('hasAnyRole(''WAREHOUSE_MANAGER'',''WAREHOUSE_STAFF'')') ? '/warehouse' : '/store'}">
         <div class="offcanvas-header border-bottom d-lg-none">
             <h2 class="offcanvas-title h6 mb-0" id="appSidebarLabel">Menu nhân viên</h2>
             <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#appSidebar"
                 aria-label="Đóng"></button>
         </div>
-        <div class="offcanvas-body d-block p-3">
-            <section class="os-store-scope os-store-scope-card mb-3" id="staff-store-scope" aria-label="Chi nhánh được phân công">
-                <div class="os-store-scope__label os-store-scope-card__label">Chi nhánh được phân công</div>
+        <div class="offcanvas-body d-block p-3" th:with="currentPath=${currentPath != null and areaBase == '/staff' ? #strings.replace(currentPath, '/staff', base) : currentPath}">
+            <section class="os-store-scope os-store-scope-card mb-3" id="staff-store-scope" aria-labelledby="staff-scope-title">
+                <div class="os-store-scope__label os-store-scope-card__label" id="staff-scope-title" th:text="${base == '/warehouse'} ? 'Kho được phân công' : 'Chi nhánh được phân công'">Chi nhánh được phân công</div>
                 <div th:if="${stores != null and !stores.isEmpty()}">
                     <div class="mb-1" th:each="store : ${stores}">
                         <strong th:text="${store.name}">OneShop Thủ Đức</strong>
@@ -90,29 +94,17 @@
                     </div>
                 </div>
                 <div class="small text-warning-emphasis" th:unless="${stores != null and !stores.isEmpty()}">
-                    Tài khoản chưa được phân công chi nhánh nào.
+                    Tài khoản chưa được phân công địa điểm làm việc.
                 </div>
             </section>
-
-            <nav aria-label="Điều hướng nhân viên" th:if="${base == '/staff'}">
-                <ul class="nav nav-pills flex-column gap-1">
-                    <li th:replace="~{fragments/components :: navItem(${base}, 'Tổng quan', ${currentPath == base + '/dashboard' or currentPath == base + '/'} ? ${base} : ${currentPath}, true)}"></li>
-                    <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments'}, 'Đơn hàng cần xử lý', ${currentPath != null and (#strings.startsWith(currentPath, base + '/fulfillments/delivery') or #strings.startsWith(currentPath, base + '/fulfillments/pickup'))} ? null : ${currentPath}, true)}"></li>
-                    <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments/delivery'}, 'Giao tận nơi', ${currentPath}, true)}"></li>
-                    <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments/pickup'}, 'Nhận tại cửa hàng', ${currentPath}, true)}"></li>
-                    <li th:replace="~{fragments/components :: navItem(${base + '/stock'}, 'Tồn kho chi nhánh', ${currentPath}, true)}"></li>
-                    <li th:replace="~{fragments/components :: navItem(${base + '/returns'}, 'Hàng khách trả', ${currentPath}, true)}"></li>
-                    <li th:replace="~{fragments/components :: navItem(${base + '/inventory-history'}, 'Nhật ký biến động tồn', ${currentPath}, true)}"></li>
-                </ul>
-            </nav>
 
             <nav aria-label="Điều hướng kho tổng" th:if="${base == '/warehouse'}">
                 <ul class="nav nav-pills flex-column gap-1">
                     <li th:replace="~{fragments/components :: navItem(${base}, 'Tổng quan kho', ${currentPath == base + '/dashboard' or currentPath == base + '/'} ? ${base} : ${currentPath}, true)}"></li>
-                    <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments'}, 'Đơn giao hàng', ${currentPath}, true)}"></li>
+                    <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments'}, 'Đơn giao hàng', ${currentPath != null and #strings.startsWith(currentPath, base + '/fulfillments/delivery')} ? null : ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments/delivery'}, 'Giao tận nơi', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/sla'}, 'Giám sát SLA', ${currentPath}, true)}"></li>
-                    <li th:replace="~{fragments/components :: navItem(${base + '/stock'}, 'Tồn kho kho tổng', ${currentPath}, true)}"></li>
+                    <li th:replace="~{fragments/components :: navItem(${base + '/stock'}, 'Tồn kho tổng', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/transfers'}, 'Điều chuyển kho', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/inventory-history'}, 'Nhật ký biến động tồn', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/returns'}, 'Hàng khách trả', ${currentPath}, true)}"></li>

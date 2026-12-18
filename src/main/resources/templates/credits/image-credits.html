@@ -7,7 +7,8 @@
 </head>
 <body>
 <div class="container py-4" id="image-credits">
-    <nav aria-label="breadcrumb"><ol class="breadcrumb small"><li class="breadcrumb-item"><a th:href="@{/}">Trang chủ</a></li><li class="breadcrumb-item active" aria-current="page">Ghi công hình ảnh</li></ol></nav>
+    <nav aria-label="Đường dẫn"><ol class="breadcrumb small"><li class="breadcrumb-item"><a th:href="@{/}">Trang chủ</a></li><li class="breadcrumb-item active" aria-current="page">Ghi công hình ảnh</li></ol></nav>
+    <section class="os-credits-card p-3 p-md-4 mb-4">
     <h1 class="h3 mb-3">Ghi công hình ảnh sản phẩm</h1>
     <p>
         Ảnh bao bì sản phẩm trên OneShop lấy từ
@@ -21,10 +22,13 @@
         Theo điều kiện chia sẻ tương tự, nếu bạn chỉnh sửa và phát hành lại các ảnh này thì phải dùng cùng giấy phép.
         Chủ sở hữu quyền muốn gỡ ảnh có thể liên hệ quản trị OneShop.</p>
     <p class="small text-secondary">Tác giả là tên tài khoản người đóng góp ảnh trên Open Beauty Facts, ghi nhận ngày <span th:text="${credits.verifiedOn}">2026-10-20</span>.</p>
-    <div class="table-responsive">
-        <table class="table table-sm align-middle" id="image-credits-table">
-            <thead><tr><th>Sản phẩm</th><th>Tác giả (Open Beauty Facts)</th><th>Trang gốc</th><th>Giấy phép</th></tr></thead>
+    </section>
+    <div class="table-responsive os-credits-card" tabindex="0" role="region" aria-label="Nguồn ảnh theo sản phẩm">
+        <table class="table table-sm align-middle table-hover mb-0 os-table" id="image-credits-table">
+            <caption class="visually-hidden">Nguồn ảnh và giấy phép theo sản phẩm</caption>
+            <thead><tr><th scope="col">Sản phẩm</th><th scope="col">Tác giả (Open Beauty Facts)</th><th scope="col">Trang gốc</th><th scope="col">Giấy phép</th></tr></thead>
             <tbody>
+            <tr th:if="${#lists.isEmpty(credits.items)}"><td colspan="4" class="text-center py-4">Chưa có thông tin ghi công.</td></tr>
             <tr th:each="item : ${credits.items}">
                 <td th:text="${item.name}">Sản phẩm</td>
                 <td th:text="${item.author}">tác giả</td>

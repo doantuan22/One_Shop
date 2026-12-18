@@ -3,7 +3,7 @@
     SiteMesh decorator of the CLIENT area (shopping site). Every HTML page is rendered on its own first; SiteMesh then
     extracts its <title>, <head> and <body> and DecoratorController exposes them here as pageTitle/pageHead/pageBody.
 */-->
-<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<html lang="vi" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/springsecurity6">
   <head>
     <th:block th:replace="~{fragments/assets :: head}"></th:block>
     <title
@@ -24,6 +24,16 @@
     <div th:replace="~{fragments/navbar :: navbar}"></div>
 
     <main class="flex-grow-1 py-4" id="main-content">
+      <nav class="container mb-3" aria-label="Chăm sóc khách hàng" sec:authorize="hasRole('CS_AGENT')"
+           th:if="${currentPath != null and #strings.startsWith(currentPath, '/cs/') and currentPath != '/cs/'}">
+        <ul class="nav nav-pills os-support-nav gap-1 p-2">
+          <li th:replace="~{fragments/components :: navItem('/cs', 'Tổng quan', ${currentPath}, true)}"></li>
+          <li th:replace="~{fragments/components :: navItem('/cs/orders', 'Đơn hàng', ${currentPath}, true)}"></li>
+          <li th:replace="~{fragments/components :: navItem('/cs/cancel-requests', 'Yêu cầu hủy đơn', ${currentPath}, true)}"></li>
+          <li th:replace="~{fragments/components :: navItem('/cs/returns', 'Trả hàng', ${currentPath}, true)}"></li>
+          <li th:replace="~{fragments/components :: navItem('/cs/reviews', 'Đánh giá', ${currentPath}, true)}"></li>
+        </ul>
+      </nav>
       <div class="container" th:utext="${pageBody}"></div>
     </main>
 

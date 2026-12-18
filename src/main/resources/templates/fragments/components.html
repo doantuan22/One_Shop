@@ -18,7 +18,7 @@
 
 <!--/* Sidebar / navbar link. `current` is the path of the page being shown (model attribute currentPath). */-->
 <li th:fragment="navItem(href, label, current, enabled)" class="nav-item"
-    th:with="active=${current == href or (href != '/admin' and href != '/staff' and href != '/warehouse' and href != '/store' and current != null and #strings.startsWith(current, href + '/'))}">
+    th:with="active=${current == href or (href != '/admin' and href != '/staff' and href != '/warehouse' and href != '/store' and href != '/cs' and current != null and #strings.startsWith(current, href + '/'))}">
     <a th:if="${enabled}" class="nav-link os-nav-link" th:classappend="${active} ? 'active'"
        th:href="@{${href}}" th:attr="aria-current=${active} ? 'page'" th:text="${label}">Mục</a>
     <span th:unless="${enabled}" class="nav-link os-nav-link disabled d-flex justify-content-between align-items-center"
@@ -72,15 +72,17 @@
 <span th:fragment="fulfillmentType(type)" th:text="${type != null and type.name() == 'STORE_PICKUP'} ? 'Nhận tại cửa hàng' : (${type != null and type.name() == 'DELIVERY'} ? 'Giao tận nơi' : 'Chưa xác định')">Giao tận nơi</span>
 
 <!--/* Status of one payment record (payments.status): a different layer from the Order status. */-->
-<span th:fragment="paymentRecordStatus(status)" th:switch="${status.name()}">
+<span th:fragment="paymentRecordStatus(status)" th:switch="${status.name()}" class="badge os-soft"
+      th:classappend="${ {'PENDING':'os-soft-warning','SUCCESS':'os-soft-success','FAILED':'os-soft-danger'}[status.name()] ?: 'os-soft-neutral' }">
     <span th:case="'PENDING'">Đang chờ thanh toán</span>
     <span th:case="'SUCCESS'">Đã ghi nhận</span>
     <span th:case="'FAILED'">Thất bại</span>
     <span th:case="*">Trạng thái chưa xác định</span>
 </span>
 
-<!--/* Simulated refund state of a payment (payments.refund_status). No real bank refund. */-->
-<span th:fragment="refundStatus(status)" th:switch="${status.name()}">
+<!--/* Refund states include manual settlement and simulated payments. */-->
+<span th:fragment="refundStatus(status)" th:switch="${status.name()}" class="badge os-soft"
+      th:classappend="${ {'PENDING_SIMULATION':'os-soft-purple','SIMULATED_REFUNDED':'os-soft-success','SIMULATION_FAILED':'os-soft-danger','MANUAL_REQUESTED':'os-soft-warning','REFUNDED':'os-soft-success'}[status.name()] ?: 'os-soft-neutral' }">
     <span th:case="'NONE'">Chưa hoàn</span>
     <span th:case="'PENDING_SIMULATION'">Đang hoàn tiền</span>
     <span th:case="'SIMULATED_REFUNDED'">Đã hoàn tiền</span>
@@ -197,7 +199,7 @@
 </tr>
 
 <!--/* Stand-alone "no data" card. */-->
-<div th:fragment="emptyState(message)" class="card">
+<div th:fragment="emptyState(message)" class="card os-empty-state p-0">
     <div class="card-body text-center text-secondary py-5" th:text="${message}">Chưa có dữ liệu.</div>
 </div>
 

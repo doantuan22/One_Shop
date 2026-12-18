@@ -7,6 +7,8 @@
     --os-brand-soft: #fff5f2;
     --os-brand-border: #ffd5c7;
     --os-brand-text: #c2461a;
+    --os-action: #b63f17;
+    --os-action-hover: #983311;
 
     /* Surface & ink tokens */
     --os-canvas: #f8f9fb;
@@ -81,7 +83,8 @@ html { overflow-x: clip; }
 body {
     color: var(--os-text);
     background: var(--os-canvas);
-    font-size: 0.9375rem;
+    font-family: var(--os-font-sans);
+    font-size: var(--os-text-base);
     line-height: 1.55;
     overflow-x: clip;
 }
@@ -116,8 +119,8 @@ body {
     border-color: var(--os-border);
     background: var(--os-surface);
 }
-.card-header { padding: 0.75rem 1rem; }
-.card-body { padding: 1rem; }
+.card-header { padding: var(--os-space-3) var(--os-space-4); }
+.card-body { padding: var(--os-space-4); }
 
 .form-label {
     margin-bottom: 0.35rem;
@@ -134,7 +137,7 @@ body {
     color: var(--os-text-strong);
     box-shadow: none;
 }
-.form-control::placeholder { color: #98a2b3; }
+.form-control::placeholder { color: var(--os-text-muted); }
 .form-control:focus,
 .form-select:focus {
     border-color: var(--os-brand-hover) !important;
@@ -191,10 +194,10 @@ body {
 .os-navbar-custom { box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04); }
 .btn-nav-register,
 .btn-nav-register:hover,
-.os-avatar-circle { background: var(--os-brand) !important; box-shadow: none; }
-.btn-nav-register:hover { background: var(--os-brand-hover) !important; }
+.os-avatar-circle { background: var(--os-action) !important; box-shadow: none; }
+.btn-nav-register:hover { background: var(--os-action-hover) !important; }
 
-/* CTA surfaces use the original OneShop coral; structure and interaction rules stay centralized. */
+/* Darker coral keeps white action labels readable. */
 .btn-primary,
 .btn-auth-submit,
 .btn-auth-submit:hover,
@@ -216,8 +219,8 @@ body {
 .btn-coral-save:hover,
 .btn-order-online,
 .btn-order-online:hover {
-    background: var(--os-brand) !important;
-    border-color: var(--os-brand) !important;
+    background: var(--os-action) !important;
+    border-color: var(--os-action) !important;
     color: #fff !important;
 }
 .btn-primary:hover,
@@ -232,8 +235,8 @@ body {
 .btn-checkout-submit:hover,
 .btn-coral-save:hover,
 .btn-order-online:hover {
-    background: var(--os-brand-hover) !important;
-    border-color: var(--os-brand-hover) !important;
+    background: var(--os-action-hover) !important;
+    border-color: var(--os-action-hover) !important;
 }
 
 /* Authentication and account surfaces retain the brand while avoiding promotional decoration. */
@@ -757,19 +760,27 @@ body {
 }
 
 /* Role badges in navbar / mobile drawer */
-.nav-role-warehouse {
+.os-support-nav {
+    border: 1px solid var(--os-border);
+    border-radius: var(--os-radius-card);
+    background: var(--os-surface);
+    box-shadow: var(--os-shadow-card);
+}
+.os-support-nav .nav-link { color: var(--os-text); font-weight: 600; }
+.os-support-nav .nav-link.active { color: white; background: var(--os-action); }
+.nav-role-badge.nav-role-warehouse {
     background-color: var(--os-process-bg);
     color: var(--os-process) !important;
     border: 1px solid var(--os-process-border);
 }
-.nav-role-warehouse:hover { background-color: #ebe9fe; }
-.nav-role-store {
+.nav-role-badge.nav-role-warehouse:hover { background-color: #ebe9fe; }
+.nav-role-badge.nav-role-store {
     background-color: var(--os-brand-soft);
     color: var(--os-brand-text) !important;
     border: 1px solid var(--os-brand-border);
 }
-.nav-role-store:hover { background-color: #ffe9e0; }
-.nav-role-cs {
+.nav-role-badge.nav-role-store:hover { background-color: #ffe9e0; }
+.nav-role-badge.nav-role-cs {
     background-color: var(--os-info-bg);
     color: var(--os-info) !important;
     border: 1px solid var(--os-info-border);
@@ -864,7 +875,7 @@ body {
     box-shadow: var(--os-shadow-xs);
 }
 .auth-step.is-active .auth-step__num {
-    background: var(--os-brand);
+    background: var(--os-action);
     color: #ffffff;
 }
 .auth-step.is-done {
@@ -1055,7 +1066,7 @@ input[type="password"]::-ms-clear { display: none; }
 /* ===== Account address cards ===== */
 .acc-address-list {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
     gap: 0.85rem;
 }
 .acc-address-item {

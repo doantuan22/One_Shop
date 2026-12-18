@@ -108,10 +108,11 @@ class LayoutsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void staffMenuMarksCurrentPageAndEnablesCompletedStockAndHistoryPages() throws Exception {
+    void legacyStaffMenuMarksCurrentPageAndUsesCanonicalStoreLinks() throws Exception {
         String html = asStaff("/staff").body();
 
-        assertThat(html).contains("os-nav-link active", "aria-current=\"page\"", "href=\"/staff/stock\"", "href=\"/staff/inventory-history\"")
+        assertThat(html).contains("os-nav-link active", "aria-current=\"page\"", "href=\"/store/stock\"", "href=\"/store/fulfillments/pickup\"")
+                .doesNotContain("href=\"/staff/stock\"", "href=\"/staff/inventory-history\"", "href=\"/warehouse/inventory-history\"")
                 .doesNotContain("aria-disabled=\"true\"", "Sắp có");
         assertThat(count(html, "aria-current=\"page\"")).isEqualTo(1);
     }

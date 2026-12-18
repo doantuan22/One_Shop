@@ -8,7 +8,7 @@
 <header th:fragment="header" class="os-topbar-coral" id="site-topbar">
     <style>
         .os-topbar-coral {
-            background: linear-gradient(90deg, #ff7f50 0%, #e86738 100%);
+            background: var(--os-action, #b63f17);
             color: #ffffff;
             font-size: 0.875rem;
             padding: 0.45rem 0;
@@ -50,7 +50,7 @@
 
     <div class="container d-flex flex-wrap justify-content-between align-items-center gap-1 gap-md-3">
         <span class="topbar-info-item">Mỹ phẩm chính hãng &middot; một giá online chung cho toàn hệ thống</span>
-        <a th:href="@{/stores}">Tra cứu cửa hàng &amp; nhận tại cửa hàng</a>
+        <a th:href="@{/stores}">Tìm điểm nhận hàng tại cửa hàng</a>
     </div>
 </header>
 </body>

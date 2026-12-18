@@ -5,11 +5,16 @@
 </head>
 <body>
 <!--/* Error raised by a controller (WebExceptionHandler). SiteMesh adds the layout of the area around it. */-->
-<div class="text-center py-5">
-    <p class="display-3 fw-bold text-primary mb-2" th:text="${status}">404</p>
+<div class="text-center py-5 os-error-shell">
+  <div class="os-error-card text-break">
+    <p class="display-3 fw-bold text-primary mb-2 os-error-code" th:text="${status}">404</p>
     <h1 class="h4 mb-3" th:text="${status == 404} ? 'Không tìm thấy nội dung' : 'Yêu cầu không hợp lệ'">Không tìm thấy nội dung</h1>
     <p class="text-secondary" th:if="${message}" th:text="${message}">Chi tiết</p>
-    <a class="btn btn-primary" th:href="@{/}">Về trang chủ</a>
+    <div class="os-error-actions">
+        <a class="btn btn-primary" th:href="@{/}">Về trang chủ</a>
+        <a class="btn btn-outline-secondary" th:if="${status == 404}" th:href="@{/products}">Xem sản phẩm</a>
+    </div>
+  </div>
 </div>
 </body>
 </html>
