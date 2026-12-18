@@ -47,6 +47,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -352,6 +353,7 @@ public class StockTransferService {
                 .findByStoreIdAndProductIdInForUpdate(toStoreId, productIds)
                 .stream().collect(Collectors.toMap(sp -> sp.getProduct().getId(), Function.identity()));
 
+        LocalDate cutoff = batches.minimumSellableExpiryDate();
         for (StockTransferItem item : items) {
             StoreProduct target = lockedByProduct.get(item.getProduct().getId());
             String note = inNote(transfer);
@@ -362,23 +364,26 @@ public class StockTransferService {
                     throw new BadRequestException("Tồn tại nơi nhận cho SKU " + item.getProduct().getSku()
                             + " đang không quản lý theo lô; không thể nhập lô điều chuyển.");
                 }
-                int running = target.getQuantity();
+                int running = sellableQuantity(target.getId());
                 for (InventoryMovement shipped : shippedLots) {
                     StoreProductBatch sourceBatch = shipped.getBatch();
                     int quantity = -shipped.getQuantityChange();
+                    int sellableDelta = sellableDelta(sourceBatch, quantity, cutoff);
                     StoreProductBatch received = batches.addBatch(target.getId(), sourceBatch.getLotNo(),
                             sourceBatch.getExpiryDate(), quantity, BatchCondition.SEALED);
                     int after = target.getQuantity();
-                    if (after != running + quantity) {
+                    if ((long) after != (long) running + sellableDelta) {
                         throw new BadRequestException("Không thể nhập lô " + sourceBatch.getLotNo() + " cho SKU "
                                 + item.getProduct().getSku() + " theo FEFO.");
                     }
-                    recordMovement(target, received, InventoryMovementType.TRANSFER_IN, quantity, running, after,
-                            actor, note);
+                    if (sellableDelta > 0) {
+                        recordMovement(target, received, InventoryMovementType.TRANSFER_IN, sellableDelta, running,
+                                after, actor, note);
+                    }
                     running = after;
                 }
             } else if (batches.isBatchManaged(target.getId())) {
-                int before = target.getQuantity();
+                int before = sellableQuantity(target.getId());
                 int after;
                 try {
                     after = Math.addExact(before, item.getQuantity());
@@ -436,19 +441,23 @@ public class StockTransferService {
                 String note = cancelInNote(transfer);
                 List<InventoryMovement> shippedLots = shippedBatchMovements(source.getId(), transfer.getId());
                 if (!shippedLots.isEmpty()) {
-                    int running = source.getQuantity();
+                    int running = sellableQuantity(source.getId());
+                    LocalDate cutoff = batches.minimumSellableExpiryDate();
                     for (InventoryMovement shipped : shippedLots) {
                         StoreProductBatch sourceBatch = shipped.getBatch();
                         int quantity = -shipped.getQuantityChange();
+                        int sellableDelta = sellableDelta(sourceBatch, quantity, cutoff);
                         StoreProductBatch restored = batches.addBatch(source.getId(), sourceBatch.getLotNo(),
                                 sourceBatch.getExpiryDate(), quantity, BatchCondition.SEALED);
                         int after = source.getQuantity();
-                        if (after != running + quantity) {
+                        if ((long) after != (long) running + sellableDelta) {
                             throw new BadRequestException("Không thể hoàn lô " + sourceBatch.getLotNo()
                                     + " về nơi xuất theo FEFO.");
                         }
-                        recordMovement(source, restored, InventoryMovementType.TRANSFER_IN, quantity, running, after,
-                                actor, note);
+                        if (sellableDelta > 0) {
+                            recordMovement(source, restored, InventoryMovementType.TRANSFER_IN, sellableDelta,
+                                    running, after, actor, note);
+                        }
                         running = after;
                     }
                 } else {
@@ -477,6 +486,19 @@ public class StockTransferService {
         transfer.setCancelledAt(now());
         transfers.flush();
         return toResponse(transfer);
+    }
+
+    /** Sellable part of a lot: units whose expiry is below the shelf-life cutoff are not credited to stock. */
+    private static int sellableDelta(StoreProductBatch batch, int quantity, LocalDate cutoff) {
+        return batch.getExpiryDate().isBefore(cutoff) ? 0 : quantity;
+    }
+
+    private int sellableQuantity(Long storeProductId) {
+        long sellable = batches.sellableTotal(storeProductId);
+        if (sellable > Integer.MAX_VALUE) {
+            throw new BadRequestException("quantity", "Tồn khả dụng vượt giới hạn cho phép.");
+        }
+        return (int) sellable;
     }
 
     private void recordMovement(StoreProduct storeProduct, StoreProductBatch batch, InventoryMovementType type,
