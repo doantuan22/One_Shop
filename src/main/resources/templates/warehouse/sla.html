@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Giám sát SLA kho tổng</title>
+</head>
+<body>
+<div th:replace="~{fragments/components :: pageHeader('Giám sát SLA kho tổng', 'Theo dõi tiến độ xử lý giao hàng và các phần giao đang quá hạn tại kho được phân công.')}"></div>
+
+<th:block th:replace="~{fragments/sla :: dashboardBody(${sla}, false)}"></th:block>
+</body>
+</html>
