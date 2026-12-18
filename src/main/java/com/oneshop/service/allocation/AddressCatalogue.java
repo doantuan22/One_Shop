@@ -14,6 +14,7 @@ import java.util.Map;
 @Component
 public class AddressCatalogue {
     private final Map<String, String> provinces = new LinkedHashMap<>();
+    private final Map<String, String> normalizedProvinces = new LinkedHashMap<>();
     private final Map<String, Map<String, String>> children = new LinkedHashMap<>();
 
     public AddressCatalogue() throws IOException {
@@ -24,7 +25,10 @@ public class AddressCatalogue {
             String[] fields = line.split("\t", 2);
             String code = fields[0];
             switch (code.length()) {
-                case 2 -> provinces.put(province = code, fields[1]);
+                case 2 -> {
+                    provinces.put(province = code, fields[1]);
+                    normalizedProvinces.put(code, normalize(fields[1]));
+                }
                 case 3 -> children.get(province).put(district = code, fields[1]);
                 case 5 -> children.get(district).put(code, fields[1]);
                 default -> throw new IOException("Invalid address catalogue code: " + code);
@@ -48,29 +52,42 @@ public class AddressCatalogue {
     }
 
     /**
-     * Region of the province named in a formatted/typed delivery address. The longest known province name wins so
-     * that a district sharing a shorter province name cannot mislead the lookup; unknown addresses fall back to the
-     * same SOUTH default as {@link #region(String)}.
+     * Region of the province named in a formatted/typed delivery address. Prefers matching comma-separated tail
+     * segments (so a street or ward named after another province cannot override the province part), then falls back
+     * to full-text search; unknown addresses fall back to the same SOUTH default as {@link #region(String)}.
      */
     public String regionFromAddress(String address) {
         if (address == null || address.isBlank()) return region(null);
-        String text = normalize(address);
+        String[] segments = address.split(",");
+        for (int i = segments.length - 1; i >= 0; i--) {
+            String match = bestProvinceCode(normalize(segments[i]));
+            if (match != null) return region(match);
+        }
+        return region(bestProvinceCode(normalize(address)));
+    }
+
+    private String bestProvinceCode(String normalizedText) {
+        if (normalizedText.isEmpty()) return null;
+        String padded = " " + normalizedText + " ";
         String bestCode = null;
-        String bestName = "";
-        for (Map.Entry<String, String> province : provinces.entrySet()) {
-            String name = normalize(province.getValue());
-            if (name.length() > bestName.length() && text.contains(name)) {
+        int bestLength = 0;
+        for (Map.Entry<String, String> province : normalizedProvinces.entrySet()) {
+            String name = province.getValue();
+            if (name.length() > bestLength && padded.contains(" " + name + " ")) {
                 bestCode = province.getKey();
-                bestName = name;
+                bestLength = name.length();
             }
         }
-        return region(bestCode);
+        return bestCode;
     }
 
     private static String normalize(String text) {
-        String stripped = java.text.Normalizer.normalize(text.toLowerCase(java.util.Locale.ROOT),
-                java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
-        stripped = stripped.replaceFirst("(?iu)^\\s*(thanh pho|tinh|tp\\.?)\\s+", "");
+        // Normalizer.Form.NFD leaves Vietnamese d-stroke (đ/Đ) intact, so map it before stripping combining marks.
+        String base = text.replace('\u0111', 'd').replace('\u0110', 'D')
+                .toLowerCase(java.util.Locale.ROOT);
+        String stripped = java.text.Normalizer.normalize(base, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "");
+        stripped = stripped.replaceFirst("(?iu)^\\s*(?:thanh\\s+pho|tinh|tp\\.)\\s*|^\\s*tp\\s+", "");
         return stripped.replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
     }
 
