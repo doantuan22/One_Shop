@@ -8,8 +8,8 @@
     <div>
         <h1 class="h3 mb-1">Đánh giá của khách hàng</h1>
         <p class="os-muted-text mb-0">Rà soát đánh giá của khách: nâng cao những bình luận chưa được phản hồi và ẩn /
-            hiện khi vi phạm. Quản trị viên không thay nội dung đánh giá; phản hồi là việc của nhân viên đúng chi nhánh
-            cấp hàng.</p>
+            hiện khi vi phạm. Quản trị viên không thay nội dung đánh giá; quản trị viên kiểm duyệt và phản hồi đánh
+            giá (nhân viên chi nhánh không còn phản hồi).</p>
     </div>
     <div class="os-page-header__actions">
         <a class="btn btn-outline-primary btn-sm" th:href="@{/admin/products}">Kiểm tra sản phẩm</a>
@@ -65,7 +65,7 @@
 </form>
 
 <div class="alert alert-success" th:if="${param.success}">Đã cập nhật trạng thái hiển thị của đánh giá.</div>
-<div class="alert alert-success" th:if="${param.replied}">Nhân viên đã lưu phản hồi cho đánh giá này.</div>
+<div class="alert alert-success" th:if="${param.replied}">Quản trị viên đã lưu phản hồi cho đánh giá này.</div>
 <div class="alert alert-danger" th:if="${param.replyError}">Phản hồi phải có từ 1 đến 1000 ký tự.</div>
 
 <div class="card shadow-sm">
@@ -130,6 +130,12 @@
                 </td>
                 <td class="text-nowrap small" th:text="${#temporals.format(r.createdAt, 'dd/MM/yyyy HH:mm')}">23/10/2026</td>
                 <td class="os-col-actions text-end">
+                    <form th:action="@{/admin/reviews/{id}/reply(id=${r.id})}" method="post" class="d-flex gap-1 mb-1 justify-content-end">
+                        <input type="hidden" name="page" th:value="${reviews.number}">
+                        <input type="text" name="reply" class="form-control form-control-sm" maxlength="1000"
+                               th:value="${r.reply == null ? '' : r.reply}" aria-label="Phản hồi đánh giá" placeholder="Phản hồi…">
+                        <button type="submit" class="btn btn-outline-primary btn-sm text-nowrap">Gửi</button>
+                    </form>
                     <form th:if="${r.status.name() == 'ACTIVE'}" th:action="@{/admin/reviews/{id}/status(id=${r.id})}" method="post"
                           data-confirm-reason="true"
                           th:attr="data-reason-title='Ẩn đánh giá của ' + ${r.customerName} + ' trên ' + ${r.productName} + '?',

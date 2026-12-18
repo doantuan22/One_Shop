@@ -50,31 +50,37 @@ public interface StaffStoreAssignmentRepository extends JpaRepository<StaffStore
             select count(a) from StaffStoreAssignment a where a.store.id = :storeId
             and a.status = com.oneshop.entity.ActiveStatus.ACTIVE
             and a.user.status = com.oneshop.entity.ActiveStatus.ACTIVE
-            and a.user.role.name = com.oneshop.entity.RoleName.STAFF
+            and a.user.role.name in (
+                com.oneshop.entity.RoleName.WAREHOUSE_MANAGER, com.oneshop.entity.RoleName.WAREHOUSE_STAFF,
+                com.oneshop.entity.RoleName.STORE_MANAGER, com.oneshop.entity.RoleName.STORE_STAFF)
             and a.store.status = com.oneshop.entity.ActiveStatus.ACTIVE""")
     long countEffectiveStaff(@Param("storeId") Long storeId);
 
     /**
-     * The Store scope of a Staff account (BR-14): Stores with an ACTIVE assignment to this ACTIVE STAFF user. An
-     * INACTIVE assignment, an INACTIVE Store or an account that is no longer STAFF gives no scope.
+     * The Store scope of a staff account (BR-14): Stores with an ACTIVE assignment to this ACTIVE staff user. An
+     * INACTIVE assignment, an INACTIVE Store or an account that is not one of the four staff roles gives no scope.
      */
     @Query("""
             select a.store from StaffStoreAssignment a
             where a.user.email = :email
               and a.user.status = com.oneshop.entity.ActiveStatus.ACTIVE
-              and a.user.role.name = com.oneshop.entity.RoleName.STAFF
+              and a.user.role.name in (
+                  com.oneshop.entity.RoleName.WAREHOUSE_MANAGER, com.oneshop.entity.RoleName.WAREHOUSE_STAFF,
+                  com.oneshop.entity.RoleName.STORE_MANAGER, com.oneshop.entity.RoleName.STORE_STAFF)
               and a.status = com.oneshop.entity.ActiveStatus.ACTIVE
               and a.store.status = com.oneshop.entity.ActiveStatus.ACTIVE
             order by a.store.name""")
     List<Store> findActiveStoresByStaffEmail(@Param("email") String email);
 
-    /** The STAFF accounts with an ACTIVE assignment in the given Stores — the recorder filter of the central log.
+    /** The staff accounts with an ACTIVE assignment in the given Stores: the recorder filter of the central log.
      *  No SQL DISTINCT: MySQL rejects ORDER BY items outside the select list under DISTINCT; the caller dedupes. */
     @Query("""
             select a.user from StaffStoreAssignment a
             where a.store.id in :storeIds
               and a.status = com.oneshop.entity.ActiveStatus.ACTIVE
-              and a.user.role.name = com.oneshop.entity.RoleName.STAFF
+              and a.user.role.name in (
+                  com.oneshop.entity.RoleName.WAREHOUSE_MANAGER, com.oneshop.entity.RoleName.WAREHOUSE_STAFF,
+                  com.oneshop.entity.RoleName.STORE_MANAGER, com.oneshop.entity.RoleName.STORE_STAFF)
             order by lower(a.user.fullName)""")
     List<com.oneshop.entity.User> findActiveStaffOfStores(@Param("storeIds") Collection<Long> storeIds);
 }

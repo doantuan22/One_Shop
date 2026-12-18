@@ -45,7 +45,7 @@ class DeliveryFulfillmentServiceTest {
         store.setName("Store assigned");
         actor = new User();
         actor.setEmail(STAFF);
-        actor.setRole(new Role(RoleName.STAFF));
+        actor.setRole(new Role(RoleName.STORE_STAFF));
         order = new Order();
         ReflectionTestUtils.setField(order, "id", 10L);
         order.setStore(store);

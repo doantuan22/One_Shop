@@ -64,15 +64,15 @@ class StaffStoreScopeDatabaseIntegrationTest {
     private long product(long store) { return jdbc.queryForObject("select min(store_product_id) from store_products where store_id=?", Long.class, store); }
 
     @Test void activeStaffResolvesActualAssignmentAndStore() {
-        assertThat(as(STAFF, "STAFF", scope::getAssignedStoreIds)).containsExactly(1L);
-        assertThat(as(PEER, "STAFF", scope::getAssignedStoreIds)).containsExactly(2L);
-        assertThat(as(STAFF, "STAFF", () -> scope.requireAssignedStore(1L)).id()).isEqualTo(1L);
-        assertThatThrownBy(() -> as(STAFF, "STAFF", () -> scope.requireAssignedStore(2L))).isInstanceOf(AccessDeniedException.class);
+        assertThat(as(STAFF, "STORE_STAFF", scope::getAssignedStoreIds)).containsExactly(1L);
+        assertThat(as(PEER, "STORE_STAFF", scope::getAssignedStoreIds)).containsExactly(2L);
+        assertThat(as(STAFF, "STORE_STAFF", () -> scope.requireAssignedStore(1L)).id()).isEqualTo(1L);
+        assertThatThrownBy(() -> as(STAFF, "STORE_STAFF", () -> scope.requireAssignedStore(2L))).isInstanceOf(AccessDeniedException.class);
     }
     @ParameterizedTest @ValueSource(strings = {"UNKNOWN_STAFF", "INACTIVE_ASSIGNMENT", "INACTIVE_STORE", "INACTIVE_USER", "WRONG_DATABASE_ROLE"})
     void absentOrInvalidAssignmentDeniesServiceAndRealStaffHttp(String reason) throws Exception {
         if (reason.equals("UNKNOWN_STAFF")) {
-            assertThatThrownBy(() -> as("unassigned@oneshop.test", "STAFF", scope::getAssignedStoreIds)).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> as("unassigned@oneshop.test", "STORE_STAFF", scope::getAssignedStoreIds)).isInstanceOf(AccessDeniedException.class);
             return;
         }
         // Get a valid JWT first, then revoke DB scope: the same JWT must not preserve yesterday's assignments.
@@ -89,9 +89,9 @@ class StaffStoreScopeDatabaseIntegrationTest {
                 case "WRONG_DATABASE_ROLE" -> jdbc.update("update users set role_id=(select role_id from roles where name='CUSTOMER') where user_id=?", user);
                 default -> throw new AssertionError(reason);
             }
-            assertThatThrownBy(() -> as(STAFF, "STAFF", scope::getAssignedStoreIds)).isInstanceOf(AccessDeniedException.class);
-            assertThatThrownBy(() -> as(STAFF, "STAFF", () -> scope.requireOrder(1L))).isInstanceOf(AccessDeniedException.class);
-            assertThatThrownBy(() -> as(STAFF, "STAFF", () -> scope.requireStoreProduct(product(1)))).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> as(STAFF, "STORE_STAFF", scope::getAssignedStoreIds)).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> as(STAFF, "STORE_STAFF", () -> scope.requireOrder(1L))).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> as(STAFF, "STORE_STAFF", () -> scope.requireStoreProduct(product(1)))).isInstanceOf(AccessDeniedException.class);
             // An inactive account becomes unauthenticated; other invalid scopes receive 403.
             assertThat(verifier.get(ROOT + "/scope?store_id=1&staffEmail=" + PEER, cookie).statusCode()).isEqualTo(reason.equals("INACTIVE_USER") ? 401 : 403);
             if (reason.equals("INACTIVE_ASSIGNMENT")) assertThat(verifier.get("/staff/orders/delivery?store_id=1", cookie).statusCode()).isEqualTo(403);
@@ -111,17 +111,17 @@ class StaffStoreScopeDatabaseIntegrationTest {
         assertThatThrownBy(() -> as(STAFF, role, scope::getAssignedStoreIds)).isInstanceOf(AccessDeniedException.class);
     }
     @Test void ownOrderAndStoreProductAreAllowedIncludingInventoryScope() {
-        assertThat(as(STAFF, "STAFF", () -> scope.requireOrder(1L)).getStore().getId()).isEqualTo(1L);
-        var stock = as(STAFF, "STAFF", () -> scope.requireStoreProduct(product(1)));
+        assertThat(as(STAFF, "STORE_STAFF", () -> scope.requireOrder(1L)).getStore().getId()).isEqualTo(1L);
+        var stock = as(STAFF, "STORE_STAFF", () -> scope.requireStoreProduct(product(1)));
         assertThat(stock.getStore().getId()).isEqualTo(1L);
         assertThat(stock.getProduct().getSku()).isNotBlank();
-        assertThat(as(STAFF, "STAFF", () -> scope.requireAssignedStore(stock.getStore().getId())).id()).isEqualTo(1L);
+        assertThat(as(STAFF, "STORE_STAFF", () -> scope.requireAssignedStore(stock.getStore().getId())).id()).isEqualTo(1L);
     }
     @Test void crossStoreAndUnknownResourcesAreIndistinguishablyDenied() {
-        for (long id : List.of(2L, Long.MAX_VALUE)) assertThatThrownBy(() -> as(STAFF, "STAFF", () -> scope.requireOrder(id))).isInstanceOf(ResourceNotFoundException.class);
-        for (long id : List.of(product(2), Long.MAX_VALUE)) assertThatThrownBy(() -> as(STAFF, "STAFF", () -> scope.requireStoreProduct(id))).isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> as(STAFF, "STAFF", () -> scope.requireOrder(null))).isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> as(STAFF, "STAFF", () -> scope.requireStoreProduct(null))).isInstanceOf(ResourceNotFoundException.class);
+        for (long id : List.of(2L, Long.MAX_VALUE)) assertThatThrownBy(() -> as(STAFF, "STORE_STAFF", () -> scope.requireOrder(id))).isInstanceOf(ResourceNotFoundException.class);
+        for (long id : List.of(product(2), Long.MAX_VALUE)) assertThatThrownBy(() -> as(STAFF, "STORE_STAFF", () -> scope.requireStoreProduct(id))).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> as(STAFF, "STORE_STAFF", () -> scope.requireOrder(null))).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> as(STAFF, "STORE_STAFF", () -> scope.requireStoreProduct(null))).isInstanceOf(ResourceNotFoundException.class);
     }
     @Test void transferredStaffKeepsOnlyTheNewScopeAndResolvesFreshAfterRevocation() {
         long user = staffId(), max = jdbc.queryForObject("select max(assignment_id) from staff_store_assignments", Long.class);
@@ -132,14 +132,14 @@ class StaffStoreScopeDatabaseIntegrationTest {
             // moved from Thủ Đức (1) to Gò Vấp (2); a suspended row at Quận 10 (4) grants nothing
             jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=? and store_id=1", user);
             jdbc.update("insert into staff_store_assignments(user_id,store_id,status,assigned_at) values (?,2,'ACTIVE',CURRENT_TIMESTAMP(6)),(?,4,'INACTIVE',CURRENT_TIMESTAMP(6))", user, user);
-            assertThat(as(STAFF, "STAFF", scope::getAssignedStoreIds)).containsExactly(2L);
-            assertThat(as(STAFF, "STAFF", () -> scope.requireOrder(5L)).getStore().getId()).isEqualTo(2L);
-            assertThat(as(STAFF, "STAFF", () -> scope.requireStoreProduct(product(2))).getStore().getId()).isEqualTo(2L);
-            assertThatThrownBy(() -> as(STAFF, "STAFF", () -> scope.requireStoreProduct(product(1)))).isInstanceOf(ResourceNotFoundException.class);
-            assertThatThrownBy(() -> as(STAFF, "STAFF", () -> scope.requireStoreProduct(product(4)))).isInstanceOf(ResourceNotFoundException.class);
+            assertThat(as(STAFF, "STORE_STAFF", scope::getAssignedStoreIds)).containsExactly(2L);
+            assertThat(as(STAFF, "STORE_STAFF", () -> scope.requireOrder(5L)).getStore().getId()).isEqualTo(2L);
+            assertThat(as(STAFF, "STORE_STAFF", () -> scope.requireStoreProduct(product(2))).getStore().getId()).isEqualTo(2L);
+            assertThatThrownBy(() -> as(STAFF, "STORE_STAFF", () -> scope.requireStoreProduct(product(1)))).isInstanceOf(ResourceNotFoundException.class);
+            assertThatThrownBy(() -> as(STAFF, "STORE_STAFF", () -> scope.requireStoreProduct(product(4)))).isInstanceOf(ResourceNotFoundException.class);
             jdbc.update("update staff_store_assignments set status='INACTIVE' where assignment_id>? and store_id=2", max);
-            assertThatThrownBy(() -> as(STAFF, "STAFF", scope::getAssignedStoreIds)).isInstanceOf(AccessDeniedException.class);
-            assertThatThrownBy(() -> as(STAFF, "STAFF", () -> scope.requireOrder(5L))).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> as(STAFF, "STORE_STAFF", scope::getAssignedStoreIds)).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> as(STAFF, "STORE_STAFF", () -> scope.requireOrder(5L))).isInstanceOf(AccessDeniedException.class);
         } finally {
             jdbc.update("delete from staff_store_assignments where assignment_id>? and user_id=?", max, user);
             jdbc.update("update staff_store_assignments set status='ACTIVE' where user_id=? and store_id=1", user);

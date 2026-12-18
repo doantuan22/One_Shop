@@ -28,7 +28,7 @@
                     <label for="role" class="form-label">Vai trò</label>
                     <select id="role" th:field="*{role}" class="form-select">
                         <option th:each="r : ${roles}" th:value="${r}"
-                                th:text="${r.name() == 'ADMIN'} ? 'Quản trị viên' : (${r.name() == 'STAFF'} ? 'Nhân viên' : 'Khách hàng')"></option>
+                                th:text="${r.name() == 'ADMIN'} ? 'Quản trị viên' : (${r.name() == 'STORE_STAFF'} ? 'Nhân viên cửa hàng' : (${r.name() == 'STORE_MANAGER'} ? 'Quản lý cửa hàng' : (${r.name() == 'WAREHOUSE_STAFF'} ? 'Nhân viên kho tổng' : (${r.name() == 'WAREHOUSE_MANAGER'} ? 'Quản lý kho tổng' : 'Khách hàng'))))"></option>
                     </select>
                 </div>
                 <div class="col-12 col-md-6">

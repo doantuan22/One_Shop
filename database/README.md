@@ -6,7 +6,7 @@ MySQL 8+ (`InnoDB`, charset `utf8mb4`, collation `utf8mb4_0900_ai_ci`). Hibernat
 database/
 ├── schema/01_schema.sql             Canonical schema: all 31 tables, constraints, virtual columns, and indexes (runs against an already-selected DB)
 ├── seed/
-│   ├── 01_reference_data.sql        EVERY environment: the 3 roles (idempotent)
+│   ├── 01_reference_data.sql        EVERY environment: the 7 roles CUSTOMER, ADMIN, WAREHOUSE_MANAGER, WAREHOUSE_STAFF, STORE_MANAGER, STORE_STAFF, CS_AGENT (idempotent)
 │   ├── 02_bootstrap_admin.sql       PRODUCTION: the first administrator, from a BCrypt hash (idempotent)
 │   ├── 20_demo_data.sql             DEMO ONLY: catalog, branches, demo accounts, stock, one promotion
 │   └── 99_validate_demo_data.sql    Read-only invariant checks of the demo data
@@ -33,7 +33,7 @@ The initializers read the MySQL password from `MYSQL_PWD` or `DB_PASSWORD` (neve
 ```powershell
 $env:DB_PASSWORD = '...'   # or load from your secret store / .env
 
-# Empty (schema + 3 roles)
+# Empty (schema + 7 roles)
 .\scripts\db\Initialize-OneShopDatabase.ps1 -Server localhost -Port 3306 -User root -Database oneshop -Mode Empty
 
 # Test fixture (for ./mvnw test)

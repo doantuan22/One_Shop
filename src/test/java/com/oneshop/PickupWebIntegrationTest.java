@@ -50,7 +50,7 @@ class PickupWebIntegrationTest extends AbstractIntegrationTest {
         return post(path,"application/x-www-form-urlencoded",body+"&_csrf="+csrf.group(1),"Cookie",cookie+"; "+token);
     }
     @Test void allMutationsRequireCsrfForCookiesBearerAndEncodedPaths() throws Exception {
-        String staff=cookie(RoleName.STAFF),bearer="Bearer "+staff.substring("ONESHOP_TOKEN=".length());
+        String staff=cookie(RoleName.STORE_STAFF),bearer="Bearer "+staff.substring("ONESHOP_TOKEN=".length());
         for(var action:PickupAction.values()) {
             String path=ROOT+"/10/"+action.getPath();assertThat(post(path,"application/x-www-form-urlencoded","","Cookie",staff).statusCode()).isEqualTo(403);
             assertThat(post(path,"application/x-www-form-urlencoded","_csrf=WRONG","Cookie",staff+"; XSRF-TOKEN=REAL").statusCode()).isEqualTo(403);
@@ -65,7 +65,7 @@ class PickupWebIntegrationTest extends AbstractIntegrationTest {
             for(var action:PickupAction.values())assertThat(postAs(user,ROOT+"/10/"+action.getPath(),"").statusCode()).isEqualTo(403);
         }
         assertThat(get(ROOT).statusCode()).isEqualTo(302);assertThat(postAs("",ROOT+"/10/prepare","").statusCode()).isEqualTo(302);
-        String staff=cookie(RoleName.STAFF);when(storeService.getAssignedStores(STAFF)).thenReturn(List.of());
+        String staff=cookie(RoleName.STORE_STAFF);when(storeService.getAssignedStores(STAFF)).thenReturn(List.of());
         assertThat(get(ROOT,"Cookie",staff).statusCode()).isEqualTo(403);assertThat(postAs(staff,ROOT+"/10/complete","pickupCode=ABCD2345").statusCode()).isEqualTo(403);verifyNoInteractions(pickup);
     }
     @Test void customerDetailShowsCodeAndTimelineAndOffersNoCompletion() throws Exception {
@@ -79,7 +79,7 @@ class PickupWebIntegrationTest extends AbstractIntegrationTest {
     @Test void customerOwnership404AndRoleBoundariesPreventLeaks() throws Exception {
         when(orders.getOrder(STAFF,10L)).thenThrow(new ResourceNotFoundException("Không tìm thấy đơn hàng của bạn."));
         var page=get("/orders/10?userId=1","Cookie",cookie(RoleName.CUSTOMER));assertThat(page.statusCode()).isEqualTo(404);assertThat(page.body()).doesNotContain("pickup-code","ABCD2345");
-        for(var role:List.of(RoleName.STAFF,RoleName.ADMIN))assertThat(get("/orders/10","Cookie",cookie(role)).statusCode()).isEqualTo(403);
+        for(var role:List.of(RoleName.STORE_STAFF,RoleName.ADMIN))assertThat(get("/orders/10","Cookie",cookie(role)).statusCode()).isEqualTo(403);
         assertThat(get("/orders/10").statusCode()).isEqualTo(302);
     }
 }

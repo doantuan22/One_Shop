@@ -11,7 +11,7 @@ class QaFixPagingHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         List<String[]> inputs=new ArrayList<>();
         for(String route:List.of("/products","/admin/products","/admin/users","/admin/stores","/admin/store-products",
                 "/admin/inventory","/admin/orders","/admin/reviews","/admin/staff-assignments","/admin/payments","/admin/stores",
-                "/staff/stock","/staff/inventory-history","/staff/fulfillments","/staff/reviews")) {
+                "/staff/stock","/staff/inventory-history","/staff/fulfillments")) {
             int size=route.equals("/products")?12:20;
             int last=Integer.MAX_VALUE/size;
             for(int page:new int[]{-1,0,1,last-1,last,last+1,Integer.MAX_VALUE-1,Integer.MAX_VALUE})

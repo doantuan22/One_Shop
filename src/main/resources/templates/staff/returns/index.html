@@ -17,9 +17,9 @@
 
 <div class="os-quick-chips mb-3">
     <ul class="nav nav-pills os-tabs" id="return-lines-views" aria-label="Lọc dòng hàng hoàn">
-        <li class="nav-item"><a class="nav-link" th:classappend="${view == 'pending'} ? 'active'" th:href="@{/staff/returns}">
+        <li class="nav-item"><a class="nav-link" th:classappend="${view == 'pending'} ? 'active'" th:href="@{${returnsBase}}">
             Chờ xử lý <span class="badge text-bg-light border ms-1" id="return-waiting" th:text="${waiting}">0</span></a></li>
-        <li class="nav-item"><a class="nav-link" th:classappend="${view == 'all'} ? 'active'" th:href="@{/staff/returns(view='all')}">Tất cả</a></li>
+        <li class="nav-item"><a class="nav-link" th:classappend="${view == 'all'} ? 'active'" th:href="@{${returnsBase}(view='all')}">Tất cả</a></li>
     </ul>
 </div>
 
@@ -47,10 +47,10 @@
                 <input class="form-control form-control-sm mb-2" type="text" th:id="'return-note-' + ${l.returnItemId}" name="note" th:maxlength="${maxNote}">
                 <div class="d-flex flex-wrap gap-2">
                     <button class="btn btn-success btn-sm" type="submit" name="restock"
-                            th:formaction="@{/staff/returns/items/{id}/restock(id=${l.returnItemId})}"
+                            th:formaction="@{${returnsBase + '/items/' + l.returnItemId + '/restock'}}"
                             th:text="'Nhập lại kho (+' + ${l.quantity} + ')'">Nhập lại kho</button>
                     <button class="btn btn-outline-secondary btn-sm" type="submit" name="dispose"
-                            th:formaction="@{/staff/returns/items/{id}/dispose(id=${l.returnItemId})}">Xử lý (không nhập kho)</button>
+                            th:formaction="@{${returnsBase + '/items/' + l.returnItemId + '/dispose'}}">Xử lý (không nhập kho)</button>
                 </div>
             </form>
         </div>
@@ -61,9 +61,9 @@
     </div>
 </div>
 <nav aria-label="Phân trang hàng hoàn" class="d-flex align-items-center gap-3" th:if="${lines.totalPages > 1}">
-    <a class="btn btn-outline-secondary" th:if="${lines.hasPrevious()}" th:href="@{/staff/returns(view=${view}, page=${lines.number - 1})}">Trang trước</a>
+    <a class="btn btn-outline-secondary" th:if="${lines.hasPrevious()}" th:href="@{${returnsBase}(view=${view}, page=${lines.number - 1})}">Trang trước</a>
     <span th:text="'Trang ' + ${lines.number + 1} + ' / ' + ${lines.totalPages}"></span>
-    <a class="btn btn-outline-secondary" th:if="${lines.hasNext()}" th:href="@{/staff/returns(view=${view}, page=${lines.number + 1})}">Trang sau</a>
+    <a class="btn btn-outline-secondary" th:if="${lines.hasNext()}" th:href="@{${returnsBase}(view=${view}, page=${lines.number + 1})}">Trang sau</a>
 </nav>
 </body>
 </html>

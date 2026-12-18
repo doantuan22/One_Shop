@@ -41,7 +41,7 @@ import java.time.LocalDateTime;
  * the line no longer PENDING and changes nothing.
  */
 @Service
-@PreAuthorize("hasRole('STAFF')")
+@PreAuthorize("hasAnyRole('WAREHOUSE_MANAGER', 'WAREHOUSE_STAFF', 'STORE_MANAGER', 'STORE_STAFF')")
 @Transactional(readOnly = true)
 public class StaffOrderReturnService {
 
@@ -136,7 +136,8 @@ public class StaffOrderReturnService {
     }
 
     private User requireStaff(String email) {
-        return users.findByEmail(email).filter(u -> u.isActive() && u.getRole().getName() == RoleName.STAFF)
+        return users.findByEmail(email)
+                .filter(u -> u.isActive() && u.getRole().getName() != null && u.getRole().getName().isStaff())
                 .orElseThrow(() -> new AccessDeniedException("Chỉ nhân viên được xử lý hàng hoàn."));
     }
 

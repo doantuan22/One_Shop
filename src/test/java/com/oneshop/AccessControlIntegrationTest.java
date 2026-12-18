@@ -36,6 +36,10 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
     private static final String CUSTOMER = "customer@oneshop.test";
     private static final String STAFF = "staff@oneshop.test";
     private static final String UNASSIGNED_STAFF = "new.staff@oneshop.test";
+    private static final String UNASSIGNED_WAREHOUSE = "new.warehouse@oneshop.test";
+    private static final String WAREHOUSE_STAFF = "warehouse.staff@oneshop.test";
+    private static final String STORE_MANAGER = "store.manager@oneshop.test";
+    private static final String WAREHOUSE_MANAGER = "warehouse.manager@oneshop.test";
     private static final String ADMIN = "admin@oneshop.test";
 
     private static final StoreResponse STORE = new StoreResponse(1L, "TD", "OneShop Thủ Đức", "1 Võ Văn Ngân",
@@ -53,10 +57,17 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
     @BeforeEach
     void accounts() {
         user(CUSTOMER, RoleName.CUSTOMER);
-        user(STAFF, RoleName.STAFF);
-        user(UNASSIGNED_STAFF, RoleName.STAFF);
+        user(STAFF, RoleName.STORE_STAFF);
+        user(UNASSIGNED_STAFF, RoleName.STORE_STAFF);
+        user(UNASSIGNED_WAREHOUSE, RoleName.WAREHOUSE_STAFF);
+        user(WAREHOUSE_STAFF, RoleName.WAREHOUSE_STAFF);
+        user(STORE_MANAGER, RoleName.STORE_MANAGER);
+        user(WAREHOUSE_MANAGER, RoleName.WAREHOUSE_MANAGER);
         user(ADMIN, RoleName.ADMIN);
         when(storeService.getAssignedStores(STAFF)).thenReturn(List.of(STORE));
+        when(storeService.getAssignedStores(WAREHOUSE_STAFF)).thenReturn(List.of(STORE));
+        when(storeService.getAssignedStores(STORE_MANAGER)).thenReturn(List.of(STORE));
+        when(storeService.getAssignedStores(WAREHOUSE_MANAGER)).thenReturn(List.of(STORE));
     }
 
     private User user(String email, RoleName role) {
@@ -83,7 +94,8 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void guestsAreSentToLoginForEveryProtectedArea() throws Exception {
-        for (String path : List.of("/cart", "/staff", "/staff/orders", "/admin", "/admin/stores", "/anything-else")) {
+        for (String path : List.of("/cart", "/staff", "/staff/orders", "/store", "/warehouse",
+                "/admin", "/admin/stores", "/anything-else")) {
             HttpResponse<String> response = get(path);
 
             assertThat(response.statusCode()).as(path).isEqualTo(302);
@@ -105,6 +117,8 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
         assertThat(status("/cart", as(CUSTOMER))).isEqualTo(200);
         assertThat(status("/staff", as(CUSTOMER))).isEqualTo(403);
         assertThat(status("/staff/orders", as(CUSTOMER))).isEqualTo(403);
+        assertThat(status("/store", as(CUSTOMER))).isEqualTo(403);
+        assertThat(status("/warehouse", as(CUSTOMER))).isEqualTo(403);
         assertThat(status("/api/staff/orders", as(CUSTOMER))).isEqualTo(403);
         assertThat(status("/admin", as(CUSTOMER))).isEqualTo(403);
         assertThat(status("/api/admin/stores", as(CUSTOMER))).isEqualTo(403);
@@ -113,6 +127,8 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
     @Test
     void staffReachesTheStaffAreaOnly() throws Exception {
         assertThat(status("/staff", as(STAFF))).isEqualTo(200);
+        assertThat(status("/store", as(STAFF))).isEqualTo(200);
+        assertThat(status("/warehouse", as(STAFF))).isEqualTo(403);
         assertThat(status("/admin", as(STAFF))).isEqualTo(403);
         assertThat(status("/admin/stores", as(STAFF))).isEqualTo(403);
         assertThat(status("/api/admin/stores", as(STAFF))).isEqualTo(403);
@@ -121,10 +137,39 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void warehouseAndStoreAreasEnforceRolePartition() throws Exception {
+        assertThat(status("/warehouse", as(WAREHOUSE_STAFF))).isEqualTo(200);
+        assertThat(status("/warehouse/fulfillments", as(WAREHOUSE_STAFF))).isEqualTo(200);
+        assertThat(status("/warehouse/stock", as(WAREHOUSE_STAFF))).isEqualTo(200);
+        assertThat(status("/store", as(WAREHOUSE_STAFF))).isEqualTo(403);
+        assertThat(status("/store/stock", as(WAREHOUSE_STAFF))).isEqualTo(403);
+        assertThat(status("/store/fulfillments/pickup", as(WAREHOUSE_STAFF))).isEqualTo(403);
+
+        assertThat(status("/store", as(STAFF))).isEqualTo(200);
+        assertThat(status("/store/fulfillments/pickup", as(STAFF))).isEqualTo(200);
+        assertThat(status("/store/stock", as(STAFF))).isEqualTo(200);
+        assertThat(status("/store/orders", as(STAFF))).isEqualTo(200);
+        assertThat(status("/warehouse", as(STAFF))).isEqualTo(403);
+        assertThat(status("/warehouse/fulfillments", as(STAFF))).isEqualTo(403);
+        assertThat(status("/warehouse/stock", as(STAFF))).isEqualTo(403);
+
+        assertThat(status("/store", as(STORE_MANAGER))).isEqualTo(200);
+        assertThat(status("/warehouse", as(WAREHOUSE_MANAGER))).isEqualTo(200);
+        assertThat(status("/warehouse", as(STORE_MANAGER))).isEqualTo(403);
+        assertThat(status("/store", as(WAREHOUSE_MANAGER))).isEqualTo(403);
+
+        // legacy /staff alias remains available to the four staff roles
+        assertThat(status("/staff", as(WAREHOUSE_STAFF))).isEqualTo(200);
+        assertThat(status("/staff", as(STORE_MANAGER))).isEqualTo(200);
+    }
+
+    @Test
     void adminReachesTheAdminAreaOnly() throws Exception {
         assertThat(status("/admin", as(ADMIN))).isEqualTo(200);
-        // the Staff area is scoped to assigned Stores; Admin manages the chain from /admin
+        // the Staff/Store/Warehouse areas are scoped to assigned Stores; Admin manages the chain from /admin
         assertThat(status("/staff", as(ADMIN))).isEqualTo(403);
+        assertThat(status("/store", as(ADMIN))).isEqualTo(403);
+        assertThat(status("/warehouse", as(ADMIN))).isEqualTo(403);
         assertThat(status("/api/staff/orders", as(ADMIN))).isEqualTo(403);
         assertThat(status("/cart", as(ADMIN))).isEqualTo(403);
     }
@@ -141,7 +186,8 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void decoratorsCannotBeRequestedDirectlyEvenByAdmin() throws Exception {
-        for (String path : List.of("/decorators/client", "/decorators/staff", "/decorators/admin")) {
+        for (String path : List.of("/decorators/client", "/decorators/staff", "/decorators/warehouse",
+                "/decorators/store", "/decorators/admin")) {
             assertThat(status(path, as(ADMIN))).as(path).isEqualTo(403);
         }
     }
@@ -178,6 +224,15 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(response.body()).contains("OneShop Thủ Đức", "Phần giao cần xử lý");
         assertThat(response.body()).doesNotContain("id=\"no-store-scope\"", "Chưa được phân công");
+
+        HttpResponse<String> store = get("/store", as(STAFF));
+        assertThat(store.statusCode()).isEqualTo(200);
+        assertThat(store.body()).contains("data-layout=\"store\"", "OneShop Thủ Đức", "Phần giao cần xử lý");
+        assertThat(store.body()).doesNotContain("id=\"no-store-scope\"");
+
+        HttpResponse<String> warehouse = get("/warehouse", as(WAREHOUSE_STAFF));
+        assertThat(warehouse.statusCode()).isEqualTo(200);
+        assertThat(warehouse.body()).contains("data-layout=\"warehouse\"", "OneShop Thủ Đức", "Phần giao cần xử lý");
     }
 
     @Test
@@ -189,16 +244,52 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
         assertThat(landing.body()).contains("id=\"no-store-scope\"", "Chưa được phân công");
         assertThat(landing.body()).doesNotContain("Phần giao cần xử lý", "<table", "OneShop Thủ Đức");
 
-        // everything else in the Staff area is refused by the backend
+        // the canonical areas behave the same for their own roles
+        HttpResponse<String> store = get("/store", as(UNASSIGNED_STAFF));
+        assertThat(store.statusCode()).isEqualTo(200);
+        assertThat(store.body()).contains("id=\"no-store-scope\"", "Chưa được phân công")
+                .doesNotContain("Phần giao cần xử lý", "OneShop Thủ Đức");
+        HttpResponse<String> warehouse = get("/warehouse", as(UNASSIGNED_WAREHOUSE));
+        assertThat(warehouse.statusCode()).isEqualTo(200);
+        assertThat(warehouse.body()).contains("id=\"no-store-scope\"", "Chưa được phân công")
+                .doesNotContain("Phần giao cần xử lý", "OneShop Thủ Đức");
+
+        // everything else in the staff areas is refused by the backend
         assertThat(status("/staff/orders", as(UNASSIGNED_STAFF))).isEqualTo(403);
         assertThat(status("/staff/stock", as(UNASSIGNED_STAFF))).isEqualTo(403);
+        assertThat(status("/store/stock", as(UNASSIGNED_STAFF))).isEqualTo(403);
+        assertThat(status("/store/orders", as(UNASSIGNED_STAFF))).isEqualTo(403);
+        assertThat(status("/warehouse/stock", as(UNASSIGNED_WAREHOUSE))).isEqualTo(403);
+        assertThat(status("/warehouse/fulfillments", as(UNASSIGNED_WAREHOUSE))).isEqualTo(403);
         assertThat(status("/api/staff/orders", as(UNASSIGNED_STAFF))).isEqualTo(403);
     }
 
     @Test
     void assignedStaffPassesTheScopeCheckOnInnerPages() throws Exception {
-        // Phase 10.2 now provides the read-only queue; the authenticated assignment passes the same scope check.
+        // read-only queues and consoles pass the same assignment check
         assertThat(status("/staff/orders", as(STAFF))).isEqualTo(200);
+        assertThat(status("/store/fulfillments/pickup", as(STAFF))).isEqualTo(200);
+        assertThat(status("/store/stock", as(STAFF))).isEqualTo(200);
+        assertThat(status("/store/orders", as(STAFF))).isEqualTo(200);
+    }
+
+    @Test
+    void stateChangingWarehouseAndStoreFormsRequireCsrf() throws Exception {
+        String[] warehouse = as(WAREHOUSE_STAFF);
+        String[] store = as(STAFF);
+        String bearerWarehouse = "Bearer " + warehouse[1].substring((COOKIE + "=").length());
+        String bearerStore = "Bearer " + store[1].substring((COOKIE + "=").length());
+
+        assertThat(post("/warehouse/stock/1/adjust", "application/x-www-form-urlencoded", "newQuantity=1",
+                warehouse).statusCode()).isEqualTo(403);
+        assertThat(post("/warehouse/stock/1/adjust", "application/x-www-form-urlencoded", "newQuantity=1",
+                "Authorization", bearerWarehouse).statusCode()).isEqualTo(403);
+        assertThat(post("/warehouse/returns/items/1/restock", "application/x-www-form-urlencoded", "note=x",
+                warehouse).statusCode()).isEqualTo(403);
+        assertThat(post("/store/stock/1/adjust", "application/x-www-form-urlencoded", "newQuantity=1",
+                store).statusCode()).isEqualTo(403);
+        assertThat(post("/store/fulfillments/1/prepare", "application/x-www-form-urlencoded", "",
+                "Authorization", bearerStore).statusCode()).isEqualTo(403);
     }
 
     @Test
@@ -225,7 +316,10 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
     @Test
     void webLoginSendsEachRoleToItsArea() throws Exception {
         assertThat(webLogin(CUSTOMER).headers().firstValue("Location").orElseThrow()).endsWith("/");
-        assertThat(webLogin(STAFF).headers().firstValue("Location").orElseThrow()).endsWith("/staff");
+        assertThat(webLogin(STAFF).headers().firstValue("Location").orElseThrow()).endsWith("/store");
+        assertThat(webLogin(STORE_MANAGER).headers().firstValue("Location").orElseThrow()).endsWith("/store");
+        assertThat(webLogin(WAREHOUSE_STAFF).headers().firstValue("Location").orElseThrow()).endsWith("/warehouse");
+        assertThat(webLogin(WAREHOUSE_MANAGER).headers().firstValue("Location").orElseThrow()).endsWith("/warehouse");
         assertThat(webLogin(ADMIN).headers().firstValue("Location").orElseThrow()).endsWith("/admin");
     }
 

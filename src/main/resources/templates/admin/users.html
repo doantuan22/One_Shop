@@ -24,7 +24,7 @@
                 <select id="user-role" name="role" class="form-select form-select-sm">
                     <option value="">Tất cả vai trò</option>
                     <option th:each="r : ${roles}" th:value="${r}" th:selected="${r == role}"
-                            th:text="${r.name() == 'ADMIN'} ? 'Quản trị viên' : (${r.name() == 'STAFF'} ? 'Nhân viên' : 'Khách hàng')"></option>
+                            th:text="${r.name() == 'ADMIN'} ? 'Quản trị viên' : (${r.name() == 'STORE_STAFF'} ? 'Nhân viên cửa hàng' : (${r.name() == 'STORE_MANAGER'} ? 'Quản lý cửa hàng' : (${r.name() == 'WAREHOUSE_STAFF'} ? 'Nhân viên kho tổng' : (${r.name() == 'WAREHOUSE_MANAGER'} ? 'Quản lý kho tổng' : 'Khách hàng'))))"></option>
                 </select>
             </div>
             <div class="os-filter-field">

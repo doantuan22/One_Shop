@@ -1,24 +1,36 @@
 /* =============================================================================
    OneShop - REFERENCE data required in EVERY environment (development, test, production).
 
-   The three application roles. The application and the CHECK constraint on roles know exactly these names.
+   The seven application roles. The application and the CHECK constraint on roles know exactly these names.
+   CS_AGENT is reserved for P2 and stays inactive (no account may be created with it yet). The historical
+   STAFF role has been migrated to STORE_STAFF (role_id 2 keeps its id so existing staff accounts follow).
    Idempotent: safe to run again; it never changes an existing role row.
 
    Usage: mysql -h <host> -P <port> -u <user> <db> < database/seed/01_reference_data.sql
    ============================================================================= */
 SET NAMES utf8mb4;
 
+-- Migrate an existing historical STAFF row (role_id 2) to STORE_STAFF before inserting the reference list.
+UPDATE roles SET name = 'STORE_STAFF', description = 'Nhân viên chi nhánh cửa hàng (tiếp nhận đơn nhận tại cửa hàng)'
+WHERE role_id = 2 AND name = 'STAFF';
+
 INSERT INTO roles (role_id, name, description)
 VALUES
-    (1, 'CUSTOMER', 'Khách hàng mua sắm'),
-    (2, 'STAFF',    'Nhân viên chi nhánh cửa hàng'),
-    (3, 'ADMIN',    'Quản trị viên toàn chuỗi')
+    (1, 'CUSTOMER',          'Khách hàng mua sắm'),
+    (2, 'STORE_STAFF',       'Nhân viên chi nhánh cửa hàng (tiếp nhận đơn nhận tại cửa hàng)'),
+    (3, 'ADMIN',             'Quản trị viên toàn chuỗi'),
+    (4, 'WAREHOUSE_MANAGER', 'Quản lý kho tổng'),
+    (5, 'WAREHOUSE_STAFF',   'Nhân viên kho tổng'),
+    (6, 'STORE_MANAGER',     'Quản lý chi nhánh cửa hàng'),
+    (7, 'CS_AGENT',          'Chăm sóc khách hàng (dự kiến P2, chưa kích hoạt)')
 ON DUPLICATE KEY UPDATE
     description = roles.description;
 
 SELECT CASE
-    WHEN (SELECT COUNT(*) FROM roles WHERE name IN ('CUSTOMER', 'STAFF', 'ADMIN')) = 3
-     AND (SELECT COUNT(*) FROM roles) = 3
-    THEN 'Reference data ready: roles CUSTOMER, STAFF, ADMIN.'
-    ELSE (SELECT 'roles must hold exactly CUSTOMER, STAFF and ADMIN.' UNION ALL SELECT 'abort')
+    WHEN (SELECT COUNT(*) FROM roles WHERE name IN (
+            'CUSTOMER', 'ADMIN', 'WAREHOUSE_MANAGER', 'WAREHOUSE_STAFF',
+            'STORE_MANAGER', 'STORE_STAFF', 'CS_AGENT')) = 7
+     AND (SELECT COUNT(*) FROM roles) = 7
+    THEN 'Reference data ready: roles CUSTOMER, ADMIN, WAREHOUSE_MANAGER, WAREHOUSE_STAFF, STORE_MANAGER, STORE_STAFF, CS_AGENT.'
+    ELSE (SELECT 'roles must hold exactly the 7 reference roles.' UNION ALL SELECT 'abort')
 END AS reference_data_status;

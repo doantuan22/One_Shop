@@ -61,11 +61,17 @@ public class AuthController {
     }
 
     /** Landing page of each role. Only a convenience: access to these areas is decided by SecurityConfig. */
-    private static String homeOf(AuthResponse auth) {
+    static String homeOf(AuthResponse auth) {
         if (auth.roles().contains("ROLE_ADMIN")) {
             return "/admin";
         }
-        return auth.roles().contains("ROLE_STAFF") ? "/staff" : "/";
+        if (auth.roles().contains("ROLE_WAREHOUSE_MANAGER") || auth.roles().contains("ROLE_WAREHOUSE_STAFF")) {
+            return "/warehouse";
+        }
+        if (auth.roles().contains("ROLE_STORE_MANAGER") || auth.roles().contains("ROLE_STORE_STAFF")) {
+            return "/store";
+        }
+        return "/";
     }
 
     @GetMapping("/register")

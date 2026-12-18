@@ -26,9 +26,11 @@ public class AdminStaffAssignmentService {
     private final UserRepository users;
     private final StoreRepository stores;
     private final StoreMapper mapper;
+    private final StoreTypePolicy storeTypes;
     public AdminStaffAssignmentService(StaffStoreAssignmentRepository assignments, UserRepository users,
-                                       StoreRepository stores, StoreMapper mapper) {
+                                       StoreRepository stores, StoreMapper mapper, StoreTypePolicy storeTypes) {
         this.assignments = assignments; this.users = users; this.stores = stores; this.mapper = mapper;
+        this.storeTypes = storeTypes;
     }
     public Page<StaffAssignmentResponse> getAssignments(Long storeId, int page) {
         return assignments.searchAdmin(storeId, com.oneshop.service.query.Paging.page(page, 20)).map(this::response);
@@ -65,9 +67,10 @@ public class AdminStaffAssignmentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên."));
         Store store = stores.findById(request.storeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chi nhánh."));
-        if (user.getRole().getName() != RoleName.STAFF) {
-            throw new BadRequestException("userId", "Chỉ tài khoản STAFF được phân công chi nhánh.");
+        if (user.getRole().getName() == null || !user.getRole().getName().isStaff()) {
+            throw new BadRequestException("userId", "Chỉ tài khoản nhân viên kho/cửa hàng được phân công chi nhánh.");
         }
+        requireMatchingStoreType(user.getRole().getName(), store, "storeId");
         requireActive(user, store, request.status());
         if (request.status() == ActiveStatus.ACTIVE) {
             requireNoOtherWorkplace(user, store.getId(), "userId");
@@ -85,8 +88,11 @@ public class AdminStaffAssignmentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân công."));
         User user = users.findByIdForUpdate(assignment.getUser().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên."));
-        if (status == ActiveStatus.ACTIVE && user.getRole().getName() != RoleName.STAFF) {
-            throw new BadRequestException("Chỉ tài khoản STAFF được phân công chi nhánh.");
+        if (status == ActiveStatus.ACTIVE) {
+            if (user.getRole().getName() == null || !user.getRole().getName().isStaff()) {
+                throw new BadRequestException("Chỉ tài khoản nhân viên kho/cửa hàng được phân công chi nhánh.");
+            }
+            requireMatchingStoreType(user.getRole().getName(), assignment.getStore(), "storeId");
         }
         requireActive(user, assignment.getStore(), status);
         if (status == ActiveStatus.ACTIVE) {
@@ -107,9 +113,10 @@ public class AdminStaffAssignmentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhân viên."));
         Store target = stores.findById(request.storeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy chi nhánh."));
-        if (user.getRole().getName() != RoleName.STAFF) {
-            throw new BadRequestException("userId", "Chỉ tài khoản STAFF được chuyển chi nhánh.");
+        if (user.getRole().getName() == null || !user.getRole().getName().isStaff()) {
+            throw new BadRequestException("userId", "Chỉ tài khoản nhân viên kho/cửa hàng được chuyển chi nhánh.");
         }
+        requireMatchingStoreType(user.getRole().getName(), target, "storeId");
         requireActive(user, target, ActiveStatus.ACTIVE);
         var working = assignments.findByUserIdAndStatus(user.getId(), ActiveStatus.ACTIVE);
         if (working.isEmpty()) {
@@ -146,6 +153,13 @@ public class AdminStaffAssignmentService {
     /** Staff accounts that currently work at a Store (they can only be transferred, not assigned again). */
     public java.util.Set<Long> getWorkingStaffIds() {
         return new java.util.HashSet<>(assignments.findWorkingStaffIds());
+    }
+
+    /** RoleName must match the Store's store_type (WAREHOUSE_* -> WAREHOUSE, STORE_* -> RETAIL_STORE). */
+    private void requireMatchingStoreType(RoleName role, Store store, String field) {
+        if (!storeTypes.allows(role, store)) {
+            throw new BadRequestException(field, "Vai trò " + role + " không phù hợp với loại cửa hàng/kho của chi nhánh này.");
+        }
     }
 
     private static void requireActive(User user, Store store, ActiveStatus status) {

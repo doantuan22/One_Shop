@@ -77,7 +77,7 @@ class QaAuditRaceDatabaseIntegrationTest extends V3RegressionTestSupport {
                     "fullName=QA+Concurrent+Profile&phone=0912345678",true));
             assertThat(atSave.await(20,TimeUnit.SECONDS)).as("authenticated profile reached its write boundary").isTrue();
             admin(()->accountAdmin.update(id,new AdminUserRequest(email,"staff_thuduc",savedUser.get("full_name").toString(),
-                    savedUser.get("phone").toString(),revokeRole?RoleName.CUSTOMER:RoleName.STAFF,
+                    savedUser.get("phone").toString(),revokeRole?RoleName.CUSTOMER:RoleName.STORE_STAFF,
                     revokeRole?ActiveStatus.ACTIVE:ActiveStatus.INACTIVE,null)));
             var afterAdmin=jdbc.queryForMap("select role_id,status from users where user_id=?",id);
             resume.countDown();

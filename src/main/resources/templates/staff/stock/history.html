@@ -12,8 +12,8 @@
     </div>
     <div class="os-page-header__actions">
         <div class="btn-group">
-            <a class="btn btn-outline-secondary btn-sm" th:href="@{/staff/inventory-history}">Nhật ký chung</a>
-            <a class="btn btn-outline-primary btn-sm" th:href="@{/staff/stock/{id}/adjust(id=${stock.storeProductId})}">Điều chỉnh tồn</a>
+            <a class="btn btn-outline-secondary btn-sm" th:href="@{${historyBase}}">Nhật ký chung</a>
+            <a class="btn btn-outline-primary btn-sm" th:href="@{${stockBase + '/' + stock.storeProductId + '/adjust'}}">Điều chỉnh tồn</a>
         </div>
     </div>
 </div>
@@ -127,9 +127,9 @@
         </span>
         <ul class="pagination mb-0">
             <li class="page-item" th:classappend="${movements.first} ? 'disabled'"><a class="page-link"
-                th:href="@{/staff/inventory-history/{id}(id=${stock.storeProductId},page=${movements.number - 1})}">Trước</a></li>
+                th:href="@{${historyBase + '/' + stock.storeProductId}(page=${movements.number - 1})}">Trước</a></li>
             <li class="page-item" th:classappend="${movements.last} ? 'disabled'"><a class="page-link"
-                th:href="@{/staff/inventory-history/{id}(id=${stock.storeProductId},page=${movements.number + 1})}">Sau</a></li>
+                th:href="@{${historyBase + '/' + stock.storeProductId}(page=${movements.number + 1})}">Sau</a></li>
         </ul>
     </nav>
 </div>

@@ -115,7 +115,7 @@ class PaymentWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void staffAdminAndGuestCannotUseClientFlow() throws Exception {
-        for (RoleName role : List.of(RoleName.STAFF, RoleName.ADMIN)) {
+        for (RoleName role : List.of(RoleName.STORE_STAFF, RoleName.ADMIN)) {
             String cookie = cookie(role);
             assertThat(get(PATH, "Cookie", cookie).statusCode()).isEqualTo(403);
             for (String suffix : List.of("/attempts", "/20/simulate")) {

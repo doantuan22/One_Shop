@@ -74,7 +74,8 @@ public class PickupFulfillmentServiceImpl implements PickupFulfillmentService {
         }
         refuseWhenFulfillmentsExist(order.getId());
         stores.requireAssignedStore(email, order.getStore().getId());
-        User actor = users.findByEmail(email).filter(u -> u.isActive() && u.getRole().getName() == RoleName.STAFF)
+        User actor = users.findByEmail(email)
+                .filter(u -> u.isActive() && u.getRole().getName() != null && u.getRole().getName().isStaff())
                 .orElseThrow(() -> new AccessDeniedException("Tài khoản nhân viên không hợp lệ."));
         requirePickup(order);
         if (order.getOrderStatus() != action.getExpectedStatus()) {

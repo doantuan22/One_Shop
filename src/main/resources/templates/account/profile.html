@@ -594,7 +594,10 @@
                 <div class="acc-email" th:text="${accountUser.email}">email@example.com</div>
                 <span class="acc-role d-inline-block" th:if="${accountUser.role != null}" th:switch="${accountUser.role.name.name()}">
                     <span th:case="'CUSTOMER'">Khách hàng</span>
-                    <span th:case="'STAFF'">Nhân viên</span>
+                    <span th:case="'STORE_STAFF'">Nhân viên cửa hàng</span>
+                    <span th:case="'STORE_MANAGER'">Quản lý cửa hàng</span>
+                    <span th:case="'WAREHOUSE_STAFF'">Nhân viên kho tổng</span>
+                    <span th:case="'WAREHOUSE_MANAGER'">Quản lý kho tổng</span>
                     <span th:case="'ADMIN'">Quản trị viên</span>
                     <span th:case="*" th:text="${accountUser.role.name}">Thành viên</span>
                 </span>

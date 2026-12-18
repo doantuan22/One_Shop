@@ -13,7 +13,7 @@ class QaAuditBoundaryDatabaseIntegrationTest extends V3RegressionTestSupport {
         List<String[]> cases=new ArrayList<>();
         for(String route:List.of("/products","/admin/products","/admin/users","/admin/stores","/admin/store-products",
                 "/admin/inventory","/admin/orders","/admin/reviews","/admin/staff-assignments","/admin/payments",
-                "/staff/stock","/staff/inventory-history","/staff/fulfillments","/staff/reviews")) {
+                "/staff/stock","/staff/inventory-history","/staff/fulfillments")) {
             for(String page:List.of("-1","0","1","107374181","107374182","107374183",
                     "178956969","178956970","178956971","2147483646","2147483647","2147483648","abc","1.5"))
                 for(String q:List.of("","&q=qa-no-match-999")) cases.add(new String[]{route,"page="+page+q});

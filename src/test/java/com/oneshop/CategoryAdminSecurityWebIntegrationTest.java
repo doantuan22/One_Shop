@@ -39,7 +39,7 @@ class CategoryAdminSecurityWebIntegrationTest extends AbstractIntegrationTest {
     @BeforeEach
     void setupAccounts() {
         user(CUSTOMER, RoleName.CUSTOMER);
-        user(STAFF, RoleName.STAFF);
+        user(STAFF, RoleName.STORE_STAFF);
         user(ADMIN, RoleName.ADMIN);
     }
 

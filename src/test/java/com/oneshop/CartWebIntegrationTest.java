@@ -159,7 +159,7 @@ class CartWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void onlyCustomersHaveACart() throws Exception {
-        String staff = cookieOf("staff@oneshop.test", RoleName.STAFF);
+        String staff = cookieOf("staff@oneshop.test", RoleName.STORE_STAFF);
         String admin = cookieOf("admin@oneshop.test", RoleName.ADMIN);
 
         assertThat(get("/cart").statusCode()).isEqualTo(302);

@@ -192,7 +192,7 @@ END AS chk_uniqueness;
 
 SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM staff_store_assignments a JOIN users u ON u.user_id = a.user_id
-                     JOIN roles r ON r.role_id = u.role_id WHERE r.name <> 'STAFF')
+                     JOIN roles r ON r.role_id = u.role_id WHERE r.name NOT IN ('WAREHOUSE_MANAGER', 'WAREHOUSE_STAFF', 'STORE_MANAGER', 'STORE_STAFF'))
      AND NOT EXISTS (SELECT 1 FROM staff_store_assignments a JOIN users u ON u.user_id = a.user_id
                      JOIN stores s ON s.store_id = a.store_id WHERE a.status = 'ACTIVE' AND (s.status <> 'ACTIVE' OR u.status <> 'ACTIVE'))
      AND NOT EXISTS (SELECT 1 FROM users WHERE email NOT LIKE '%@example.com' OR password_hash NOT LIKE '$2%$%')
@@ -211,7 +211,9 @@ END AS chk_review_purchase;
 SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM review_replies reply JOIN reviews r ON r.review_id = reply.review_id
                      JOIN order_items i ON i.order_item_id = r.order_item_id JOIN store_products sp ON sp.store_product_id = i.store_product_id
-                     WHERE NOT EXISTS (SELECT 1 FROM staff_store_assignments a
+                     WHERE NOT EXISTS (SELECT 1 FROM users u JOIN roles ro ON ro.role_id = u.role_id
+                                       WHERE u.user_id = reply.staff_user_id AND ro.name = 'ADMIN')
+                       AND NOT EXISTS (SELECT 1 FROM staff_store_assignments a
                                        WHERE a.user_id = reply.staff_user_id AND a.store_id = sp.store_id AND a.status = 'ACTIVE'))
     THEN 'PASS'
     ELSE (SELECT 'Review reply is outside the Staff source Store.' UNION ALL SELECT 'abort')

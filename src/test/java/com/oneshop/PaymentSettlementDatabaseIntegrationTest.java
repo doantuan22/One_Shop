@@ -808,8 +808,8 @@ class PaymentSettlementDatabaseIntegrationTest {
     void be05_34_adminOnly() {
         long order = data.onlinePickup("OS-THUDUC", SERUM, 1);
 
-        for (String role : List.of("ROLE_CUSTOMER", "ROLE_STAFF")) {
-            String email = role.equals("ROLE_STAFF") ? STAFF_THUDUC : ALICE;
+        for (String role : List.of("ROLE_CUSTOMER", "ROLE_STORE_STAFF")) {
+            String email = role.equals("ROLE_STORE_STAFF") ? STAFF_THUDUC : ALICE;
             assertThatThrownBy(() -> data.asRole(email, role, () -> adminPayments.getCases(0)))
                     .isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> data.asRole(email, role, () -> adminPayments.getCase(order)))

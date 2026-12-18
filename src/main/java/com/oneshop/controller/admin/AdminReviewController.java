@@ -1,11 +1,12 @@
 package com.oneshop.controller.admin;
 
 import com.oneshop.entity.VisibilityStatus;
+import com.oneshop.exception.BadRequestException;
 import com.oneshop.service.AdminReviewService;
+import com.oneshop.service.ReviewService;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.security.access.AccessDeniedException;
 
 @Controller
 @RequestMapping("/admin/reviews")
@@ -13,11 +14,13 @@ public class AdminReviewController {
     private final AdminReviewService reviews;
     private final com.oneshop.service.AdminUserService users;
     private final com.oneshop.service.ProductService products;
+    private final ReviewService reviewReplies;
     public AdminReviewController(AdminReviewService reviews, com.oneshop.service.AdminUserService users,
-                                 com.oneshop.service.ProductService products) {
+                                 com.oneshop.service.ProductService products, ReviewService reviewReplies) {
         this.reviews = reviews;
         this.users = users;
         this.products = products;
+        this.reviewReplies = reviewReplies;
     }
 
     /** Customers (name + e-mail) and products (SKU + name) for the search-box suggestions. */
@@ -45,10 +48,16 @@ public class AdminReviewController {
     public String status(@PathVariable Long id, @RequestParam VisibilityStatus status) {
         reviews.setStatus(id, status); return "redirect:/admin/reviews?success";
     }
-    /** OPEN-06 decided: retained URL fails closed for old forms/bookmarks. Admin moderates only. */
+    /** P0: ADMIN replies to reviews; staff review replies were removed. */
     @PostMapping("/{id}/reply")
     public String reply(@PathVariable Long id, @RequestParam(required = false) String reply,
                         @RequestParam(defaultValue = "0") int page) {
-        throw new AccessDeniedException("Admin chỉ kiểm duyệt đánh giá; phản hồi thuộc nhân viên chi nhánh nguồn.");
+        String back = "redirect:/admin/reviews?page=" + Math.max(0, page);
+        try {
+            reviewReplies.reply(id, reply);
+        } catch (BadRequestException ex) {
+            return back + "&replyError=invalid";
+        }
+        return back + "&replied";
     }
 }

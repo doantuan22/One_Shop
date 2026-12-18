@@ -49,27 +49,23 @@ class ReviewV3ConcurrencyDatabaseIntegrationTest extends ReviewV3TestSupport {
         }
     }
 
-    @Test void twoStaffRepliesSerializeIntoOneOfficialRow() throws Exception {
+    @Test void concurrentAdminRepliesSerializeIntoOneOfficialRow() throws Exception {
         for (int round = 0; round < 3; round++) {
-            // the Gò Vấp Staff completes the Gò Vấp part at its own Store ...
-            transfer(STAFF_GOVAP, "OS-GOVAP");
             long order = partiallyReceived(false), id = submit(item(order, "OS-THUDUC")).id();
-            // ... and is then moved to Thủ Đức, so two Staff of the same Store reply at once (each Staff works at one Store)
-            transfer(STAFF_GOVAP, "OS-THUDUC");
-            var outcomes = race(() -> { reply(STAFF_THUDUC, id, "Nhân viên A"); return null; },
-                    () -> { reply(STAFF_GOVAP, id, "Nhân viên B"); return null; });
+            var outcomes = race(() -> { reply(ADMIN, id, "Quản trị A"); return null; },
+                    () -> { reply(ADMIN, id, "Quản trị B"); return null; });
             assertThat(outcomes).containsExactly("ok", "ok");
             assertThat(count("select count(*) from review_replies where review_id=?", id)).isEqualTo(1);
             var row = jdbc.queryForMap("select * from review_replies where review_id=?", id);
-            assertThat(row.get("content")).isIn("Nhân viên A", "Nhân viên B");
-            assertThat(row.get("staff_user_id")).isIn(userId(STAFF_THUDUC), userId(STAFF_GOVAP));
+            assertThat(row.get("content")).isIn("Quản trị A", "Quản trị B");
+            assertThat(row.get("staff_user_id")).isEqualTo(userId(ADMIN));
         }
     }
 
     @Test void moderationAndReplyShareTheReviewLock() throws Exception {
         for (int round = 0; round < 3; round++) {
             long order = partiallyReceived(false), id = submit(item(order, "OS-THUDUC")).id();
-            var outcomes = race(() -> { reply(STAFF_THUDUC, id, "Đang xử lý"); return null; },
+            var outcomes = race(() -> { reply(ADMIN, id, "Đang xử lý"); return null; },
                     () -> admin(() -> { adminReviews.setStatus(id, VisibilityStatus.HIDDEN); return null; }));
             assertThat(outcomes.get(1)).isEqualTo("ok");
             assertThat(outcomes.get(0).equals("ok") || outcomes.get(0) instanceof AccessDeniedException).isTrue();

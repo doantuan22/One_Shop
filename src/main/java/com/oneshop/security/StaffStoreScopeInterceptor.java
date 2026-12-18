@@ -10,26 +10,27 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import java.io.IOException;
 import java.security.Principal;
 import java.util.List;
+import java.util.Set;
 
 /**
- * Establishes the Store scope of every request to the Staff area ({@code /staff/**}, {@code /api/staff/**}) before
- * its controller runs (Roadmap V2 BR-14, section 5.1).
+ * Establishes the Store scope of every request to the staff areas before its controller runs (Roadmap V2 BR-14):
+ * the canonical {@code /warehouse/**} (WAREHOUSE roles), {@code /store/**} (STORE roles), the legacy-migration alias
+ * {@code /staff/**} and their {@code /api/**} counterparts.
  *
- * <p>The scope is the list of Stores the authenticated Staff has an ACTIVE assignment to, read from the database on
+ * <p>The scope is the list of Stores the authenticated account has an ACTIVE assignment to, read from the database on
  * each request and exposed as the request attribute {@link #ASSIGNED_STORES}. It is never taken from a request
- * parameter, header or the JWT. A Staff without a valid assignment only reaches the landing page, which tells them so;
- * every other Staff URL answers 403.
- *
- * <p>Role checks stay in {@code SecurityConfig}; Services still call {@code StoreService.requireAssignedStore} for the
- * Store of the data they touch.
+ * parameter, header or the JWT. An account without a valid assignment only reaches the landing page of its area;
+ * every other URL answers 403. Role checks stay in {@code SecurityConfig}.
  */
 @Component
 public class StaffStoreScopeInterceptor implements HandlerInterceptor {
 
-    /** Request attribute holding the {@code List<StoreResponse>} scope; also read by the Staff layout. */
+    /** Request attribute holding the {@code List<StoreResponse>} scope; also read by the staff layouts. */
     public static final String ASSIGNED_STORES = "assignedStores";
 
-    private static final String LANDING_PAGE = "/staff";
+    /** Landing pages allowed without an ACTIVE assignment (they explain the missing scope, no Store data). */
+    private static final Set<String> LANDING_PAGES = Set.of(
+            "/staff", "/staff/", "/warehouse", "/warehouse/", "/store", "/store/");
 
     private final StoreService storeService;
 
@@ -55,6 +56,6 @@ public class StaffStoreScopeInterceptor implements HandlerInterceptor {
 
     private static boolean isLandingPage(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        return path.equals(LANDING_PAGE) || path.equals(LANDING_PAGE + "/");
+        return LANDING_PAGES.contains(path);
     }
 }

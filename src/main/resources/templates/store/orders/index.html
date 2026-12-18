@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Đơn cũ (chỉ xem)</title>
+</head>
+<body>
+<div th:replace="~{fragments/components :: pageHeader('Đơn cũ (chỉ xem)', 'Lịch sử đơn hàng của chi nhánh được phân công ở chế độ chỉ xem; không có thao tác thay đổi trạng thái.')}"></div>
+
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle os-table mb-0">
+            <thead class="table-light">
+            <tr>
+                <th scope="col" class="os-col-code">Đơn</th>
+                <th scope="col">Khách hàng</th>
+                <th scope="col">Chi nhánh</th>
+                <th scope="col">Hình thức</th>
+                <th scope="col">Thanh toán</th>
+                <th scope="col">Trạng thái đơn</th>
+                <th scope="col" class="os-col-num">Tổng tiền</th>
+                <th scope="col">Tạo lúc</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="row : ${orders.content}" th:attr="data-order-id=${row.order.orderId},data-store-id=${row.order.storeId}">
+                <td class="os-col-code">
+                    <a class="os-id-link" th:href="@{/store/orders/{id}(id=${row.order.orderId})}"
+                       th:text="'#' + ${row.order.orderId}">#1</a>
+                </td>
+                <td th:text="${row.customerName}">Khách hàng</td>
+                <td th:text="${row.order.storeName}">OneShop Thủ Đức</td>
+                <td><span th:replace="~{fragments/components :: fulfillmentType(${row.order.fulfillmentType})}"></span></td>
+                <td th:text="${row.order.paymentMethod}">COD</td>
+                <td th:text="${row.order.orderStatus}">COMPLETED</td>
+                <td class="os-col-num"><span th:replace="~{fragments/components :: price(${row.order.totalAmount})}"></span></td>
+                <td class="small" th:text="${#temporals.format(row.order.createdAt, 'dd/MM/yyyy HH:mm')}">01/10/2026 09:00</td>
+            </tr>
+            <tr th:if="${orders.empty}">
+                <td colspan="8" class="text-center text-secondary py-5">Chưa có đơn hàng nào thuộc chi nhánh được phân công.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+    <nav class="os-pagination" th:if="${orders.totalPages > 1}" aria-label="Phân trang đơn cũ">
+        <span class="os-page-info">
+            Trang <strong th:text="${orders.number + 1}">1</strong> /
+            <strong th:text="${orders.totalPages}">2</strong> ·
+            <span th:text="${orders.totalElements}">0</span> đơn
+        </span>
+        <ul class="pagination mb-0">
+            <li class="page-item" th:classappend="${orders.first} ? 'disabled'"><a class="page-link"
+                th:href="@{/store/orders(page=${orders.number - 1})}">Trước</a></li>
+            <li class="page-item" th:classappend="${orders.last} ? 'disabled'"><a class="page-link"
+                th:href="@{/store/orders(page=${orders.number + 1})}">Sau</a></li>
+        </ul>
+    </nav>
+</div>
+</body>
+</html>

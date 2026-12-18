@@ -387,7 +387,7 @@ class AdminAttentionAndPaymentCasesDatabaseIntegrationTest {
     @Test
     @DisplayName("ADM-11 only an administrator can read the console and the Dashboard numbers")
     void onlyAdmins() {
-        for (String[] who : new String[][] {{ALICE, "ROLE_CUSTOMER"}, {"staff.thuduc@example.com", "ROLE_STAFF"}}) {
+        for (String[] who : new String[][] {{ALICE, "ROLE_CUSTOMER"}, {"staff.thuduc@example.com", "ROLE_STORE_STAFF"}}) {
             try {
                 data.asRole(who[0], who[1], () -> adminPayments.getCases(PaymentCaseCategory.ATTENTION, null, 0));
                 throw new AssertionError("role " + who[1] + " must not read the payment console");

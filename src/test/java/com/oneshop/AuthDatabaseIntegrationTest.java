@@ -78,7 +78,7 @@ class AuthDatabaseIntegrationTest {
     @Test
     void seedAccountsLogInWithTheirRoleFromTheDatabase() {
         assertThat(authService.login(login(ADMIN, SEED_PASSWORD)).roles()).containsExactly("ROLE_ADMIN");
-        assertThat(authService.login(login(STAFF_THU_DUC, SEED_PASSWORD)).roles()).containsExactly("ROLE_STAFF");
+        assertThat(authService.login(login(STAFF_THU_DUC, SEED_PASSWORD)).roles()).containsExactly("ROLE_STORE_STAFF");
         AuthResponse customer = authService.login(login("  KhachHang1@Example.com ", SEED_PASSWORD));
         assertThat(customer.roles()).containsExactly("ROLE_CUSTOMER");
         assertThat(customer.email()).isEqualTo(CUSTOMER);

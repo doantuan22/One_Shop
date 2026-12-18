@@ -39,7 +39,7 @@ class ReviewDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void staffAdminAndAnInactiveCustomerAreRefused() throws Exception {
-        long id=partiallyReceived(false),line=item(id,"OS-THUDUC");for(String actor:List.of(STAFF_THUDUC,ADMIN))assertThatThrownBy(()->data.asRole(actor,actor.equals(ADMIN)?"ROLE_ADMIN":"ROLE_STAFF",()->reviews.submit(actor,new ReviewRequest(null,5,null,line),id))).isInstanceOf(AccessDeniedException.class);
+        long id=partiallyReceived(false),line=item(id,"OS-THUDUC");for(String actor:List.of(STAFF_THUDUC,ADMIN))assertThatThrownBy(()->data.asRole(actor,actor.equals(ADMIN)?"ROLE_ADMIN":"ROLE_STORE_STAFF",()->reviews.submit(actor,new ReviewRequest(null,5,null,line),id))).isInstanceOf(AccessDeniedException.class);
         jdbc.update("update users set status='INACTIVE' where email=?",ALICE);assertThatThrownBy(()->submit(line)).isInstanceOf(AccessDeniedException.class);
     }
 
@@ -103,19 +103,18 @@ class ReviewDatabaseIntegrationTest extends V3RegressionTestSupport {
     }
 
     @Test
-    void staffOfTheStoreAnswersTrimmedAndCanEditTheAnswer() throws Exception {
-        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();reply(STAFF_THUDUC,r,"  Cảm ơn  ");long pk=jdbc.queryForObject("select reply_id from review_replies where review_id=?",Long.class,r);reply(STAFF_THUDUC,r,"Cập nhật");assertThat(jdbc.queryForMap("select reply_id,content,staff_user_id from review_replies where review_id=?",r)).containsEntry("reply_id",pk).containsEntry("content","Cập nhật").containsEntry("staff_user_id",userId(STAFF_THUDUC));
+    void adminAnswersTrimmedAndCanEditTheAnswer() throws Exception {
+        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();reply(ADMIN,r,"  Cảm ơn  ");long pk=jdbc.queryForObject("select reply_id from review_replies where review_id=?",Long.class,r);reply(ADMIN,r,"Cập nhật");assertThat(jdbc.queryForMap("select reply_id,content,staff_user_id from review_replies where review_id=?",r)).containsEntry("reply_id",pk).containsEntry("content","Cập nhật").containsEntry("staff_user_id",userId(ADMIN));
     }
 
     @Test
-    void staffOfAnotherStoreCannotSeeOrAnswerIt() throws Exception {
-        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();assertThatThrownBy(()->reply(STAFF_GOVAP,r,"No")).isInstanceOf(AccessDeniedException.class);assertThat(data.asStaff(STAFF_GOVAP,()->reviews.getStaffReviews(0)).getContent()).noneMatch(x->x.id().equals(r));
+    void adminAnswersAnyReviewAndStaffCannotReply() throws Exception {
+        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();reply(ADMIN,r,"Phản hồi A");assertThat(jdbc.queryForObject("select content from review_replies where review_id=?",String.class,r)).isEqualTo("Phản hồi A");assertThatThrownBy(()->reply(STAFF_GOVAP,r,"No")).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
-    void adminAnswersAnyReviewAndTheLatestEditorIsRecorded() throws Exception {
-        // DEC-27 replaces the old Admin Reply grant with moderation only.
-        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();assertThatThrownBy(()->admin(()->{reviews.reply(r,"No");return null;})).isInstanceOf(AccessDeniedException.class);assertThat(count("select count(*) from review_replies where review_id=?",r)).isZero();admin(()->{adminReviews.setStatus(r,VisibilityStatus.HIDDEN);return null;});
+    void adminAnswersAndTheLatestEditorIsRecorded() throws Exception {
+        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();reply(ADMIN,r,"Lần một");reply(ADMIN,r,"Lần hai");assertThat(jdbc.queryForMap("select content,staff_user_id from review_replies where review_id=?",r)).containsEntry("content","Lần hai").containsEntry("staff_user_id",userId(ADMIN));admin(()->{adminReviews.setStatus(r,VisibilityStatus.HIDDEN);return null;});
     }
 
     @Test
@@ -125,22 +124,22 @@ class ReviewDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void replyLengthAndWhitespaceRulesAndCustomerIsRefused() throws Exception {
-        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();for(String s:List.of(" ","x".repeat(1001)))assertThatThrownBy(()->reply(STAFF_THUDUC,r,s)).isInstanceOf(BadRequestException.class);assertThatThrownBy(()->customer(ALICE,()->{reviews.reply(r,"No");return null;})).isInstanceOf(AccessDeniedException.class);
+        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();for(String s:List.of(" ","x".repeat(1001)))assertThatThrownBy(()->reply(ADMIN,r,s)).isInstanceOf(BadRequestException.class);assertThatThrownBy(()->customer(ALICE,()->{reviews.reply(r,"No");return null;})).isInstanceOf(AccessDeniedException.class);assertThatThrownBy(()->reply(STAFF_THUDUC,r,"No")).isInstanceOf(AccessDeniedException.class);
     }
 
     @Test
     void editingTheReviewKeepsTheStoredReply() throws Exception {
-        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();reply(STAFF_THUDUC,r,"History");var row=jdbc.queryForMap("select * from review_replies where review_id=?",r);admin(()->{adminReviews.setStatus(r,VisibilityStatus.HIDDEN);return null;});admin(()->{adminReviews.setStatus(r,VisibilityStatus.ACTIVE);return null;});assertThat(jdbc.queryForMap("select * from review_replies where review_id=?",r)).isEqualTo(row);
+        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();reply(ADMIN,r,"History");var row=jdbc.queryForMap("select * from review_replies where review_id=?",r);admin(()->{adminReviews.setStatus(r,VisibilityStatus.HIDDEN);return null;});admin(()->{adminReviews.setStatus(r,VisibilityStatus.ACTIVE);return null;});assertThat(jdbc.queryForMap("select * from review_replies where review_id=?",r)).isEqualTo(row);
     }
 
     @Test
     void productPageShowsTheReplyWithTheStoreOfTheOrder() throws Exception {
-        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();reply(STAFF_THUDUC,r,"Đúng nguồn");assertThat(getAs(ALICE,"/products/"+data.productId(SERUM)).body()).contains("Đúng nguồn","OneShop Thủ Đức");assertThat(jdbc.queryForObject("select store_id from orders where order_id=?",Long.class,id)).isNull();
+        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();reply(ADMIN,r,"Đúng nguồn");assertThat(getAs(ALICE,"/products/"+data.productId(SERUM)).body()).contains("Đúng nguồn","OneShop Thủ Đức");assertThat(jdbc.queryForObject("select store_id from orders where order_id=?",Long.class,id)).isNull();
     }
 
     @Test
     void replyColumnsAreCheckedByTheDatabase() throws Exception {
-        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();assertThatThrownBy(()->jdbc.update("update reviews set reply='Invalid legacy reply' where review_id=?",r)).matches(MySqlFixtures::isCheckViolation);reply(STAFF_THUDUC,r,"Dedicated reply");assertThatThrownBy(()->jdbc.update("insert into review_replies(review_id,staff_user_id,content) values(?,?,'Duplicate')",r,userId(STAFF_THUDUC))).isInstanceOf(DataIntegrityViolationException.class);
+        long id=partiallyReceived(false),r=submit(item(id,"OS-THUDUC")).id();assertThatThrownBy(()->jdbc.update("update reviews set reply='Invalid legacy reply' where review_id=?",r)).matches(MySqlFixtures::isCheckViolation);reply(ADMIN,r,"Dedicated reply");assertThatThrownBy(()->jdbc.update("insert into review_replies(review_id,staff_user_id,content) values(?,?,'Duplicate')",r,userId(ADMIN))).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test

@@ -10,7 +10,7 @@
         <p class="text-secondary mb-0">Theo dõi tồn thực tế tại chi nhánh và điều chỉnh sau khi kiểm đếm.</p>
     </div>
     <div class="os-page-header__actions">
-        <a class="btn btn-outline-primary btn-sm" th:href="@{/staff/inventory-history}">Nhật ký biến động tồn</a>
+        <a class="btn btn-outline-primary btn-sm" th:href="@{${historyBase}}">Nhật ký biến động tồn</a>
     </div>
 </div>
 
@@ -30,7 +30,7 @@
     </div>
 </div>
 
-<form method="get" th:action="@{/staff/stock}" class="os-filter card mb-4" id="stock-filter">
+<form method="get" th:action="@{${stockBase}}" class="os-filter card mb-4" id="stock-filter">
     <div class="card-body">
         <div class="os-filter-grid">
             <div class="os-filter-field">
@@ -58,7 +58,7 @@
             </div>
             <div class="os-filter-field d-flex align-items-end gap-2 pb-1">
                 <button type="submit" class="btn btn-primary btn-sm flex-shrink-0">Áp dụng</button>
-                <a class="btn btn-outline-secondary btn-sm flex-shrink-0" data-filter-reset th:href="@{/staff/stock}">Xóa lọc</a>
+                <a class="btn btn-outline-secondary btn-sm flex-shrink-0" data-filter-reset th:href="@{${stockBase}}">Xóa lọc</a>
             </div>
         </div>
     </div>
@@ -99,7 +99,7 @@
                     <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal"
                             th:attr="data-bs-target='#adjust-modal-' + ${item.storeProductId}">Điều chỉnh tồn</button>
                     <a class="btn btn-outline-secondary btn-sm"
-                       th:href="@{/staff/inventory-history/{id}(id=${item.storeProductId})}">Lịch sử</a>
+                       th:href="@{${historyBase + '/' + item.storeProductId}}">Lịch sử</a>
                 </td>
             </tr>
             <tr th:if="${stock.isEmpty()}">
@@ -121,7 +121,7 @@
                             <span th:text="${item.sku}">SKU</span></h2>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                     </div>
-                    <form th:action="@{/staff/stock/{id}/adjust(id=${item.storeProductId})}" method="post">
+                    <form th:action="@{${stockBase + '/' + item.storeProductId + '/adjust'}}" method="post">
                         <div class="modal-body">
                             <p class="mb-2 small text-secondary">
                                 <span th:text="${item.productName}">Tên sản phẩm</span> ·
@@ -170,9 +170,9 @@
         </span>
         <ul class="pagination mb-0">
             <li class="page-item" th:classappend="${stock.first} ? 'disabled'"><a class="page-link"
-                th:href="@{/staff/stock(page=${stock.number - 1}, q=${q}, level=${level == 'all' ? '' : level}, sort=${sort})}">Trước</a></li>
+                th:href="@{${stockBase}(page=${stock.number - 1}, q=${q}, level=${level == 'all' ? '' : level}, sort=${sort})}">Trước</a></li>
             <li class="page-item" th:classappend="${stock.last} ? 'disabled'"><a class="page-link"
-                th:href="@{/staff/stock(page=${stock.number + 1}, q=${q}, level=${level == 'all' ? '' : level}, sort=${sort})}">Sau</a></li>
+                th:href="@{${stockBase}(page=${stock.number + 1}, q=${q}, level=${level == 'all' ? '' : level}, sort=${sort})}">Sau</a></li>
         </ul>
     </nav>
 </div>

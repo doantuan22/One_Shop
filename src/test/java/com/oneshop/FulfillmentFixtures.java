@@ -73,7 +73,7 @@ final class FulfillmentFixtures {
         SecurityContext previous = SecurityContextHolder.getContext();
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(email, null,
-                List.of(new SimpleGrantedAuthority("ROLE_STAFF"))));
+                List.of(new SimpleGrantedAuthority("ROLE_STORE_STAFF"))));
         SecurityContextHolder.setContext(context);
         try {
             return action.get();

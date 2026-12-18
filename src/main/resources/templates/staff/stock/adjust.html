@@ -12,8 +12,8 @@
     </div>
     <div class="os-page-header__actions">
         <div class="btn-group">
-            <a class="btn btn-outline-secondary btn-sm" th:href="@{/staff/stock}">Tồn kho chi nhánh</a>
-            <a class="btn btn-outline-primary btn-sm" th:href="@{/staff/inventory-history/{id}(id=${stock.storeProductId})}">Lịch sử SKU</a>
+            <a class="btn btn-outline-secondary btn-sm" th:href="@{${stockBase}}">Tồn kho chi nhánh</a>
+            <a class="btn btn-outline-primary btn-sm" th:href="@{${historyBase + '/' + stock.storeProductId}}">Lịch sử SKU</a>
         </div>
     </div>
 </div>
@@ -44,7 +44,7 @@
 
     <div class="col-12 col-lg-7">
         <form id="adjust-form" class="card shadow-sm"
-              th:action="@{/staff/stock/{id}/adjust(id=${stock.storeProductId})}" th:object="${form}" method="post"
+              th:action="@{${stockBase + '/' + stock.storeProductId + '/adjust'}}" th:object="${form}" method="post"
               th:attr="data-current=${stock.quantity}">
             <div class="card-body">
                 <label class="form-label" for="newQuantity">Số lượng kiểm đếm thực tế</label>

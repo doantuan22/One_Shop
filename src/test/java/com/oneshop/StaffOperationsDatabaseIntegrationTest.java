@@ -53,7 +53,7 @@ class StaffOperationsDatabaseIntegrationTest {
     private <T> T as(String email, Supplier<T> read) {
         var previous = SecurityContextHolder.getContext(); var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(email, null,
-                List.of(new SimpleGrantedAuthority("ROLE_STAFF"))));
+                List.of(new SimpleGrantedAuthority("ROLE_STORE_STAFF"))));
         SecurityContextHolder.setContext(context);
         try { return read.get(); } finally { SecurityContextHolder.setContext(previous); }
     }

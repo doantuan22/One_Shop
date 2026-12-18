@@ -285,7 +285,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
     void onlyCustomersWithACsrfTokenCanCheckOut() throws Exception {
         assertThat(get("/checkout?cartItemIds=11").statusCode()).isEqualTo(302);
         assertThat(postAs(null, delivery()).statusCode()).isEqualTo(302);
-        for (String role : List.of(cookieOf("staff@oneshop.test", RoleName.STAFF), cookieOf("admin@oneshop.test", RoleName.ADMIN))) {
+        for (String role : List.of(cookieOf("staff@oneshop.test", RoleName.STORE_STAFF), cookieOf("admin@oneshop.test", RoleName.ADMIN))) {
             assertThat(get("/checkout?cartItemIds=11", "Cookie", role).statusCode()).isEqualTo(403);
             assertThat(get("/checkout/77", "Cookie", role).statusCode()).isEqualTo(403);
             assertThat(postAs(role, delivery()).statusCode()).isEqualTo(403);

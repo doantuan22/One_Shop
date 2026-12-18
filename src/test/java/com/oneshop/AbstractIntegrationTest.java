@@ -2,6 +2,7 @@ package com.oneshop;
 
 import com.oneshop.dto.response.CartResponse;
 import com.oneshop.dto.response.ProductReviewsResponse;
+import com.oneshop.service.AdminReviewService;
 import com.oneshop.service.ReviewService;
 import com.oneshop.repository.RoleRepository;
 import com.oneshop.service.CartService;
@@ -102,6 +103,10 @@ abstract class AbstractIntegrationTest {
 
     /** Layout/security tests stay independent of SQL; actual scope/data reads are covered by database tests. */
     @MockitoBean
+    protected AdminReviewService adminReviewService;
+
+    /** Layout/security tests stay independent of SQL; actual scope/data reads are covered by database tests. */
+    @MockitoBean
     protected StaffOperationsService staffOperationsService;
 
     /** The Fulfillment queue (V3-BE-04) is a database reader like the services above; real reads are in DB tests. */
@@ -133,6 +138,9 @@ abstract class AbstractIntegrationTest {
         when(staffOperationsService.getOrders(org.mockito.ArgumentMatchers.anyInt())).thenReturn(Page.empty());
         when(staffOperationsService.getPickupQueue(org.mockito.ArgumentMatchers.anyInt())).thenReturn(Page.empty());
         when(staffInventoryService.getStock(org.mockito.ArgumentMatchers.anyInt())).thenReturn(Page.empty());
+        when(staffInventoryService.getStock(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(Page.empty());
+        when(staffInventoryService.stockStats()).thenReturn(new com.oneshop.service.StaffInventoryService.StockStats(0, 0, 0, 5));
     }
 
     /** Redirects are not followed so that tests can assert on them. */
