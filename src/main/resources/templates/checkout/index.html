@@ -664,6 +664,9 @@
                                         <span class="small text-secondary">Thanh toán tiền mặt cho shipper</span>
                                     </span>
                                 </label>
+                                <div class="small text-danger mb-2 fw-semibold" id="cod-blocked"
+                                     th:if="${preview.fulfillmentType.name() == 'DELIVERY' and preview.codBlockedReason != null}"
+                                     th:text="${preview.codBlockedReason}">Không hỗ trợ COD</div>
 
                                 <label class="selection-tile" th:if="${preview.fulfillmentType.name() == 'STORE_PICKUP'}">
                                     <input type="radio" name="paymentMethod" value="PAY_AT_STORE" class="form-check-input os-refresh os-checkout-payment"

@@ -25,9 +25,27 @@ public record CheckoutPreviewResponse(CartResponse selection, String receiverNam
                                       PromotionService.Applied appliedPromotion, String promotionProblem,
                                       List<PromotionService.Option> promotions, BigDecimal discountTotal,
                                       AddressCodes codes, Quote shipping,
-                                      Map<Long, Stock> stock, PickupStoreOption suggestedPickup) {
+                                      Map<Long, Stock> stock, PickupStoreOption suggestedPickup,
+                                      String codBlockedReason) {
 
     public record Stock(int delivery, int pickup) {}
+
+    public CheckoutPreviewResponse(CartResponse selection, String receiverName, String receiverPhone,
+                                   String shippingAddress, FulfillmentType fulfillmentType,
+                                   PaymentMethod paymentMethod, Long pickupStoreId, boolean onlineEnabled,
+                                   boolean deliveryAvailable, String deliveryBlockedReason,
+                                   List<PickupStoreOption> pickupStores, AllocationPlanResponse plan,
+                                   String planProblem, BigDecimal shippingFeePerOrder, int orderCount,
+                                   BigDecimal grandTotal, int paymentTimeoutMinutes,
+                                   PromotionService.Applied appliedPromotion, String promotionProblem,
+                                   List<PromotionService.Option> promotions, BigDecimal discountTotal,
+                                   AddressCodes codes, Quote shipping,
+                                   Map<Long, Stock> stock, PickupStoreOption suggestedPickup) {
+        this(selection, receiverName, receiverPhone, shippingAddress, fulfillmentType, paymentMethod, pickupStoreId,
+                onlineEnabled, deliveryAvailable, deliveryBlockedReason, pickupStores, plan, planProblem,
+                shippingFeePerOrder, orderCount, grandTotal, paymentTimeoutMinutes, appliedPromotion, promotionProblem,
+                promotions, discountTotal, codes, shipping, stock, suggestedPickup, null);
+    }
 
     /** The shape without promotions (no code applied, none offered). */
     public CheckoutPreviewResponse(CartResponse selection, String receiverName, String receiverPhone,
@@ -40,7 +58,7 @@ public record CheckoutPreviewResponse(CartResponse selection, String receiverNam
         this(selection, receiverName, receiverPhone, shippingAddress, fulfillmentType, paymentMethod, pickupStoreId,
                 onlineEnabled, deliveryAvailable, deliveryBlockedReason, pickupStores, plan, planProblem,
                 shippingFeePerOrder, orderCount, grandTotal, paymentTimeoutMinutes, null, null,
-                List.of(), BigDecimal.ZERO, null, null, Map.of(), null);
+                List.of(), BigDecimal.ZERO, null, null, Map.of(), null, null);
     }
 
     public boolean hasDiscount() {
