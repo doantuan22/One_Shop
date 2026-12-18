@@ -356,9 +356,9 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
                 base.deliveryAvailable(), base.deliveryBlockedReason(), base.pickupStores(), base.plan(),
                 base.planProblem(), base.shippingFeePerOrder(), base.orderCount(), base.grandTotal(),
                 base.paymentTimeoutMinutes(), null, null, List.of(), BigDecimal.ZERO, null, null,
-                java.util.Map.of(), null, null, DeliveryMode.STANDARD,
+                java.util.Map.of(), null, null, null, DeliveryMode.STANDARD,
                 true, new BigDecimal("45000"), "Giao trong vòng 2 giờ");
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), eq(DeliveryMode.STANDARD), any()))
                 .thenReturn(withExpressAvailable);
 
         String standardHtml = get("/checkout?cartItemIds=11&cartItemIds=12",
@@ -372,9 +372,9 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
                 base.deliveryAvailable(), base.deliveryBlockedReason(), base.pickupStores(), base.plan(),
                 base.planProblem(), new BigDecimal("45000"), 1, new BigDecimal("398000"),
                 base.paymentTimeoutMinutes(), null, null, List.of(), BigDecimal.ZERO, null, null,
-                java.util.Map.of(), null, null, DeliveryMode.EXPRESS_2H,
+                java.util.Map.of(), null, null, null, DeliveryMode.EXPRESS_2H,
                 true, new BigDecimal("45000"), "Giao trong vòng 2 giờ");
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), eq(DeliveryMode.EXPRESS_2H)))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), eq(DeliveryMode.EXPRESS_2H), any()))
                 .thenReturn(expressSelected);
 
         String expressHtml = get("/checkout?cartItemIds=11&cartItemIds=12&fulfillmentType=DELIVERY&deliveryMode=EXPRESS_2H",
@@ -382,7 +382,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
         assertThat(expressHtml).contains("name=\"deliveryMode\" value=\"EXPRESS_2H\"", "398.000",
                 "id=\"summary-delivery-mode\"", "Giao nhanh 2H");
         verify(checkoutService).preview(CUSTOMER, List.of(11L, 12L), FulfillmentType.DELIVERY, null, null, null, null,
-                null, DeliveryMode.EXPRESS_2H);
+                null, DeliveryMode.EXPRESS_2H, null);
 
         when(checkoutService.placeOrder(eq(CUSTOMER), any(PlaceOrderRequest.class)))
                 .thenThrow(new CheckoutConflictException(CheckoutConflictException.CODE_PLAN_CHANGED,
@@ -398,7 +398,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void expressOptionIsHiddenWhenUnavailable() throws Exception {
-        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true));
 
         String html = get("/checkout?cartItemIds=11&cartItemIds=12",
