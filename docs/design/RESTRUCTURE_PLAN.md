@@ -18,3 +18,7 @@ DB: MySQL cục bộ, DB vận hành `oneshop`, DB test `oneshop_test` (cấu h�
 | 6 (P3) | giao nhanh 2H, đa kho vùng | — |
 
 Mỗi giai đoạn kết thúc bằng: review diff → `onni task verify` → merge → cập nhật tài liệu `database/README.md` + báo cáo.
+
+## Tiến độ (2026-12-18)
+GĐ0, GĐ1, GĐ2 (P0), GĐ3 (P1a), GĐ4 (P1b) đã xong và merge vào `tuntun`. GĐ5 (P2) và GĐ6 (P3) chưa làm.
+Chi tiết từng hạng mục và việc tồn đọng: mục 9 của `ECOMMERCE_OPERATIONS_OPTIMIZATION_DESIGN.md`.

@@ -119,3 +119,35 @@ Các ràng buộc đã có tốt trong DB/Service (`CK_store_products_reserved`,
 3. **Phân quyền & 4 mắt (P0–P2):** Test `WAREHOUSE_*` không truy cập được `/store/**` và ngược lại; `AdminStaffAssignmentService` từ chối gán sai `store_type`; người đề xuất điều chỉnh tồn hoặc duyệt RMA không thể tự duyệt bước tài chính/kho kế tiếp; `CS_AGENT` không thấy đầy đủ STK và không gọi được `markUndeliverable`.
 4. **Multi-provider & Startup Guard (P1a):** Test `MOMO_MOCK`, `VNPAY_MOCK` và `PAYOS` cùng hoạt động qua `PaymentGatewayRegistry`; test ứng dụng từ chối boot ở profile `prod` nếu bật mock provider; test `UX_payments_one_pending` chặn mở 2 link thanh toán song song trên 1 đơn.
 5. **FEFO & Tách lô hoàn (P2):** Test xuất kho tự chọn lô hạn gần nhất; lô dưới ngưỡng HSD hoặc lô `OPENED`/`DAMAGED` không được tính vào `store_products.quantity` bán online.
+
+---
+
+## 9. Tình trạng triển khai (cập nhật 2026-12-18)
+
+Đã triển khai và merge vào `tuntun`: GĐ0, GĐ1 (MySQL), P0, P1a, P1b. **Chưa làm**: P2, P3. Chi tiết lệch so với thiết kế gốc: MySQL được kéo lên làm trước (GĐ1) thay vì P3, vì DB `oneshop` còn trống và mọi bảng/cột mới viết thẳng bằng MySQL DDL.
+
+| Hạng mục | Trạng thái | Ghi chú triển khai |
+|---|---|---|
+| Xóa deploy (Docker/Render/AWS/nginx/CI) | Xong | |
+| Nền MySQL 8 | Xong | `database/schema/01_schema.sql` là nguồn duy nhất; 13 filtered unique index thành cột sinh VIRTUAL + UNIQUE (5 cột nullable dùng UNIQUE thường); `V3SchemaCompatibilityVerifier` đọc `information_schema`; DB `oneshop`, `oneshop_test`. Test dùng pool Hikari nhỏ để không cạn `max_connections`. |
+| `store_type` + 1 đơn = 1 điểm xuất | Xong | `stores.store_type`, `shipping_region`; giao hàng chỉ từ `WAREHOUSE` (seed `WH-HCM`), nhận tại cửa hàng chỉ `RETAIL_STORE`; bỏ tách đơn COD/`splitConsent`; khóa theo id chỉ dòng của điểm xuất được chọn. |
+| D1 Giữ chỗ + timeout | Xong | `stock_reservations`, `reserved_quantity`; trừ tồn khi PAID; `PaymentTimeoutWorker` bật mặc định; webhook PAID trễ: còn hàng thì xác nhận lại, hết hàng thì hủy + hoàn; job đối chiếu chỉ ghi log lệch, chưa tự sửa. |
+| D4 Giao lại + RTS | Xong | `delivery_attempts` (tối đa 3), bắt buộc mã vận đơn, `RETURNING` (RTS) tách khỏi RMA, kiểm hàng rồi hủy đơn + hoàn đơn ONLINE. |
+| D5 Hủy đơn | Xong | Tự hủy trước `PREPARING`; sau đó `order_cancel_requests` duyệt bởi quản lý kho/Admin (4 mắt), hoàn tiền + nhả voucher + trả tồn. |
+| D6/D7 RMA + hoàn tiền | Xong | Cửa sổ 7 ngày, trả lẻ, `REQUESTED→APPROVED→RECEIVED→INSPECTED→REFUNDED/REJECTED`, chỉ hoàn sau kiểm hàng; COD/PAY_AT_STORE/PayOS vào `MANUAL_REQUESTED`; truy thu voucher khi đổi ý tụt dưới `min_order_amount`; thu STK nhận hoàn (ẩn bớt trong danh sách); giới hạn trả hàng/khách/tháng (D8 một phần); audit duyệt/từ chối. |
+| D3 Điều chuyển + min/max | Xong | `stock_transfers`; chỉ `WAREHOUSE_MANAGER` duyệt, `STORE_MANAGER` yêu cầu/nhận, 4 mắt; cảnh báo bổ sung hàng. |
+| D9/D10 Địa chỉ, phí vùng, Idempotency-Key | Xong | Danh mục 63 tỉnh/696 huyện/10.051 xã, `shipping_regions` sửa trong admin, snapshot phí + ngưỡng lên đơn, thanh freeship, `idempotency_keys`, gợi ý chuyển nhận tại cửa hàng. |
+| Role + URL | Xong | 7 role (`CS_AGENT` dành riêng, chưa kích hoạt); `/warehouse/**`, `/store/**`; `/staff/**` giữ làm alias; kiểm khớp role ↔ `store_type`; trả lời đánh giá chuyển sang `ADMIN`. |
+| Ràng buộc số liệu | Xong | Đơn 0đ (chỉ ONLINE tự PAID), `provider_amount_paid >= 0`, `committed_refund_total <= amount`, `goods_subtotal` + kiểm tổng, `collected_by_user_id` + đối soát cuối ngày `/store/reconciliation`. |
+| Đa cổng thanh toán | Xong | `PaymentGatewayRegistry`, `MOMO_MOCK`/`VNPAY_MOCK`, cờ `oneshop.payos.enabled`, từ chối boot ở `prod` nếu bật mock, index `(provider, provider_order_code)`, 1 payment PENDING/đơn. |
+| P2: `CS_AGENT` + `/cs/**`, FEFO/lô HSD, OTP + ngưỡng COD + blacklist, 3PL, dashboard SLA | **Chưa làm** | |
+| P3: giao nhanh 2H, đa kho vùng | **Chưa làm** | Phần chuyển MySQL của P3 đã xong. |
+
+### Việc tồn đọng đã biết (chưa sửa)
+- Voucher: timeout hủy đơn đã nhả lượt dùng, nhưng thanh toán PAID trễ xác nhận lại đơn mà không lấy lại lượt voucher.
+- Cột enum không phân biệt hoa/thường (collation `utf8mb4_0900_ai_ci`); cân nhắc `utf8mb4_0900_as_cs` cho cột enum.
+- Giao diện: danh sách/trang chủ cửa hàng vẫn hiển thị `delivery_enabled` của chi nhánh như giao tận nơi; link `/staff` cố định trong vài template; thiếu test hàng đợi cố định theo khu vực.
+- D4: `FAILED` chưa nằm trong ORDER BY hàng đợi việc mở; bộ đếm admin chưa tính `RETURNING`; bản ghi nhập kho RTS thiếu actor; thiếu test `OPENED` và đồng thời.
+- D7: panel trả hàng ẩn khi bị chặn bởi giới hạn tháng; giới hạn tháng chưa khóa theo khách khi gửi đồng thời.
+- Job đối chiếu giữ chỗ chỉ phát hiện lệch, không tự sửa.
+- `RealProductSeedIntegrityTest` bỏ qua vì `database/seed-data/products.json` không có trong repo.
