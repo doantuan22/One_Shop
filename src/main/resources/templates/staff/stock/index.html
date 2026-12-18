@@ -1,13 +1,15 @@
 <!DOCTYPE html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <title>Tồn kho chi nhánh</title>
+    <link rel="stylesheet" th:href="@{/css/area-warehouse.css}">
+    <title>Tồn kho</title>
 </head>
 <body>
+<div class="wh-workspace">
 <div class="os-page-header mb-4">
     <div>
-        <h1 class="h3 mb-1">Tồn kho chi nhánh</h1>
-        <p class="text-secondary mb-0">Theo dõi tồn thực tế tại chi nhánh và điều chỉnh sau khi kiểm đếm.</p>
+        <h1 class="h3 mb-1">Tồn kho</h1>
+        <p class="text-secondary mb-0">Theo dõi tồn thực tế tại điểm lưu kho và điều chỉnh sau khi kiểm đếm.</p>
     </div>
     <div class="os-page-header__actions">
         <a class="btn btn-outline-primary btn-sm" th:href="@{${historyBase}}">Nhật ký biến động tồn</a>
@@ -17,7 +19,7 @@
 <!--/* live counters over the assigned stores; same ACTIVE breadth as the dashboard metrics */-->
 <div class="os-kpi-chips mb-4">
     <div class="os-kpi-chip os-kpi-chip--coral">
-        <div class="os-kpi-chip__label">SKU tại chi nhánh</div>
+        <div class="os-kpi-chip__label">SKU tại điểm lưu kho</div>
         <strong class="os-kpi-chip__value" th:text="${stats.total}">0</strong>
     </div>
     <div class="os-kpi-chip">
@@ -36,7 +38,7 @@
             <div class="os-filter-field">
                 <label class="form-label" for="stock-q">Tìm kiếm</label>
                 <input id="stock-q" name="q" type="text" class="form-control form-control-sm" th:attr="data-suggest-url=@{/products/suggest}" th:value="${q}"
-                       placeholder="SKU, tên sản phẩm hoặc chi nhánh">
+                       placeholder="SKU, tên sản phẩm hoặc điểm lưu kho">
             </div>
             <div class="os-filter-field">
                 <label class="form-label" for="stock-level">Mức tồn</label>
@@ -67,15 +69,17 @@
 <div class="alert alert-success" th:if="${param.success}">Đã cập nhật tồn kho và ghi biến động.</div>
 
 <div class="card shadow-sm">
-    <div class="table-responsive">
+    <div class="table-responsive" tabindex="0">
         <table class="table table-hover align-middle os-table mb-0">
             <thead class="table-light">
             <tr>
-                <th scope="col" class="os-col-code">Chi nhánh</th>
+                <th scope="col" class="os-col-code">Điểm lưu kho</th>
                 <th scope="col">SKU / Sản phẩm</th>
-                <th scope="col" class="os-col-num">Giá online chung</th>
+                <th scope="col" class="os-col-num">Giá trực tuyến</th>
                 <th scope="col">Trạng thái</th>
                 <th scope="col" class="os-col-num">Tồn thực tế</th>
+                <th scope="col" class="os-col-num">Khả dụng</th>
+                <th scope="col" class="os-col-num">Min / Max</th>
                 <th scope="col" class="os-col-actions text-end">Thao tác</th>
             </tr>
             </thead>
@@ -90,11 +94,20 @@
                 <td class="os-col-num"><span th:replace="~{fragments/components :: price(${item.price})}"></span></td>
                 <td>
                     <span class="status-text status-text--success" th:if="${item.status.name() == 'ACTIVE'}">Đang kinh doanh</span>
-                    <span class="badge os-soft-neutral" th:if="${item.status.name() != 'ACTIVE'}">Ngừng kinh doanh</span>
-                    <span class="badge os-soft-danger" th:if="${item.quantity == 0}">Hết hàng</span>
-                    <span class="badge os-soft-warning" th:if="${item.quantity > 0 and item.quantity <= lowStockThreshold}">Sắp hết</span>
+                    <span class="badge os-soft os-soft-neutral" th:if="${item.status.name() != 'ACTIVE'}">Ngừng kinh doanh</span>
+                    <span class="badge os-soft os-soft-danger" th:if="${item.quantity == 0}">Hết hàng</span>
+                    <span class="badge os-soft os-soft-warning" th:if="${item.quantity > 0 and item.quantity <= lowStockThreshold}">Sắp hết</span>
                 </td>
                 <td class="os-col-num" data-field="exact-quantity" th:text="${item.quantity}">40</td>
+                <td class="os-col-num">
+                    <strong th:text="${item.quantity - item.reservedQuantity}"></strong>
+                    <small class="d-block text-secondary" th:text="|Giữ chỗ: ${item.reservedQuantity}|"></small>
+                </td>
+                <td class="os-col-num">
+                    <span th:text="|${item.minStock} / ${item.maxStock ?: '—'}|"></span>
+                    <div th:if="${item.quantity <= item.minStock}" class="small text-danger">Cần bổ sung</div>
+                    <div th:if="${item.maxStock != null and item.quantity > item.maxStock}" class="small text-warning-emphasis">Vượt mức tối đa</div>
+                </td>
                 <td class="os-col-actions text-end">
                     <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal"
                             th:attr="data-bs-target='#adjust-modal-' + ${item.storeProductId}">Điều chỉnh tồn</button>
@@ -103,8 +116,8 @@
                 </td>
             </tr>
             <tr th:if="${stock.isEmpty()}">
-                <td colspan="6" class="text-center text-secondary py-5">
-                    Không có SKU nào khớp bộ lọc tại các chi nhánh được phân công.
+                <td colspan="8" class="text-center text-secondary py-5">
+                    Không có SKU nào khớp bộ lọc tại các điểm lưu kho được phân công.
                 </td>
             </tr>
             </tbody>
@@ -113,11 +126,11 @@
 
     <th:block th:each="item : ${stock.content}">
         <!--/* inline modals live outside the table: the sticky actions cell (z-index) would put them under the backdrop */-->
-        <div class="modal fade" th:id="'adjust-modal-' + ${item.storeProductId}" tabindex="-1" aria-hidden="true">
+        <div class="modal fade" th:id="'adjust-modal-' + ${item.storeProductId}" th:attr="aria-labelledby='adjust-title-' + ${item.storeProductId}" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h2 class="modal-title h6 mb-0">Điều chỉnh tồn ·
+                        <h2 th:id="'adjust-title-' + ${item.storeProductId}" class="modal-title h6 mb-0">Điều chỉnh tồn ·
                             <span th:text="${item.sku}">SKU</span></h2>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                     </div>
@@ -125,8 +138,8 @@
                         <div class="modal-body">
                             <p class="mb-2 small text-secondary">
                                 <span th:text="${item.productName}">Tên sản phẩm</span> ·
-                                chi nhánh <span th:text="${item.storeName}">OneShop Thủ Đức</span> ·
-                                giá online chung
+                                điểm lưu kho <span th:text="${item.storeName}">OneShop Thủ Đức</span> ·
+                                giá trực tuyến
                                 <span th:replace="~{fragments/components :: price(${item.price})}"></span>
                             </p>
                             <p class="mb-2">Tồn hiện tại:
@@ -134,9 +147,10 @@
                             <label class="form-label" th:for="'newQuantity-' + ${item.storeProductId}">Số lượng
                                 kiểm đếm thực tế</label>
                             <input class="form-control" th:id="'newQuantity-' + ${item.storeProductId}"
-                                   name="newQuantity" type="number" min="0" max="2147483647"
+                                   name="newQuantity" type="number" th:min="${item.reservedQuantity}" max="2147483647"
                                    th:value="${item.quantity}" required data-qty-input>
-                            <div class="os-qty-preview mt-2" data-qty-preview
+                            <div class="form-text" th:text="|Tồn sau kiểm kê không được thấp hơn số đang giữ chỗ (${item.reservedQuantity}).|"></div>
+                            <div class="os-qty-preview mt-2" aria-live="polite" data-qty-preview
                                  th:attr="data-qty-before=${item.quantity}">
                                 <span>Sau lưu:</span>
                                 <strong data-qty-after th:text="${item.quantity}">40</strong>
@@ -147,7 +161,7 @@
                             <label class="form-label mt-3" th:for="'note-' + ${item.storeProductId}">Lý do
                                 điều chỉnh</label>
                             <textarea class="form-control" th:id="'note-' + ${item.storeProductId}"
-                                      name="note" maxlength="500" rows="2" required></textarea>
+                                      name="note" minlength="5" maxlength="500" rows="2" required></textarea>
                             <div class="form-text">Chỉ ghi nhận khi số lượng thay đổi; lý do lưu vào nhật ký
                                 biến động và hiện trên lịch sử của SKU.</div>
                         </div>
@@ -162,7 +176,7 @@
         </div>
     </th:block>
 
-    <nav class="os-pagination" th:if="${stock.totalPages > 1}" aria-label="Phân trang tồn kho chi nhánh">
+    <nav class="os-pagination" th:if="${stock.totalPages > 1}" aria-label="Phân trang tồn kho">
         <span class="os-page-info">
             Trang <strong th:text="${stock.number + 1}">1</strong> /
             <strong th:text="${stock.totalPages}">2</strong> ·
@@ -175,6 +189,7 @@
                 th:href="@{${stockBase}(page=${stock.number + 1}, q=${q}, level=${level == 'all' ? '' : level}, sort=${sort})}">Sau</a></li>
         </ul>
     </nav>
+</div>
 </div>
 </body>
 </html>

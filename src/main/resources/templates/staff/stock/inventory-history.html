@@ -1,17 +1,19 @@
 <!DOCTYPE html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head>
+    <link rel="stylesheet" th:href="@{/css/area-warehouse.css}">
     <title>Nhật ký biến động tồn</title>
 </head>
 <body>
+<div class="wh-workspace">
 <div class="os-page-header mb-4">
     <div>
         <h1 class="h3 mb-1">Nhật ký biến động tồn</h1>
-        <p class="text-secondary mb-0">Biến động tồn kho của các chi nhánh được phân công: xuất bán, hoàn kho do hủy
-            đơn và điều chỉnh kiểm kê.</p>
+        <p class="text-secondary mb-0">Biến động tồn kho của các điểm lưu kho được phân công: xuất bán, hoàn kho do hủy
+            đơn, nhận hàng trả, điều chuyển và kiểm kê.</p>
     </div>
     <div class="os-page-header__actions">
-        <a class="btn btn-outline-primary btn-sm" th:href="@{${stockBase}}">Tồn kho chi nhánh</a>
+        <a class="btn btn-outline-primary btn-sm" th:href="@{${stockBase}}">Tồn kho</a>
     </div>
 </div>
 
@@ -21,7 +23,7 @@
             <button class="nav-link" th:classappend="${!viewIsSelect} ? 'active'" type="button" role="tab"
                     id="tab-log-button" data-bs-toggle="pill" data-bs-target="#tab-log"
                     aria-controls="tab-log" th:attr="aria-selected=${!viewIsSelect}">
-                Nhật ký biến động <span class="badge os-soft-coral ms-1" th:text="${log.totalElements}">0</span>
+                Nhật ký biến động <span class="badge os-soft os-soft-coral ms-1" th:text="${log.totalElements}">0</span>
             </button>
         </li>
         <li class="nav-item" role="presentation">
@@ -43,7 +45,7 @@
                     <div class="os-filter-field">
                         <label class="form-label" for="log-q">Tìm kiếm</label>
                         <input id="log-q" name="q" type="text" class="form-control form-control-sm" th:attr="data-suggest-url=@{/products/suggest}" th:value="${q}"
-                               placeholder="SKU, sản phẩm, chi nhánh, ghi chú hoặc mã Order">
+                               placeholder="SKU, sản phẩm, điểm lưu kho, ghi chú hoặc mã đơn">
                     </div>
                     <div class="os-filter-field">
                         <label class="form-label" for="log-type">Loại biến động</label>
@@ -85,13 +87,13 @@
         </form>
 
         <div class="card shadow-sm">
-            <div class="table-responsive">
+            <div class="table-responsive" tabindex="0">
                 <table class="table table-hover align-middle os-table mb-0">
                     <thead class="table-light">
                     <tr>
                         <th scope="col" class="os-col-code">Thời điểm</th>
                         <th scope="col">SKU / Sản phẩm</th>
-                        <th scope="col">Chi nhánh</th>
+                        <th scope="col">Điểm lưu kho</th>
                         <th scope="col">Loại</th>
                         <th scope="col" class="os-col-num">Tăng / giảm</th>
                         <th scope="col" class="os-col-num text-center">Tồn trước → sau</th>
@@ -109,15 +111,17 @@
                         <td>
                             <span class="os-cell-main" th:text="${row.sku}">OS-SKU-001</span>
                             <span class="os-cell-sub" th:text="${row.productName}">Tên sản phẩm</span>
+                            <small class="d-block" th:if="${row.lotNo != null}"
+                                   th:text="|Lô ${row.lotNo} · HSD ${#temporals.format(row.expiryDate, 'dd/MM/yyyy')}|"></small>
                         </td>
                         <td class="text-nowrap"><span class="os-cell-main" th:text="${row.storeName}">OneShop Thủ Đức</span></td>
                         <td>
-                            <span class="badge os-soft-info" th:if="${row.type.name() == 'ORDER'}">Xuất bán</span>
-                            <span class="badge os-soft-purple" th:if="${row.type.name() == 'CANCEL_ORDER'}">Hoàn kho</span>
-                            <span class="badge os-soft-coral" th:if="${row.type.name() == 'STOCK_ADJUST'}">Điều chỉnh</span>
-                            <span class="badge os-soft-neutral" th:if="${row.type.name() == 'RETURN_ORDER'}">Hoàn hàng</span>
-                            <span class="badge os-soft-warning" th:if="${row.type.name() == 'TRANSFER_OUT'}">Xuất điều chuyển</span>
-                            <span class="badge os-soft-success" th:if="${row.type.name() == 'TRANSFER_IN'}">Nhập điều chuyển</span>
+                            <span class="badge os-soft os-soft-info" th:if="${row.type.name() == 'ORDER'}">Xuất bán</span>
+                            <span class="badge os-soft os-soft-purple" th:if="${row.type.name() == 'CANCEL_ORDER'}">Hoàn kho</span>
+                            <span class="badge os-soft os-soft-coral" th:if="${row.type.name() == 'STOCK_ADJUST'}">Điều chỉnh</span>
+                            <span class="badge os-soft os-soft-neutral" th:if="${row.type.name() == 'RETURN_ORDER'}">Hoàn hàng</span>
+                            <span class="badge os-soft os-soft-warning" th:if="${row.type.name() == 'TRANSFER_OUT'}">Xuất điều chuyển</span>
+                            <span class="badge os-soft os-soft-success" th:if="${row.type.name() == 'TRANSFER_IN'}">Nhập điều chuyển</span>
                         </td>
                         <td class="os-col-num">
                             <span class="os-delta-pos" th:if="${row.quantityChange > 0}"
@@ -137,7 +141,7 @@
                             <span class="os-cell-main" th:text="${row.staffName}">Nhân viên Thủ Đức</span>
                             <span class="small text-secondary" th:if="${row.staffId == null}">Tự động từ hệ thống</span>
                         </td>
-                        <td th:with="fulfillmentsBase=${(areaBase != null ? areaBase : '/staff') + '/fulfillments'}">
+                        <td th:with="fulfillmentsBase=${areaBase + '/fulfillments'}">
                             <a th:if="${row.orderId != null}"
                                th:href="@{${fulfillmentsBase}(orderId=${row.orderId},open=false)}"
                                th:text="'Đơn #' + ${row.orderId}">Đơn #101</a>
@@ -146,7 +150,7 @@
                     </tr>
                     <tr th:if="${log.isEmpty()}">
                         <td colspan="9" class="text-center text-secondary py-5">
-                            Không có biến động tồn kho nào khớp bộ lọc tại các chi nhánh được phân công.
+                            Không có biến động tồn kho nào khớp bộ lọc tại các điểm lưu kho được phân công.
                         </td>
                     </tr>
                     </tbody>
@@ -171,16 +175,16 @@
 
     <!--/* ================= TAB 2: pick a SKU for the per-product history ================= */-->
     <div class="tab-pane fade" th:classappend="${viewIsSelect} ? 'show active'" id="tab-select" role="tabpanel">
-        <p class="text-secondary small os-stock-count-line">Số SKU tại chi nhánh:
+        <p class="text-secondary small os-stock-count-line">Số SKU tại điểm lưu kho:
             <strong id="stock-count" th:text="${stock.totalElements}">0</strong></p>
         <div class="card shadow-sm">
-            <div class="table-responsive">
+            <div class="table-responsive" tabindex="0">
                 <table class="table table-hover align-middle os-table mb-0">
                     <thead class="table-light">
                     <tr>
-                        <th scope="col" class="os-col-code">Chi nhánh</th>
+                        <th scope="col" class="os-col-code">Điểm lưu kho</th>
                         <th scope="col">SKU / Sản phẩm</th>
-                        <th scope="col" class="os-col-num">Giá online chung</th>
+                        <th scope="col" class="os-col-num">Giá trực tuyến</th>
                         <th scope="col">Trạng thái</th>
                         <th scope="col" class="os-col-num">Tồn thực tế</th>
                         <th scope="col" class="os-col-actions text-end">Thao tác</th>
@@ -197,9 +201,9 @@
                         <td class="os-col-num"><span th:replace="~{fragments/components :: price(${item.price})}"></span></td>
                         <td>
                             <span class="status-text status-text--success" th:if="${item.status.name() == 'ACTIVE'}">Đang kinh doanh</span>
-                            <span class="badge os-soft-neutral" th:if="${item.status.name() != 'ACTIVE'}">Ngừng kinh doanh</span>
-                            <span class="badge os-soft-danger" th:if="${item.quantity == 0}">Hết hàng</span>
-                            <span class="badge os-soft-warning" th:if="${item.quantity > 0 and item.quantity <= lowStockThreshold}">Sắp hết</span>
+                            <span class="badge os-soft os-soft-neutral" th:if="${item.status.name() != 'ACTIVE'}">Ngừng kinh doanh</span>
+                            <span class="badge os-soft os-soft-danger" th:if="${item.quantity == 0}">Hết hàng</span>
+                            <span class="badge os-soft os-soft-warning" th:if="${item.quantity > 0 and item.quantity <= lowStockThreshold}">Sắp hết</span>
                         </td>
                         <td class="os-col-num" data-field="exact-quantity" th:text="${item.quantity}">40</td>
                         <td class="os-col-actions text-end">
@@ -210,7 +214,7 @@
                         </td>
                     </tr>
                     <tr th:if="${stock.isEmpty()}">
-                        <td colspan="6" class="text-center text-secondary py-5">Chưa có sản phẩm tại chi nhánh.</td>
+                        <td colspan="6" class="text-center text-secondary py-5">Chưa có sản phẩm tại điểm lưu kho.</td>
                     </tr>
                     </tbody>
                 </table>
@@ -231,6 +235,7 @@
             </nav>
         </div>
     </div>
+</div>
 </div>
 </body>
 </html>

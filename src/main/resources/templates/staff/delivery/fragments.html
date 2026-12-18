@@ -12,7 +12,8 @@
     <span th:case="'NEEDS_ATTENTION'">Cần xử lý ngoại lệ</span><span th:case="'FAILED'">Không thành công</span>
     <span th:case="*">Trạng thái chưa xác định</span>
 </span>
-<span th:fragment="payment(status)" th:switch="${status.name()}">
+<span th:fragment="payment(status)" class="badge os-soft"
+      th:classappend="${ {'UNPAID':'os-soft-warning','PAID':'os-soft-success','FAILED':'os-soft-danger','REFUNDED':'os-soft-info'}[status.name()] ?: 'os-soft-neutral' }" th:switch="${status.name()}">
     <span th:case="'UNPAID'">Chưa thanh toán</span><span th:case="'PAID'">Đã thanh toán</span>
     <span th:case="'FAILED'">Thanh toán thất bại</span><span th:case="'REFUNDED'">Đã hoàn tiền</span>
 </span>
@@ -21,15 +22,5 @@
     <span th:case="'PAY_AT_STORE'">Thanh toán tại cửa hàng</span>
     <span th:case="*">Phương thức chưa xác định</span>
 </span>
-<div th:fragment="action(order)">
-    <form th:if="${order.nextAction != null}" method="post"
-          th:action="@{/staff/orders/delivery/{id}/{action}(id=${order.orderId},action=${order.nextAction.path})}">
-        <p class="small text-secondary mb-2" th:if="${order.nextAction.path == 'complete' and order.paymentMethod.name() == 'COD'}">
-            Chỉ xác nhận khi đã giao hàng và thu đủ tiền COD.
-        </p>
-        <button class="btn btn-primary btn-sm" type="submit" th:text="${order.nextAction.label}">Thao tác</button>
-    </form>
-    <p class="small text-secondary mb-0" th:if="${order.nextAction == null}">Không có thao tác giao hàng ở trạng thái này.</p>
-</div>
 </body>
 </html>

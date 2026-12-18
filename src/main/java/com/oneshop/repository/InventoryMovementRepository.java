@@ -30,7 +30,7 @@ public interface InventoryMovementRepository extends JpaRepository<InventoryMove
     Page<InventoryMovement> findByStoreProductIdOrderByCreatedAtDesc(Long storeProductId, Pageable pageable);
 
     /** Staff history: both resource and actual Store predicate; retain system movements with nullable staff. */
-    @EntityGraph(attributePaths = "staff")
+    @EntityGraph(attributePaths = {"staff", "batch"})
     Page<InventoryMovement> findByStoreProductIdAndStoreProductStoreIdInOrderByCreatedAtDescIdDesc(
             Long storeProductId, Collection<Long> assignedStoreIds, Pageable pageable);
 
@@ -51,7 +51,7 @@ public interface InventoryMovementRepository extends JpaRepository<InventoryMove
             + " and (:fromAt is null or m.createdAt >= :fromAt)"
             + " and (:toAt is null or m.createdAt < :toAt)";
 
-    @EntityGraph(attributePaths = {"storeProduct.product", "storeProduct.store", "staff", "referenceOrder"})
+    @EntityGraph(attributePaths = {"storeProduct.product", "storeProduct.store", "staff", "referenceOrder", "batch"})
     @Query(value = "select m" + LOG_SOURCE + " order by m.createdAt desc, m.id desc",
             countQuery = "select count(m)" + LOG_SOURCE)
     Page<InventoryMovement> searchLog(@Param("storeIds") Collection<Long> storeIds,

@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <title>Tổng quan chi nhánh</title>
+    <link rel="stylesheet" th:href="@{/css/area-warehouse.css}">
+    <title th:text="${areaBase == '/warehouse'} ? 'Tổng quan kho tổng' : 'Tổng quan chi nhánh'">Tổng quan chi nhánh</title>
     <style>
         /* Dashboard-only visual styling: reuse OneShop Coral theme tokens. */
         .os-staff-dashboard { color: var(--os-text, var(--bs-body-color, #292d32)); }
@@ -74,13 +75,19 @@
     </style>
 </head>
 <body>
+<div class="wh-workspace">
 <main class="os-staff-dashboard">
-<div th:replace="~{fragments/components :: pageHeader('Tổng quan chi nhánh', 'Chỉ hiển thị dữ liệu của chi nhánh bạn được phân công.')}"></div>
+<div th:replace="~{fragments/components :: pageHeader(${areaBase == '/warehouse' ? 'Tổng quan kho tổng' : 'Tổng quan chi nhánh'}, 'Đơn hàng và tồn kho tại các điểm được phân công.')}"></div>
 <div class="alert alert-warning os-dashboard-warning" id="no-store-scope" role="alert" th:if="${dashboard == null}">
-    Tài khoản của bạn chưa được phân công chi nhánh nào nên chưa thể xem đơn hàng hay tồn kho.
+    Tài khoản của bạn chưa được phân công kho hoặc cửa hàng nên chưa thể xem đơn hàng hay tồn kho.
     Vui lòng liên hệ quản trị viên.
 </div>
 <th:block th:if="${dashboard != null}">
+    <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Xử lý tại kho" th:if="${areaBase == '/warehouse'}">
+        <a class="btn btn-outline-primary" th:href="@{${fulfillmentsQueuePath}(status='RETURNING')}">Hoàn kho (RTS)</a>
+        <a class="btn btn-outline-primary" th:href="@{${areaBase + '/returns'}}">Khách trả hàng (RMA)</a>
+        <a class="btn btn-outline-primary" th:href="@{${areaBase + '/transfers'}}">Điều chuyển kho</a>
+    </nav>
     <section class="mb-4 os-dashboard-store" th:each="stats : ${dashboard.stores}" th:attr="data-dashboard-store-id=${stats.store.id}">
         <h2 class="h5 os-dashboard-store-name" th:text="${stats.store.name}"></h2>
         <p class="mb-1 os-dashboard-store-address" th:text="${stats.store.code} + ' · ' + ${stats.store.address}"></p>
@@ -91,9 +98,9 @@
         </p>
         <div class="row g-3 os-dashboard-metrics">
             <div class="col-12 col-sm-6 col-xl-3 os-dashboard-metric" data-metric="pending-orders" th:attr="data-value=${stats.openFulfillmentCount}">
-                <div th:replace="~{fragments/components :: statCard('Phần giao cần xử lý', ${stats.openFulfillmentCount}, 'Chờ chuẩn bị, đang chuẩn bị, đóng gói, giao hàng hoặc chờ khách nhận')}"></div>
+                <div th:replace="~{fragments/components :: statCard('Phần giao cần xử lý', ${stats.openFulfillmentCount}, 'Theo dõi từ khi phân công đến khi hoàn tất')}"></div>
             </div>
-            <div class="col-12 col-sm-6 col-xl-3 os-dashboard-metric" data-metric="waiting-pickup" th:attr="data-value=${stats.waitingPickupCount}">
+            <div class="col-12 col-sm-6 col-xl-3 os-dashboard-metric" th:if="${areaBase != '/warehouse'}" data-metric="waiting-pickup" th:attr="data-value=${stats.waitingPickupCount}">
                 <div th:replace="~{fragments/components :: statCard('Hàng chờ khách nhận tại cửa hàng', ${stats.waitingPickupCount}, 'Nhận tại cửa hàng · Sẵn sàng nhận')}"></div>
             </div>
             <div class="col-12 col-sm-6 col-xl-3 os-dashboard-metric" data-metric="shipping" th:attr="data-value=${stats.shippingCount}">
@@ -103,7 +110,7 @@
                 <div th:replace="~{fragments/components :: statCard('Đang bị giữ', ${stats.blockedCount}, 'Chờ thanh toán hoặc chờ xử lý ngoại lệ')}"></div>
             </div>
             <div class="col-12 col-sm-6 col-xl-3 os-dashboard-metric" data-metric="failed" th:attr="data-value=${stats.failedCount}">
-                <div th:replace="~{fragments/components :: statCard('Không thành công', ${stats.failedCount}, 'Chờ quản trị viên xử lý')}"></div>
+                <div th:replace="~{fragments/components :: statCard('Không thành công', ${stats.failedCount}, 'Kiểm tra lý do và bước xử lý tiếp theo')}"></div>
             </div>
             <div class="col-12 col-sm-6 col-xl-3 os-dashboard-metric" data-metric="low-stock" th:attr="data-value=${stats.lowStockSkuCount}">
                 <div th:replace="~{fragments/components :: statCard('Sản phẩm sắp hết hàng', ${stats.lowStockSkuCount}, 'SKU đang kinh doanh · Tồn kho 1–' + ${dashboard.lowStockThreshold})}"></div>
@@ -114,12 +121,13 @@
         </div>
     </section>
     <div class="d-flex justify-content-between align-items-center mb-3 os-dashboard-orders-heading">
-        <h2 class="h5 mb-0 os-dashboard-orders-title">Phần giao đang xử lý</h2>
-        <a class="btn btn-outline-primary btn-sm" th:href="@{${fulfillmentsQueuePath}}">Xem tất cả phần giao</a>
+        <h2 class="h5 mb-0 os-dashboard-orders-title">Đơn đang xử lý</h2>
+        <a class="btn btn-outline-primary btn-sm" th:href="@{${fulfillmentsQueuePath}}">Mở hàng đợi</a>
     </div>
     <div class="os-dashboard-orders-table">
         <div th:replace="~{staff/fulfillments/fragments :: table(${dashboard.recentFulfillments})}"></div>
     </div>
 </th:block>
 </main>
+</div>
 </body></html>

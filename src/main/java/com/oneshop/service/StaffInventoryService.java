@@ -7,6 +7,7 @@ import com.oneshop.dto.response.StoreProductStockResponse;
 import com.oneshop.dto.response.StaffInventoryHistoryResponse;
 import com.oneshop.entity.InventoryMovement;
 import com.oneshop.entity.InventoryMovementType;
+import com.oneshop.entity.StoreProduct;
 import com.oneshop.exception.ResourceNotFoundException;
 import com.oneshop.mapper.StoreProductMapper;
 import com.oneshop.repository.InventoryMovementRepository;
@@ -73,7 +74,7 @@ public class StaffInventoryService {
                     .filter(sp -> com.oneshop.service.search.TextSearch.matchesAll(words, sp.getProduct().getSku(),
                             sp.getProduct().getName(), sp.getStore().getName()))
                     .toList();
-            return com.oneshop.service.search.TextSearch.slice(all, com.oneshop.service.query.Paging.page(page, 20)).map(mapper::toStockView);
+            return com.oneshop.service.search.TextSearch.slice(all, com.oneshop.service.query.Paging.page(page, 20)).map(this::stockView);
         }
         boolean plain = like.isEmpty() && cleanLevel.equals("all") && !cleanSort.equals("qty_desc") && !cleanSort.equals("qty_asc");
         Page<com.oneshop.entity.StoreProduct> rows = plain
@@ -81,7 +82,7 @@ public class StaffInventoryService {
                         com.oneshop.service.query.Paging.page(page, 20))
                 : products.searchForStaffStores(storeIds, like, cleanLevel, StaffOperationsService.LOW_STOCK_THRESHOLD,
                         cleanSort, com.oneshop.service.query.Paging.page(page, 20));
-        return rows.map(mapper::toStockView);
+        return rows.map(this::stockView);
     }
 
     /** Live chips of the stock console over every assigned Store (ACTIVE rows only, like the dashboard metrics). */
@@ -145,11 +146,12 @@ public class StaffInventoryService {
         var actor = m.getStaff();
         var sp = m.getStoreProduct();
         var order = m.getReferenceOrder();
+        var batch = m.getBatch();
         return new InventoryMovementLogResponse(m.getId(), m.getType(), sp.getId(), sp.getProduct().getSku(),
                 sp.getProduct().getName(), sp.getStore().getId(), sp.getStore().getName(), m.getQuantityBefore(),
                 m.getQuantityAfter(), m.getQuantityChange(), actor == null ? null : actor.getId(),
                 actor == null ? "Hệ thống" : actor.getFullName(), m.getNote(), order == null ? null : order.getId(),
-                m.getCreatedAt());
+                m.getCreatedAt(), batch == null ? null : batch.getLotNo(), batch == null ? null : batch.getExpiryDate());
     }
 
     /** lower-case contains pattern with ! as the escape character; empty for a blank keyword. */
@@ -169,16 +171,22 @@ public class StaffInventoryService {
         };
     }
 
-    public StoreProductStockResponse getStoreProduct(Long id) { return mapper.toStockView(scope.requireStoreProduct(id)); }
+    private StoreProductStockResponse stockView(StoreProduct sp) {
+        return mapper.toStockView(sp).withLevels(sp.getReservedQuantity(), sp.getMinStock(), sp.getMaxStock());
+    }
+
+    public StoreProductStockResponse getStoreProduct(Long id) { return stockView(scope.requireStoreProduct(id)); }
 
     public StaffInventoryHistoryResponse getHistory(Long id, int page) {
         var stock = getStoreProduct(id); // Refuse cross-Store/missing resources before reading any history.
         var history = movements.findByStoreProductIdAndStoreProductStoreIdInOrderByCreatedAtDescIdDesc(
                 id, scope.getAssignedStoreIds(), com.oneshop.service.query.Paging.page(page, 20)).map(m -> {
             var actor = m.getStaff();
+            var batch = m.getBatch();
             return new InventoryMovementResponse(m.getId(), m.getType(), m.getQuantityBefore(), m.getQuantityAfter(),
                     m.getQuantityChange(), actor == null ? null : actor.getId(), actor == null ? "Hệ thống" : actor.getFullName(),
-                    m.getNote(), m.getCreatedAt());
+                    m.getNote(), m.getCreatedAt(), batch == null ? null : batch.getLotNo(),
+                    batch == null ? null : batch.getExpiryDate());
         });
         return new StaffInventoryHistoryResponse(stock, history);
     }

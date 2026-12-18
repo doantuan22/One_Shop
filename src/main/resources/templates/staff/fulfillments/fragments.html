@@ -18,13 +18,13 @@
     <span th:case="*">Trạng thái chưa xác định</span>
 </span>
 
-<div th:fragment="table(rows)" class="table-responsive">
-    <table class="table table-hover os-table align-middle mb-0" aria-label="Phần giao hàng thuộc các chi nhánh được phân công">
+<div th:fragment="table(rows)" class="table-responsive" tabindex="0">
+    <table class="table table-hover os-table align-middle mb-0" aria-label="Đơn tại các điểm xuất được phân công">
         <thead>
         <tr>
-            <th scope="col" class="os-col-code">Phần giao</th><th scope="col">Đơn</th><th scope="col" class="os-fulfillment-extra-column">Chi nhánh</th>
+            <th scope="col" class="os-col-code">Phần giao</th><th scope="col">Đơn</th><th scope="col" class="os-fulfillment-extra-column">Điểm xuất</th>
             <th scope="col">Khách hàng</th><th scope="col">Hình thức</th>
-            <th scope="col" class="os-fulfillment-extra-column">Thanh toán</th><th scope="col">Trạng thái phần giao</th>
+            <th scope="col">Thanh toán</th><th scope="col">Trạng thái phần giao</th>
             <th scope="col" class="os-fulfillment-extra-column">Trạng thái đơn</th>
             <th scope="col" class="text-end os-fulfillment-extra-column">Sản phẩm</th>
             <th scope="col" class="os-fulfillment-extra-column">Phân công lúc</th><th scope="col" class="text-nowrap os-col-actions">Việc tiếp theo</th>
@@ -39,15 +39,16 @@
             <td class="os-fulfillment-extra-column"><span class="os-cell-main" th:text="${row.storeName}">OneShop Thủ Đức</span></td>
             <td><span class="os-cell-main" th:text="${row.customerName}">Nguyễn Khách</span></td>
             <td>
-                <span th:replace="~{staff/delivery/fragments :: method(${row.paymentMethod})}"></span>
+                <span th:unless="${row.express()}" th:text="${row.fulfillmentType.name() == 'STORE_PICKUP'} ? 'Nhận tại cửa hàng' : 'Giao tận nơi'"></span>
                 <span th:if="${row.express()}" class="badge os-soft os-soft-warning ms-1" data-delivery-mode="EXPRESS_2H">Giao nhanh 2H</span>
-                <span class="small text-secondary os-fulfillment-compact-only"><span th:replace="~{staff/delivery/fragments :: payment(${row.paymentStatus})}"></span></span>
             </td>
-            <td class="os-fulfillment-extra-column"><span th:replace="~{staff/delivery/fragments :: payment(${row.paymentStatus})}"></span></td>
+            <td>
+                <div th:replace="~{staff/delivery/fragments :: method(${row.paymentMethod})}"></div>
+                <br><span th:replace="~{staff/delivery/fragments :: payment(${row.paymentStatus})}"></span></td>
             <td>
                 <span th:replace="~{staff/fulfillments/fragments :: status(${row.status})}"></span>
                 <div class="small text-secondary mt-1"
-                     th:if="${row.fulfillmentType.name() == 'DELIVERY' and row.deliveryAttempts > 0}"
+                     th:if="${row.fulfillmentType.name() == 'DELIVERY'}"
                      th:text="'Lần giao ' + ${row.deliveryAttempts} + '/' + ${row.maxDeliveryAttempts}"></div>
             </td>
             <td class="os-fulfillment-extra-column"><span th:replace="~{staff/delivery/fragments :: state(${row.orderStatus})}"></span></td>
@@ -62,8 +63,8 @@
             </td>
         </tr>
         <tr th:if="${rows.isEmpty()}"><td colspan="11" class="text-center text-secondary py-4">
-            <strong>Chưa có phần giao hàng cần hiển thị.</strong>
-            <div class="mt-1">Thử xóa bộ lọc hoặc đợi chi nhánh được phân công có đơn cần xử lý.</div>
+            <strong>Không có đơn phù hợp.</strong>
+            <div class="mt-1">Thử xóa bộ lọc hoặc kiểm tra lại khi có đơn mới.</div>
         </td></tr>
         </tbody>
     </table>

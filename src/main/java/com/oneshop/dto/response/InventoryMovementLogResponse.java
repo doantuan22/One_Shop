@@ -1,6 +1,7 @@
 package com.oneshop.dto.response;
 
 import com.oneshop.entity.InventoryMovementType;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -12,4 +13,12 @@ public record InventoryMovementLogResponse(Long id, InventoryMovementType type, 
                                            String productName, Long storeId, String storeName,
                                            int quantityBefore, int quantityAfter, int quantityChange,
                                            Long staffId, String staffName, String note, Long orderId,
-                                           LocalDateTime createdAt) { }
+                                           LocalDateTime createdAt, String lotNo, LocalDate expiryDate) {
+    public InventoryMovementLogResponse(Long id, InventoryMovementType type, Long storeProductId, String sku,
+                                        String productName, Long storeId, String storeName, int quantityBefore,
+                                        int quantityAfter, int quantityChange, Long staffId, String staffName,
+                                        String note, Long orderId, LocalDateTime createdAt) {
+        this(id, type, storeProductId, sku, productName, storeId, storeName, quantityBefore, quantityAfter,
+                quantityChange, staffId, staffName, note, orderId, createdAt, null, null);
+    }
+}
