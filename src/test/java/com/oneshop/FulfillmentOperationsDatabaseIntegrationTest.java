@@ -46,6 +46,8 @@ import static com.oneshop.FulfillmentFixtures.STAFF_GOVAP;
 import static com.oneshop.FulfillmentFixtures.STAFF_QUAN10;
 import static com.oneshop.FulfillmentFixtures.STAFF_QUAN7;
 import static com.oneshop.FulfillmentFixtures.STAFF_THUDUC;
+import static com.oneshop.FulfillmentFixtures.STAFF_WH;
+import static com.oneshop.FulfillmentFixtures.WH_HCM;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -171,7 +173,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-02 Staff of another Store is refused the detail of a Fulfillment (403, not 404)")
     void be04_02_otherStoreDetailIsForbidden() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.payAtStorePickup("OS-THUDUC", SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
 
         assertThatThrownBy(() -> detail(STAFF_GOVAP, fulfillment)).isInstanceOf(AccessDeniedException.class);
@@ -181,7 +183,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-03 Staff of another Store cannot act on a Fulfillment: nothing is written")
     void be04_03_otherStoreCannotAct() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.payAtStorePickup("OS-THUDUC", SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
         int historyBefore = data.orderHistory(order);
         int fulfillmentHistoryBefore = data.fulfillmentHistory(fulfillment);
@@ -206,7 +208,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-05 a customer principal cannot use the Staff service")
     void be04_05_customerIsRefused() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.payAtStorePickup("OS-THUDUC", SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
 
         assertThatThrownBy(() -> data.asRole(ALICE, "ROLE_CUSTOMER", () -> staff.getQueue(FulfillmentQueueFilter.none(), 0)))
@@ -223,7 +225,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-06 Staff whose assignment is not ACTIVE sees and changes nothing")
     void be04_06_inactiveAssignment() {
-        long order = data.codDelivery("OS-QUAN7", SERUM, 1);
+        long order = data.payAtStorePickup("OS-QUAN7", SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
         jdbc.update("update staff_store_assignments set status = 'INACTIVE' where user_id = 4");
         try {
@@ -240,7 +242,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-07 the storeId filter narrows the assigned Stores and never widens them")
     void be04_07_storeFilterCannotWiden() {
-        long order = data.codDelivery("OS-GOVAP", SERUM, 1);
+        long order = data.payAtStorePickup("OS-GOVAP", SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
         long goVap = data.storeId("OS-GOVAP");
         long thuDuc = data.storeId("OS-THUDUC");
@@ -258,9 +260,9 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-08 a Staff works at exactly one Store; after a transfer only the new Store's Fulfillments are visible")
     void be04_08_transferMovesTheWholeScope() {
-        long inThuDuc = data.onlyFulfillment(data.codDelivery("OS-THUDUC", SERUM, 1));
-        long inGoVap = data.onlyFulfillment(data.codDelivery("OS-GOVAP", SERUM, 1));
-        long inQuan7 = data.onlyFulfillment(data.codDelivery("OS-QUAN7", SHAMPOO, 1));
+        long inThuDuc = data.onlyFulfillment(data.payAtStorePickup("OS-THUDUC", SERUM, 1));
+        long inGoVap = data.onlyFulfillment(data.payAtStorePickup("OS-GOVAP", SERUM, 1));
+        long inQuan7 = data.onlyFulfillment(data.payAtStorePickup("OS-QUAN7", SHAMPOO, 1));
         // before: Thủ Đức only
         assertThat(queue(STAFF_THUDUC, FulfillmentQueueFilter.openWork()).stream()
                 .map(FulfillmentQueueItemResponse::fulfillmentId).toList()).contains(inThuDuc).doesNotContain(inGoVap, inQuan7);
@@ -289,23 +291,23 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-09 orders.store_id does not decide authorization; the Fulfillment's Store does")
     void be04_09_ordersStoreIdIsNotAuthority() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
         jdbc.update("update orders set store_id = ? where order_id = ?", data.storeId("OS-GOVAP"), order);
 
         assertThatThrownBy(() -> act(STAFF_GOVAP, fulfillment, FulfillmentAction.PREPARE))
                 .isInstanceOf(AccessDeniedException.class);
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.PREPARE);
+        act(STAFF_WH, fulfillment, FulfillmentAction.PREPARE);
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("PREPARING");
     }
 
     @Test
     @DisplayName("BE04-10 the V2 order-level operations refuse an Order that has Fulfillments")
     void be04_10_legacyOrderLevelPathIsClosed() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
 
-        assertThatThrownBy(() -> data.asStaff(STAFF_THUDUC, () -> operations.performDelivery(order,
+        assertThatThrownBy(() -> data.asStaff(STAFF_WH, () -> operations.performDelivery(order,
                 com.oneshop.dto.response.DeliveryAction.PREPARE))).isInstanceOf(BadRequestException.class);
 
         assertThat(data.orderStatus(order)).isEqualTo("CONFIRMED");
@@ -317,24 +319,24 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-11 COD delivery: CONFIRMED → PREPARING → PACKED → SHIPPING → COMPLETED, Order derived, COD collected once")
     void be04_11_codDeliveryHappyPath() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 2);
+        long order = data.codDelivery(WH_HCM, SERUM, 2);
         long fulfillment = data.onlyFulfillment(order);
         int orderHistory = data.orderHistory(order);
         int fulfillmentHistory = data.fulfillmentHistory(fulfillment);
         assertThat(data.orderStatus(order)).isEqualTo("CONFIRMED");
 
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.PREPARE);
+        act(STAFF_WH, fulfillment, FulfillmentAction.PREPARE);
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("PREPARING");
         assertThat(data.orderStatus(order)).isEqualTo("PROCESSING");
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.PACK);
+        act(STAFF_WH, fulfillment, FulfillmentAction.PACK);
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("PACKED");
         assertThat(data.orderStatus(order)).isEqualTo("PROCESSING");
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.SHIP);
+        act(STAFF_WH, fulfillment, FulfillmentAction.SHIP);
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("SHIPPING");
         assertThat(data.orderStatus(order)).isEqualTo("SHIPPING");
         assertThat(data.paymentStatus(order)).isEqualTo("UNPAID");
         assertThat(data.successfulPayments(order)).isZero();
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.COMPLETE_DELIVERY);
+        act(STAFF_WH, fulfillment, FulfillmentAction.COMPLETE_DELIVERY);
 
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("COMPLETED");
         assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
@@ -352,16 +354,16 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-12 no step can be skipped")
     void be04_12_noSkipping() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
 
         for (FulfillmentAction skipped : List.of(FulfillmentAction.PACK, FulfillmentAction.SHIP,
                 FulfillmentAction.COMPLETE_DELIVERY, FulfillmentAction.FAIL_DELIVERY)) {
-            FulfillmentConflictException ex = conflict(() -> act(STAFF_THUDUC, fulfillment, skipped, "lý do thử"));
+            FulfillmentConflictException ex = conflict(() -> act(STAFF_WH, fulfillment, skipped, "lý do thử"));
             assertThat(ex.getCode()).isEqualTo(FulfillmentConflictException.STATUS_CHANGED);
         }
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.PREPARE);
-        assertThat(conflict(() -> act(STAFF_THUDUC, fulfillment, FulfillmentAction.SHIP)).getCode())
+        act(STAFF_WH, fulfillment, FulfillmentAction.PREPARE);
+        assertThat(conflict(() -> act(STAFF_WH, fulfillment, FulfillmentAction.SHIP)).getCode())
                 .isEqualTo(FulfillmentConflictException.STATUS_CHANGED);
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("PREPARING");
         assertThat(data.successfulPayments(order)).isZero();
@@ -370,12 +372,12 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-13 a step cannot be repeated (double click) and writes one history row")
     void be04_13_noRepeat() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
         int before = data.fulfillmentHistory(fulfillment);
 
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.PREPARE);
-        assertThat(conflict(() -> act(STAFF_THUDUC, fulfillment, FulfillmentAction.PREPARE)).getCode())
+        act(STAFF_WH, fulfillment, FulfillmentAction.PREPARE);
+        assertThat(conflict(() -> act(STAFF_WH, fulfillment, FulfillmentAction.PREPARE)).getCode())
                 .isEqualTo(FulfillmentConflictException.STATUS_CHANGED);
 
         assertThat(data.fulfillmentHistory(fulfillment)).isEqualTo(before + 1);
@@ -384,12 +386,12 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-14 pickup steps are refused on a DELIVERY Fulfillment and the other way round")
     void be04_14_wrongType() {
-        long delivery = data.onlyFulfillment(data.codDelivery("OS-THUDUC", SERUM, 1));
+        long delivery = data.onlyFulfillment(data.codDelivery(WH_HCM, SERUM, 1));
         long pickup = data.onlyFulfillment(data.payAtStorePickup("OS-THUDUC", SHAMPOO, 1));
-        act(STAFF_THUDUC, delivery, FulfillmentAction.PREPARE);
+        act(STAFF_WH, delivery, FulfillmentAction.PREPARE);
         act(STAFF_THUDUC, pickup, FulfillmentAction.PREPARE);
 
-        assertThat(conflict(() -> act(STAFF_THUDUC, delivery, FulfillmentAction.MARK_READY)).getCode())
+        assertThat(conflict(() -> act(STAFF_WH, delivery, FulfillmentAction.MARK_READY)).getCode())
                 .isEqualTo(FulfillmentConflictException.STATUS_CHANGED);
         assertThat(conflict(() -> act(STAFF_THUDUC, pickup, FulfillmentAction.PACK)).getCode())
                 .isEqualTo(FulfillmentConflictException.STATUS_CHANGED);
@@ -400,31 +402,31 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-15 tracking code is validated and stored at hand-over")
     void be04_15_trackingCode() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.PREPARE);
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.PACK);
+        act(STAFF_WH, fulfillment, FulfillmentAction.PREPARE);
+        act(STAFF_WH, fulfillment, FulfillmentAction.PACK);
 
-        assertThatThrownBy(() -> act(STAFF_THUDUC, fulfillment, FulfillmentAction.SHIP, "<script>")).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> act(STAFF_WH, fulfillment, FulfillmentAction.SHIP, "<script>")).isInstanceOf(BadRequestException.class);
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("PACKED");
 
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.SHIP, "GHN-123456");
-        assertThat(detail(STAFF_THUDUC, fulfillment).trackingCode()).isEqualTo("GHN-123456");
+        act(STAFF_WH, fulfillment, FulfillmentAction.SHIP, "GHN-123456");
+        assertThat(detail(STAFF_WH, fulfillment).trackingCode()).isEqualTo("GHN-123456");
     }
 
     @Test
     @DisplayName("BE04-16 COD is collected only when delivery is confirmed, and a rejected step collects nothing")
     void be04_16_codCollectedOnlyAtCompletion() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
-        driveDeliveryTo(STAFF_THUDUC, fulfillment, FulfillmentAction.SHIP);
+        driveDeliveryTo(STAFF_WH, fulfillment, FulfillmentAction.SHIP);
 
         assertThat(data.paymentStatus(order)).isEqualTo("UNPAID");
-        assertThat(detail(STAFF_THUDUC, fulfillment).amountToCollect()).isNotNull();
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.COMPLETE_DELIVERY);
+        assertThat(detail(STAFF_WH, fulfillment).amountToCollect()).isNotNull();
+        act(STAFF_WH, fulfillment, FulfillmentAction.COMPLETE_DELIVERY);
         assertThat(data.successfulPayments(order)).isEqualTo(1);
         // a second completion cannot collect again
-        assertThat(conflict(() -> act(STAFF_THUDUC, fulfillment, FulfillmentAction.COMPLETE_DELIVERY)).getCode())
+        assertThat(conflict(() -> act(STAFF_WH, fulfillment, FulfillmentAction.COMPLETE_DELIVERY)).getCode())
                 .isEqualTo(FulfillmentConflictException.STATUS_CHANGED);
         assertThat(data.successfulPayments(order)).isEqualTo(1);
     }
@@ -432,12 +434,12 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-17 a failure needs a written reason")
     void be04_17_failureNeedsReason() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
-        driveDeliveryTo(STAFF_THUDUC, fulfillment, FulfillmentAction.SHIP);
+        driveDeliveryTo(STAFF_WH, fulfillment, FulfillmentAction.SHIP);
 
         for (String reason : new String[]{null, "", "   ", "abc"}) {
-            assertThatThrownBy(() -> act(STAFF_THUDUC, fulfillment, FulfillmentAction.FAIL_DELIVERY, reason))
+            assertThatThrownBy(() -> act(STAFF_WH, fulfillment, FulfillmentAction.FAIL_DELIVERY, reason))
                     .isInstanceOf(BadRequestException.class);
         }
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("SHIPPING");
@@ -447,13 +449,13 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-18 FAILED moves the Order to NEEDS_ATTENTION only: no restock, no movement, no payment change")
     void be04_18_failedOnlyNeedsAttention() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 2);
+        long order = data.codDelivery(WH_HCM, SERUM, 2);
         long fulfillment = data.onlyFulfillment(order);
-        driveDeliveryTo(STAFF_THUDUC, fulfillment, FulfillmentAction.SHIP);
+        driveDeliveryTo(STAFF_WH, fulfillment, FulfillmentAction.SHIP);
         Map<Long, List<Integer>> stock = data.stockSnapshot();
         long movements = data.movements();
 
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.FAIL_DELIVERY, "Khách không nhận hàng, đã gọi 3 lần");
+        act(STAFF_WH, fulfillment, FulfillmentAction.FAIL_DELIVERY, "Khách không nhận hàng, đã gọi 3 lần");
 
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("FAILED");
         assertThat(data.orderStatus(order)).isEqualTo("NEEDS_ATTENTION");
@@ -461,7 +463,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
         assertThat(data.successfulPayments(order)).isZero();
         assertThat(data.stockSnapshot()).isEqualTo(stock);
         assertThat(data.movements()).isEqualTo(movements);
-        assertThat(detail(STAFF_THUDUC, fulfillment).note()).contains("Khách không nhận hàng");
+        assertThat(detail(STAFF_WH, fulfillment).note()).contains("Khách không nhận hàng");
     }
 
     @Test
@@ -487,24 +489,24 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-20 every step writes the Fulfillment history with its actor; Order history only on change")
     void be04_20_history() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
         int before = data.orderHistory(order);
         int fulfillmentBefore = data.fulfillmentHistory(fulfillment);
 
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.PREPARE);
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.PACK);
+        act(STAFF_WH, fulfillment, FulfillmentAction.PREPARE);
+        act(STAFF_WH, fulfillment, FulfillmentAction.PACK);
 
         assertThat(data.fulfillmentHistory(fulfillment)).isEqualTo(fulfillmentBefore + 2);
         // CONFIRMED → PROCESSING is a change; PROCESSING stays PROCESSING for PACK: no Order history row
         assertThat(data.orderHistory(order)).isEqualTo(before + 1);
         assertThat(jdbc.queryForObject("select count(*) from order_fulfillment_status_history h "
                 + "join users u on u.user_id = h.changed_by_user_id where h.fulfillment_id = ? "
-                + "and u.email = ?", Integer.class, fulfillment, STAFF_THUDUC)).isEqualTo(2);
+                + "and u.email = ?", Integer.class, fulfillment, STAFF_WH)).isEqualTo(2);
         assertThat(jdbc.queryForObject("select count(*) from order_fulfillment_status_history "
                 + "where fulfillment_id = ? and changed_by_user_id is null and old_status is null",
                 Integer.class, fulfillment)).isEqualTo(1); // the creation row of the checkout
-        assertThat(detail(STAFF_THUDUC, fulfillment).statusHistory()).extracting(h -> h.newStatus().name())
+        assertThat(detail(STAFF_WH, fulfillment).statusHistory()).extracting(h -> h.newStatus().name())
                 .contains("PREPARING", "PACKED");
     }
 
@@ -715,11 +717,11 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-32 an Order in NEEDS_ATTENTION is held and the aggregator does not clear it")
     void be04_32_needsAttentionIsHeld() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
         data.setOrderStatus(order, "NEEDS_ATTENTION");
 
-        assertThat(conflict(() -> act(STAFF_THUDUC, fulfillment, FulfillmentAction.PREPARE)).getCode())
+        assertThat(conflict(() -> act(STAFF_WH, fulfillment, FulfillmentAction.PREPARE)).getCode())
                 .isEqualTo(FulfillmentConflictException.ORDER_NEEDS_ATTENTION);
         assertThat(data.orderStatus(order)).isEqualTo("NEEDS_ATTENTION");
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("CONFIRMED");
@@ -728,7 +730,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-33 a CANCELLED Order cannot be worked on")
     void be04_33_cancelledIsHeld() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
         data.asRole(ALICE, "ROLE_CUSTOMER", () -> {
             customerOrders.cancelOrder(ALICE, order);
@@ -737,7 +739,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
 
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
         assertThat(data.fulfillmentStatus(fulfillment)).isEqualTo("CANCELLED");
-        assertThat(conflict(() -> act(STAFF_THUDUC, fulfillment, FulfillmentAction.PREPARE)).getCode())
+        assertThat(conflict(() -> act(STAFF_WH, fulfillment, FulfillmentAction.PREPARE)).getCode())
                 .isEqualTo(FulfillmentConflictException.ORDER_CANCELLED);
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
     }
@@ -851,12 +853,12 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-41 a whole delivery lifecycle changes neither stock nor movements")
     void be04_41_noStockChangeInLifecycle() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 3);
+        long order = data.codDelivery(WH_HCM, SERUM, 3);
         long fulfillment = data.onlyFulfillment(order);
         Map<Long, List<Integer>> stock = data.stockSnapshot();
         long movements = data.movements();
 
-        driveDeliveryTo(STAFF_THUDUC, fulfillment, FulfillmentAction.COMPLETE_DELIVERY);
+        driveDeliveryTo(STAFF_WH, fulfillment, FulfillmentAction.COMPLETE_DELIVERY);
 
         assertThat(data.stockSnapshot()).isEqualTo(stock);
         assertThat(data.movements()).isEqualTo(movements);
@@ -883,9 +885,9 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-43 the customer cannot cancel once a Store has started: conflict, nothing restored")
     void be04_43_cancelAfterPreparingIsRefused() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 2);
+        long order = data.codDelivery(WH_HCM, SERUM, 2);
         long fulfillment = data.onlyFulfillment(order);
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.PREPARE);
+        act(STAFF_WH, fulfillment, FulfillmentAction.PREPARE);
         Map<Long, List<Integer>> stock = data.stockSnapshot();
         long movements = data.movements();
 
@@ -904,7 +906,7 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-44 cancelling before any step restores stock once and closes the Fulfillment")
     void be04_44_cancelBeforePreparing() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 2);
+        long order = data.codDelivery(WH_HCM, SERUM, 2);
         long fulfillment = data.onlyFulfillment(order);
         long movements = data.movements();
 
@@ -926,10 +928,10 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-68 the customer cannot cancel an Order that waits for an administrator (NEEDS_ATTENTION)")
     void be04_68_cancelNeedsAttentionIsRefused() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 2);
+        long order = data.codDelivery(WH_HCM, SERUM, 2);
         long fulfillment = data.onlyFulfillment(order);
-        driveDeliveryTo(STAFF_THUDUC, fulfillment, FulfillmentAction.SHIP);
-        act(STAFF_THUDUC, fulfillment, FulfillmentAction.FAIL_DELIVERY, "Khách không nhận hàng");
+        driveDeliveryTo(STAFF_WH, fulfillment, FulfillmentAction.SHIP);
+        act(STAFF_WH, fulfillment, FulfillmentAction.FAIL_DELIVERY, "Khách không nhận hàng");
         Map<Long, List<Integer>> stock = data.stockSnapshot();
         long movements = data.movements();
 
@@ -950,60 +952,66 @@ class FulfillmentOperationsDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-45 queue filters by status and type and lists open work before finished work")
     void be04_45_queueFilters() {
-        long deliveryOrder = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long deliveryOrder = data.codDelivery(WH_HCM, SERUM, 1);
         long pickupOrder = data.payAtStorePickup("OS-THUDUC", SHAMPOO, 1);
         long delivery = data.onlyFulfillment(deliveryOrder);
         long pickup = data.onlyFulfillment(pickupOrder);
-        driveDeliveryTo(STAFF_THUDUC, delivery, FulfillmentAction.COMPLETE_DELIVERY);
+        driveDeliveryTo(STAFF_WH, delivery, FulfillmentAction.COMPLETE_DELIVERY);
 
-        List<Long> deliveryOnly = queue(STAFF_THUDUC, new FulfillmentQueueFilter(null, null,
+        List<Long> deliveryOnly = queue(STAFF_WH, new FulfillmentQueueFilter(null, null,
                 FulfillmentType.DELIVERY, null, null, null, false)).stream()
                 .map(FulfillmentQueueItemResponse::fulfillmentId).toList();
         List<Long> pickupOnly = queue(STAFF_THUDUC, new FulfillmentQueueFilter(null, null,
                 FulfillmentType.STORE_PICKUP, null, null, null, true)).stream()
                 .map(FulfillmentQueueItemResponse::fulfillmentId).toList();
-        List<Long> completed = queue(STAFF_THUDUC, new FulfillmentQueueFilter(null,
+        List<Long> completed = queue(STAFF_WH, new FulfillmentQueueFilter(null,
                 OrderFulfillmentStatus.COMPLETED, null, null, null, null, false)).stream()
                 .map(FulfillmentQueueItemResponse::fulfillmentId).toList();
-        List<Long> open = queue(STAFF_THUDUC, FulfillmentQueueFilter.openWork()).stream()
+        List<Long> openWh = queue(STAFF_WH, FulfillmentQueueFilter.openWork()).stream()
+                .map(FulfillmentQueueItemResponse::fulfillmentId).toList();
+        List<Long> openTd = queue(STAFF_THUDUC, FulfillmentQueueFilter.openWork()).stream()
                 .map(FulfillmentQueueItemResponse::fulfillmentId).toList();
 
         assertThat(deliveryOnly).contains(delivery).doesNotContain(pickup);
         assertThat(pickupOnly).contains(pickup).doesNotContain(delivery);
         assertThat(completed).contains(delivery);
-        assertThat(open).contains(pickup).doesNotContain(delivery);
+        assertThat(openWh).doesNotContain(delivery);
+        assertThat(openTd).contains(pickup);
     }
 
     @Test
     @DisplayName("BE04-46 the dashboard counts Fulfillments per assigned Store from SQL")
     void be04_46_dashboardCounts() {
-        StaffStoreDashboardResponse before = dashboard(STAFF_THUDUC, "OS-THUDUC");
+        StaffStoreDashboardResponse beforeTd = dashboard(STAFF_THUDUC, "OS-THUDUC");
+        StaffStoreDashboardResponse beforeWh = dashboard(STAFF_WH, WH_HCM);
         long pickup = data.onlyFulfillment(data.payAtStorePickup("OS-THUDUC", SERUM, 1));
-        long delivery = data.onlyFulfillment(data.codDelivery("OS-THUDUC", SHAMPOO, 1));
+        long delivery = data.onlyFulfillment(data.codDelivery(WH_HCM, SHAMPOO, 1));
 
-        StaffStoreDashboardResponse created = dashboard(STAFF_THUDUC, "OS-THUDUC");
-        assertThat(created.openFulfillmentCount()).isEqualTo(before.openFulfillmentCount() + 2);
+        assertThat(dashboard(STAFF_THUDUC, "OS-THUDUC").openFulfillmentCount())
+                .isEqualTo(beforeTd.openFulfillmentCount() + 1);
+        assertThat(dashboard(STAFF_WH, WH_HCM).openFulfillmentCount())
+                .isEqualTo(beforeWh.openFulfillmentCount() + 1);
 
         act(STAFF_THUDUC, pickup, FulfillmentAction.PREPARE);
         act(STAFF_THUDUC, pickup, FulfillmentAction.MARK_READY);
-        driveDeliveryTo(STAFF_THUDUC, delivery, FulfillmentAction.SHIP);
+        driveDeliveryTo(STAFF_WH, delivery, FulfillmentAction.SHIP);
 
-        StaffStoreDashboardResponse working = dashboard(STAFF_THUDUC, "OS-THUDUC");
-        assertThat(working.waitingPickupCount()).isEqualTo(before.waitingPickupCount() + 1);
-        assertThat(working.shippingCount()).isEqualTo(before.shippingCount() + 1);
-        assertThat(working.openFulfillmentCount()).isEqualTo(before.openFulfillmentCount() + 2);
+        StaffStoreDashboardResponse workingTd = dashboard(STAFF_THUDUC, "OS-THUDUC");
+        StaffStoreDashboardResponse workingWh = dashboard(STAFF_WH, WH_HCM);
+        assertThat(workingTd.waitingPickupCount()).isEqualTo(beforeTd.waitingPickupCount() + 1);
+        assertThat(workingWh.shippingCount()).isEqualTo(beforeWh.shippingCount() + 1);
 
-        act(STAFF_THUDUC, delivery, FulfillmentAction.FAIL_DELIVERY, "Khách từ chối nhận hàng");
-        StaffStoreDashboardResponse failed = dashboard(STAFF_THUDUC, "OS-THUDUC");
-        assertThat(failed.failedCount()).isEqualTo(before.failedCount() + 1);
-        assertThat(failed.shippingCount()).isEqualTo(before.shippingCount());
+        act(STAFF_WH, delivery, FulfillmentAction.FAIL_DELIVERY, "Khách từ chối nhận hàng");
+        StaffStoreDashboardResponse failedWh = dashboard(STAFF_WH, WH_HCM);
+        assertThat(failedWh.failedCount()).isEqualTo(beforeWh.failedCount() + 1);
+        assertThat(failedWh.shippingCount()).isEqualTo(beforeWh.shippingCount());
     }
 
     @Test
     @DisplayName("BE04-47 the dashboard of one Store ignores another Store's Fulfillments")
     void be04_47_dashboardIsScoped() {
         StaffStoreDashboardResponse before = dashboard(STAFF_GOVAP, "OS-GOVAP");
-        data.codDelivery("OS-THUDUC", SERUM, 1);
+        data.codDelivery(WH_HCM, SERUM, 1);
 
         assertThat(dashboard(STAFF_GOVAP, "OS-GOVAP").openFulfillmentCount()).isEqualTo(before.openFulfillmentCount());
         assertThat(data.asStaff(STAFF_GOVAP, () -> operations.getDashboard()).stores()).hasSize(1);

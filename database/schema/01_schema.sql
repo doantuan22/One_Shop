@@ -82,6 +82,8 @@ CREATE TABLE IF NOT EXISTS stores (
     area             VARCHAR(100) NOT NULL,
     phone            VARCHAR(20)  NULL,
     opening_hours    VARCHAR(200) NULL,
+    store_type       VARCHAR(20)  NOT NULL DEFAULT 'RETAIL_STORE',
+    shipping_region  VARCHAR(30)  NULL,
     delivery_enabled TINYINT(1)   NOT NULL DEFAULT 1,
     pickup_enabled   TINYINT(1)   NOT NULL DEFAULT 1,
     status           VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE',
@@ -89,6 +91,8 @@ CREATE TABLE IF NOT EXISTS stores (
     updated_at       DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     CONSTRAINT PK_stores PRIMARY KEY (store_id),
     CONSTRAINT UQ_stores_code UNIQUE (code),
+    CONSTRAINT CK_stores_store_type CHECK (store_type IN ('WAREHOUSE', 'RETAIL_STORE')),
+    CONSTRAINT CK_stores_warehouse_flags CHECK (store_type <> 'WAREHOUSE' OR (pickup_enabled = 0 AND delivery_enabled = 1)),
     CONSTRAINT CK_stores_status CHECK (status IN ('ACTIVE', 'INACTIVE'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 

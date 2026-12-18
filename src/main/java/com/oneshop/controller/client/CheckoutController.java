@@ -62,7 +62,7 @@ public class CheckoutController {
                        Principal principal, Model model, HttpServletResponse response) {
         PlaceOrderRequest edited = receiverName == null && receiverPhone == null ? null
                 : new PlaceOrderRequest(cartItemIds, fulfillmentType, paymentMethod, receiverName, receiverPhone,
-                shippingAddress, pickupStoreId, false, null, null, promotionCode);
+                shippingAddress, pickupStoreId, null, null, promotionCode);
         return checkoutPage(principal, model, response, cartItemIds, fulfillmentType, paymentMethod, pickupStoreId,
                 shippingAddress, promotionCode, edited, null, null);
     }

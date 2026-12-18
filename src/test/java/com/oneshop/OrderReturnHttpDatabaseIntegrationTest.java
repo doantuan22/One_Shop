@@ -123,7 +123,7 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         var detail = getAs(ADMIN, "/admin/returns/" + id);
         assertThat(detail.body()).contains("id=\"return-approve\"", "id=\"return-reject\"", "Sản phẩm bị lỗi khi mở hộp");
         assertThat(getAs(ADMIN, "/admin/orders/" + order).body()).contains("id=\"order-return-link\"");
-        assertThat(getAs(STAFF_THUDUC, "/staff/returns").body()).doesNotContain("data-return-item=");
+        assertThat(getAs(STAFF_WH, "/staff/returns").body()).doesNotContain("data-return-item=");
 
         var approved = postAs(ADMIN, "/admin/returns/" + id + "/approve", "", true);
         assertThat(location(approved)).endsWith("/admin/returns/" + id + "?result=approved");
@@ -131,17 +131,17 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         var paid = getAs(ALICE, "/orders/" + order);
         assertThat(paid.body()).contains("data-return-status=\"APPROVED\"", "hoàn", "Hoàn tiền hàng trả lại");
 
-        var work = getAs(STAFF_THUDUC, "/staff/returns");
+        var work = getAs(STAFF_WH, "/staff/returns");
         assertThat(work.statusCode()).isEqualTo(200);
         assertThat(work.body()).contains("Nhập lại kho", "Xử lý (không nhập kho)", "Sản phẩm bị lỗi khi mở hộp");
         long item = jdbc.queryForObject("select return_item_id from order_return_items where return_id = ?", Long.class, id);
-        var restocked = postAs(STAFF_THUDUC, "/staff/returns/items/" + item + "/restock", "note=" + enc("Còn nguyên seal"), true);
+        var restocked = postAs(STAFF_WH, "/staff/returns/items/" + item + "/restock", "note=" + enc("Còn nguyên seal"), true);
         assertThat(location(restocked)).endsWith("/staff/returns?result=restocked");
         assertThat(jdbc.queryForObject("select quantity from store_products where store_product_id = ?", Integer.class, storeProduct))
                 .isEqualTo(stock + jdbc.queryForObject("select quantity from order_items where order_id = ?", Integer.class, order));
         assertThat(jdbc.queryForObject("select status from order_returns where return_id = ?", String.class, id)).isEqualTo("COMPLETED");
-        assertThat(getAs(STAFF_THUDUC, "/staff/returns?result=restocked").body()).contains("Đã nhập lại kho");
-        assertThat(location(postAs(STAFF_THUDUC, "/staff/returns/items/" + item + "/restock", "", true)))
+        assertThat(getAs(STAFF_WH, "/staff/returns?result=restocked").body()).contains("Đã nhập lại kho");
+        assertThat(location(postAs(STAFF_WH, "/staff/returns/items/" + item + "/restock", "", true)))
                 .endsWith("refused:RETURN_ALREADY_HANDLED");
         assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
     }

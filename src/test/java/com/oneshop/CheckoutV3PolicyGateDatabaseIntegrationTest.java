@@ -84,7 +84,7 @@ class CheckoutV3PolicyGateDatabaseIntegrationTest {
 
     private static PlaceOrderRequest request(List<Long> ids, FulfillmentType type, PaymentMethod method, Long store) {
         return new PlaceOrderRequest(ids, type, method, "Người Nhận", "0912345678",
-                type == FulfillmentType.DELIVERY ? ADDRESS : null, store, false, null, null);
+                type == FulfillmentType.DELIVERY ? ADDRESS : null, store, null, null);
     }
 
     @Test

@@ -70,30 +70,26 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
     }
 
     private CheckoutPreviewResponse preview(FulfillmentType type, PaymentMethod method, boolean deliveryAvailable,
-                                            boolean onlineEnabled, boolean twoStores) {
+                                            boolean onlineEnabled) {
         AllocationPlanResponse plan = null;
-        int orders = 1;
-        boolean split = false;
+        int orders = 0;
         if (deliveryAvailable) {
-            List<AllocationPlanResponse.Part> parts = twoStores
-                    ? List.of(new AllocationPlanResponse.Part(1L, "OneShop Thủ Đức", "101 Võ Văn Ngân",
-                                    new BigDecimal("258000"), List.of(new AllocationPlanResponse.Line(3L,
-                                    "Cocoon Serum Bí Đao 30ml", 2, new BigDecimal("129000"), new BigDecimal("258000")))),
-                            new AllocationPlanResponse.Part(2L, "OneShop Gò Vấp", "202 Quang Trung",
-                                    new BigDecimal("95000"), List.of(new AllocationPlanResponse.Line(5L,
-                                    "Cocoon Dầu Gội", 1, new BigDecimal("95000"), new BigDecimal("95000")))))
-                    : List.of(new AllocationPlanResponse.Part(1L, "OneShop Thủ Đức", "101 Võ Văn Ngân",
-                            new BigDecimal("353000"), List.of()));
-            plan = new AllocationPlanResponse("abc123def456", parts.size(), new BigDecimal("353000"), parts);
-            split = method == PaymentMethod.COD && type == FulfillmentType.DELIVERY && twoStores;
-            orders = split ? parts.size() : 1;
+            List<AllocationPlanResponse.Part> parts = List.of(
+                    new AllocationPlanResponse.Part(7L, "Kho Tổng TP.HCM", "Lô E2, Khu Công Nghệ Cao, TP. Thủ Đức",
+                            new BigDecimal("353000"), List.of(
+                                    new AllocationPlanResponse.Line(3L, "Cocoon Serum Bí Đao 30ml", 2,
+                                            new BigDecimal("129000"), new BigDecimal("258000")),
+                                    new AllocationPlanResponse.Line(5L, "Cocoon Dầu Gội", 1,
+                                            new BigDecimal("95000"), new BigDecimal("95000")))));
+            plan = new AllocationPlanResponse("abc123def456", 1, new BigDecimal("353000"), parts);
+            orders = 1;
         }
         return new CheckoutPreviewResponse(selection, "Khách Hàng", "0911111111", "12 Võ Văn Ngân", type, method, null,
                 onlineEnabled, deliveryAvailable,
                 deliveryAvailable ? null : "Giao hàng tận nơi tạm thời chưa mở: quy tắc vùng phục vụ chưa được phê duyệt.",
                 List.of(new PickupStoreOption(1L, "OneShop Thủ Đức", "101 Võ Văn Ngân")), plan,
                 plan == null ? "Giao hàng tận nơi tạm thời chưa mở." : null,
-                new BigDecimal("0"), orders, plan == null ? null : new BigDecimal("353000"), split, 15);
+                new BigDecimal("0"), orders, plan == null ? null : new BigDecimal("353000"), 15);
     }
 
     private String cookieOf(String email, RoleName role) {
@@ -130,43 +126,42 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
     // ------------------------------------------------------------------ the page
 
     @Test
-    void checkoutPageHasNoStoreGroupsAndShowsOneOrderWithItsFulfillments() throws Exception {
+    void checkoutPageHasNoStoreGroupsAndShowsSingleSourceOrderWithOneFulfillment() throws Exception {
         when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
-                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.ONLINE, true, true, true));
+                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.ONLINE, true, true));
 
         String html = get("/checkout?cartItemIds=11&cartItemIds=12&fulfillmentType=DELIVERY&paymentMethod=ONLINE",
                 "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).body();
 
         assertThat(html).contains("name=\"cartItemIds\" value=\"11\"", "name=\"cartItemIds\" value=\"12\"",
                 "value=\"Khách Hàng\"", "value=\"0911111111\"", "12 Võ Văn Ngân", "353.000 ₫", "Xác nhận đặt hàng",
-                "một đơn hàng duy nhất", "OneShop Thủ Đức", "OneShop Gò Vấp",
+                "Kho Tổng TP.HCM",
                 "name=\"planSignature\" value=\"abc123def456\"", "name=\"expectedTotal\" value=\"353000\"");
-        // no per-Store form block, no Store choice for DELIVERY
-        assertThat(html).doesNotContain("os-checkout-group", "groups[0]", "name=\"storeId\"");
-        // one order in the summary although two Stores supply it, and the 15 minute rule is stated
+        assertThat(html).doesNotContain("os-checkout-group", "groups[0]", "name=\"storeId\"", "id=\"cod-split\"",
+                "name=\"splitCodConsent\"", "id=\"split-note\"");
         assertThat(html).containsPattern("id=\"order-count\"[^>]*>1<");
-        assertThat(html).containsPattern("id=\"fulfillment-count\"[^>]*>2<");
+        assertThat(html).containsPattern("id=\"fulfillment-count\"[^>]*>1<");
         assertThat(html).contains("id=\"online-deadline\"");
-        assertThat(html).doesNotContain("id=\"cod-split\"");
         verify(checkoutService).preview(CUSTOMER, List.of(11L, 12L), FulfillmentType.DELIVERY, PaymentMethod.ONLINE,
                 null, null, null);
     }
 
     @Test
-    void codFromSeveralStoresAsksForExplicitSplitConsent() throws Exception {
+    void codDeliveryShowsOneOrderAndNoSplitConsent() throws Exception {
         when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
-                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true, true));
+                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true));
 
         String html = get("/checkout?cartItemIds=11&cartItemIds=12", "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).body();
 
-        assertThat(html).contains("id=\"cod-split\"", "name=\"splitCodConsent\"", "đơn hàng độc lập");
-        assertThat(html).containsPattern("id=\"order-count\"[^>]*>2<");
+        assertThat(html).doesNotContain("id=\"cod-split\"", "name=\"splitCodConsent\"", "đơn hàng độc lập");
+        assertThat(html).containsPattern("id=\"order-count\"[^>]*>1<");
+        assertThat(html).containsPattern("id=\"fulfillment-count\"[^>]*>1<");
     }
 
     @Test
     void closedFlowsAreShownAsClosedNotHidden() throws Exception {
         when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
-                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, false, false, false));
+                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, false, false));
 
         String html = get("/checkout?cartItemIds=11", "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).body();
 
@@ -191,7 +186,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
 
         // a browser trying to smuggle a user, a price, a total, a Store and a payment result
         HttpResponse<String> response = postAs(cookieOf(CUSTOMER, RoleName.CUSTOMER),
-                delivery() + "&planSignature=abc123def456&expectedTotal=353000&splitCodConsent=true"
+                delivery() + "&planSignature=abc123def456&expectedTotal=353000"
                         + "&userId=99&totalAmount=1&unitPrice=1&storeId=4&storeProductId=9&paymentStatus=PAID&orderStatus=CONFIRMED");
 
         assertThat(response.statusCode()).isEqualTo(302);
@@ -199,7 +194,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
         ArgumentCaptor<PlaceOrderRequest> request = ArgumentCaptor.forClass(PlaceOrderRequest.class);
         verify(checkoutService).placeOrder(eq(CUSTOMER), request.capture());
         assertThat(request.getValue()).isEqualTo(new PlaceOrderRequest(List.of(11L, 12L), FulfillmentType.DELIVERY,
-                PaymentMethod.COD, "Phạm Thu Hà", "0911111111", "12 Võ Văn Ngân", null, true, "abc123def456",
+                PaymentMethod.COD, "Phạm Thu Hà", "0911111111", "12 Võ Văn Ngân", null, "abc123def456",
                 new BigDecimal("353000")));
     }
 
@@ -223,7 +218,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aRefusalShowsTheCheckoutPageAgainWithTheReasonAndTheChoicesMade() throws Exception {
         when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
-                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true, true));
+                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true));
         when(checkoutService.placeOrder(eq(CUSTOMER), any(PlaceOrderRequest.class)))
                 .thenThrow(new CheckoutConflictException(CheckoutConflictException.CODE_PLAN_CHANGED,
                         "Nguồn hàng của đơn đã thay đổi so với lúc bạn xem."));
@@ -253,7 +248,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
     @Test
     void aLockConflictIsReportedAsBusyNotAsAnError() throws Exception {
         when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
-                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true, false));
+                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true));
         when(checkoutService.placeOrder(eq(CUSTOMER), any(PlaceOrderRequest.class)))
                 .thenThrow(new CannotAcquireLockException("deadlock victim"));
 
@@ -267,7 +262,7 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
     @Test
     void invalidFormValuesNeverReachTheService() throws Exception {
         when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
-                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true, false));
+                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true));
         String jwt = cookieOf(CUSTOMER, RoleName.CUSTOMER);
 
         for (String body : List.of(

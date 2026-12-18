@@ -726,6 +726,9 @@
                 <p class="small text-secondary mt-2 mb-0 text-center" id="checkout-hint" th:if="${cart.hasSelectableItems()}">
                     Vui lòng chọn ít nhất 1 sản phẩm để thanh toán.
                 </p>
+                <p class="small text-secondary mt-2 mb-0 text-center" id="single-source-note">
+                    Mỗi đơn hàng được xuất trọn vẹn từ một nguồn hàng (kho tổng khi giao hàng hoặc một chi nhánh khi nhận tại cửa hàng).
+                </p>
 
                 <div class="text-center mt-3 pt-3 border-top">
                     <a class="btn-back-catalog" th:href="@{/products}">

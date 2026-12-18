@@ -33,8 +33,8 @@ class CheckoutHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
     }
 
     @Test
-    void aStoreThatDoesNotDeliverOffersPickupOnly() throws Exception {
-        long l=selected(6,1);jdbc.update("update stores set delivery_enabled=0 where store_id=?",data.storeId("OS-THUDUC"));var p=checkout.preview(ALICE,List.of(l),FulfillmentType.DELIVERY,PaymentMethod.COD,null,ADDRESS);assertThat(p.plan()).isNull();var before=checkoutState();assertThat(postAs(ALICE,"/checkout",checkoutForm(l,FulfillmentType.DELIVERY,PaymentMethod.COD,null),true).statusCode()).isEqualTo(400);assertThat(checkoutState()).isEqualTo(before);assertThat(getAs(ALICE,"/checkout?cartItemIds="+l+"&fulfillmentType=STORE_PICKUP&paymentMethod=PAY_AT_STORE&pickupStoreId=1").statusCode()).isEqualTo(200);
+    void anInactiveWarehouseRefusesDeliveryWhileRetailOffersPickupOnly() throws Exception {
+        long l=selected(6,1);data.stockAt(SERUM,"OS-THUDUC",6);jdbc.update("update stores set status='INACTIVE' where store_id=?",data.storeId(WH_HCM));var p=checkout.preview(ALICE,List.of(l),FulfillmentType.DELIVERY,PaymentMethod.COD,null,ADDRESS);assertThat(p.plan()).isNull();var before=checkoutState();assertThat(postAs(ALICE,"/checkout",checkoutForm(l,FulfillmentType.DELIVERY,PaymentMethod.COD,null),true).statusCode()).isEqualTo(400);assertThat(checkoutState()).isEqualTo(before);assertThat(getAs(ALICE,"/checkout?cartItemIds="+l+"&fulfillmentType=STORE_PICKUP&paymentMethod=PAY_AT_STORE&pickupStoreId=1").statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -43,8 +43,8 @@ class CheckoutHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
     }
 
     @Test
-    void tc06_tc08_checkoutOfThreeStoresThroughTheFormWithTamperedPrices() throws Exception {
-        data.isolate(SERUM,"OS-THUDUC",2);data.stockAt(SERUM,"OS-GOVAP",2);long l=line(ALICE,SERUM,4,true);var p=checkout.preview(ALICE,List.of(l),FulfillmentType.DELIVERY,PaymentMethod.COD,null,ADDRESS);var before=checkoutState();String form=checkoutForm(l,FulfillmentType.DELIVERY,PaymentMethod.COD,null);assertThat(postAs(ALICE,"/checkout",form,true).statusCode()).isEqualTo(400);assertThat(checkoutState()).isEqualTo(before);var r=postAs(ALICE,"/checkout",form+"&splitCodConsent=true&planSignature="+p.plan().signature()+"&expectedTotal="+p.grandTotal()+"&price=1&totalAmount=1&storeId=99&userId="+userId(BOB),true);assertThat(r.statusCode()).isEqualTo(302);long checkoutId=Long.parseLong(java.net.URI.create(r.headers().firstValue("Location").orElseThrow()).getPath().substring("/checkout/".length()));var result=checkout.getCheckout(ALICE,checkoutId);assertThat(result.orders()).hasSize(2);assertThat(result.totalAmount()).isEqualByComparingTo(p.grandTotal());assertThat(getAs(ALICE,"/checkout/"+checkoutId).statusCode()).isEqualTo(200);
+    void tc06_tc08_checkoutThroughTheFormWithTamperedPricesPlacesSingleWarehouseOrder() throws Exception {
+        data.isolate(SERUM,WH_HCM,10);long l=line(ALICE,SERUM,4,true);var p=checkout.preview(ALICE,List.of(l),FulfillmentType.DELIVERY,PaymentMethod.COD,null,ADDRESS);String form=checkoutForm(l,FulfillmentType.DELIVERY,PaymentMethod.COD,null);var r=postAs(ALICE,"/checkout",form+"&planSignature="+p.plan().signature()+"&expectedTotal="+p.grandTotal()+"&price=1&totalAmount=1&storeId=99&userId="+userId(BOB),true);assertThat(r.statusCode()).isEqualTo(302);long checkoutId=Long.parseLong(java.net.URI.create(r.headers().firstValue("Location").orElseThrow()).getPath().substring("/checkout/".length()));var result=checkout.getCheckout(ALICE,checkoutId);assertThat(result.orders()).hasSize(1);assertThat(result.orders().getFirst().fulfillments()).hasSize(1);assertThat(result.orders().getFirst().storeId()).isEqualTo(data.storeId(WH_HCM));assertThat(result.totalAmount()).isEqualByComparingTo(p.grandTotal());assertThat(getAs(ALICE,"/checkout/"+checkoutId).statusCode()).isEqualTo(200);
     }
 
     @Test

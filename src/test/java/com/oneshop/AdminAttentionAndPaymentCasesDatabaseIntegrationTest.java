@@ -203,7 +203,7 @@ class AdminAttentionAndPaymentCasesDatabaseIntegrationTest {
         simulate(online, SimulatedResult.UNKNOWN);
         data.ageOrder(online, 31);
         timeouts.scan();
-        long cod = data.codDelivery("OS-THUDUC", TONER, 1);
+        long cod = data.codDelivery("WH-HCM", TONER, 1);
         data.setOrderStatus(cod, "NEEDS_ATTENTION"); // a Fulfillment FAILED: the exception is not a payment case
 
         assertThat(data.orderStatus(online)).isEqualTo("NEEDS_ATTENTION");
@@ -258,7 +258,7 @@ class AdminAttentionAndPaymentCasesDatabaseIntegrationTest {
     @DisplayName("ADM-06 Orders Staff are handling normally never count as needing an Admin")
     void normalStaffWorkIsNotAdminWork() {
         long attentionBefore = attention();
-        long cod = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long cod = data.codDelivery("WH-HCM", SERUM, 1);
         long pickup = data.payAtStorePickup("OS-THUDUC", TONER, 1);
         int applied = 0;
         for (String status : List.of("CONFIRMED", "PROCESSING", "PREPARING", "PACKED", "SHIPPING", "READY_FOR_PICKUP",
@@ -321,7 +321,7 @@ class AdminAttentionAndPaymentCasesDatabaseIntegrationTest {
         data.ageOrder(data.onlinePickup("OS-THUDUC", SERUM, 1), 20);
         long split = data.onlineTwoStores("OS-THUDUC", TONER, "OS-GOVAP", SERUM);
         data.ageOrder(split, 20); // one ONLINE Order supplied by two Stores
-        long cod = data.codDelivery("OS-THUDUC", "VASELINE-LIP-ORIG-48", 1);
+        long cod = data.codDelivery("WH-HCM", "VASELINE-LIP-ORIG-48", 1);
         data.setOrderStatus(cod, "NEEDS_ATTENTION");
 
         long consoleAttention = counts().get("attention");

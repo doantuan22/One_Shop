@@ -65,19 +65,20 @@ public abstract class V3RegressionTestSupport extends ReviewV3TestSupport {
         if(type==FulfillmentType.STORE_PICKUP) id=method==PaymentMethod.ONLINE
                 ?data.onlinePickup("OS-THUDUC",SERUM,1):data.payAtStorePickup("OS-THUDUC",SERUM,1);
         else if(method==PaymentMethod.ONLINE) {
-            data.isolate(SERUM,"OS-THUDUC",21); long line=line(ALICE,SERUM,1,true);
-            id=checkout.placeOrder(ALICE,request(List.of(line),type,method,null,false,null,null)).orders().getFirst().orderId();
-        } else id=data.codDelivery("OS-THUDUC",SERUM,1);
+            data.isolate(SERUM,WH_HCM,21); long line=line(ALICE,SERUM,1,true);
+            id=checkout.placeOrder(ALICE,request(List.of(line),type,method,null,null,null)).orders().getFirst().orderId();
+        } else id=data.codDelivery(WH_HCM,SERUM,1);
         if(pay && method==PaymentMethod.ONLINE) settle(id,true);
         return id;
     }
     long cod(){return single(FulfillmentType.DELIVERY,PaymentMethod.COD,false);}
-    protected long selected(int stock,int quantity){data.isolate(SERUM,"OS-THUDUC",stock);return line(ALICE,SERUM,quantity,true);}
-    protected CheckoutResultResponse place(List<Long> ids){return checkout.placeOrder(ALICE,request(ids,FulfillmentType.DELIVERY,PaymentMethod.COD,null,false,null,null));}
-    CheckoutResultResponse splitCod(){
-        data.isolate(SERUM,"OS-THUDUC",2);data.stockAt(SERUM,"OS-GOVAP",2);long l=line(ALICE,SERUM,4,true);
-        var p=checkout.preview(ALICE,List.of(l),FulfillmentType.DELIVERY,PaymentMethod.COD,null,ADDRESS);
-        return checkout.placeOrder(ALICE,request(List.of(l),FulfillmentType.DELIVERY,PaymentMethod.COD,null,true,p.plan().signature(),p.grandTotal()));
+    protected long selected(int stock,int quantity){data.isolate(SERUM,WH_HCM,stock);return line(ALICE,SERUM,quantity,true);}
+    protected CheckoutResultResponse place(List<Long> ids){return checkout.placeOrder(ALICE,request(ids,FulfillmentType.DELIVERY,PaymentMethod.COD,null,null,null));}
+    CheckoutResultResponse singleSourceMultiSkuCod(){
+        data.isolate(SERUM,WH_HCM,10);data.isolate(SHAMPOO,WH_HCM,10);
+        long first=line(ALICE,SERUM,1,true);long second=line(ALICE,SHAMPOO,1,false);
+        var p=checkout.preview(ALICE,List.of(first,second),FulfillmentType.DELIVERY,PaymentMethod.COD,null,ADDRESS);
+        return checkout.placeOrder(ALICE,request(List.of(first,second),FulfillmentType.DELIVERY,PaymentMethod.COD,null,p.plan().signature(),p.grandTotal()));
     }
     Map<String,List<Map<String,Object>>> checkoutState(){
         Map<String,List<Map<String,Object>>> s=new LinkedHashMap<>();
@@ -94,14 +95,21 @@ public abstract class V3RegressionTestSupport extends ReviewV3TestSupport {
         return cartItems.findByCartIdOrderByIdAsc(cartRepository.findByUserEmail(email).orElseThrow().getId()).stream()
                 .filter(i->i.getProduct().getSku().equals(sku)).findFirst().orElseThrow().getId();
     }
-    PlaceOrderRequest request(List<Long> lines,FulfillmentType type,PaymentMethod method,Long pickup,boolean consent,String signature,BigDecimal total){
-        return new PlaceOrderRequest(lines,type,method,"Người Nhận","0912345678",type==FulfillmentType.DELIVERY?ADDRESS:null,pickup,consent,signature,total);
+    PlaceOrderRequest request(List<Long> lines,FulfillmentType type,PaymentMethod method,Long pickup,String signature,BigDecimal total){
+        return new PlaceOrderRequest(lines,type,method,"Người Nhận","0912345678",type==FulfillmentType.DELIVERY?ADDRESS:null,pickup,signature,total);
+    }
+    PlaceOrderRequest request(List<Long> lines,FulfillmentType type,PaymentMethod method,Long pickup,boolean ignoredConsent,String signature,BigDecimal total){
+        return request(lines,type,method,pickup,signature,total);
     }
     void settle(long id,boolean success){customer(ALICE,()->payment.simulate(ALICE,id,data.attemptId(id),success?
             PaymentReconciliationService.SimulatedResult.SUCCESS:PaymentReconciliationService.SimulatedResult.FAILED));}
     void cancel(long id){customer(ALICE,()->{customers.cancelOrder(ALICE,id);return null;});}
+    String staffForOrder(long orderId) {return staffForPart(part(orderId));}
+    String staffForPart(long fulfillmentId) {
+        return jdbc.queryForObject("select u.email from order_fulfillments f join staff_store_assignments a on a.store_id=f.store_id join users u on u.user_id=a.user_id where f.fulfillment_id=? order by case when a.status='ACTIVE' then 0 else 1 end, a.assignment_id limit 1", String.class, fulfillmentId);
+    }
     void act(long id,FulfillmentAction action){act(id,action,null);}
-    void act(long id,FulfillmentAction action,String input){data.asStaff(STAFF_THUDUC,()->staff.perform(part(id),action,input));}
+    void act(long id,FulfillmentAction action,String input){data.asStaff(staffForPart(part(id)),()->staff.perform(part(id),action,input));}
     FulfillmentAction deliveryAction(DeliveryAction a){return switch(a){case PREPARE->FulfillmentAction.PREPARE;case PACK->FulfillmentAction.PACK;case SHIP->FulfillmentAction.SHIP;case COMPLETE->FulfillmentAction.COMPLETE_DELIVERY;};}
     FulfillmentAction pickupAction(PickupAction a){return switch(a){case PREPARE->FulfillmentAction.PREPARE;case READY->FulfillmentAction.MARK_READY;case COMPLETE->FulfillmentAction.COMPLETE_PICKUP;};}
     void toStage(long id,OrderFulfillmentStatus stage){
@@ -123,12 +131,12 @@ public abstract class V3RegressionTestSupport extends ReviewV3TestSupport {
     }
     void unchanged(long id,Runnable action,Class<? extends Throwable> error){var before=state(id);assertThatThrownBy(action::run).isInstanceOf(error);assertThat(state(id)).isEqualTo(before);}
     void lifecycle(FulfillmentType type,PaymentMethod method,boolean overHttp,boolean rename) throws Exception{
-        long id=single(type,method,true);var before=state(id);String oldName=before.get("order_items").getFirst().get("product_name").toString();
+        long id=single(type,method,true);String actor=staffForOrder(id);var before=state(id);String oldName=before.get("order_items").getFirst().get("product_name").toString();
         if(rename)jdbc.update("update products set name='Đổi tên sau mua',price=price+12345,original_price=null where product_id=?",data.productId(SERUM));
         List<FulfillmentAction> actions=type==FulfillmentType.DELIVERY?List.of(FulfillmentAction.PREPARE,FulfillmentAction.PACK,FulfillmentAction.SHIP,FulfillmentAction.COMPLETE_DELIVERY)
                 :List.of(FulfillmentAction.PREPARE,FulfillmentAction.MARK_READY,FulfillmentAction.COMPLETE_PICKUP);
         for(var a:actions){String input=a==FulfillmentAction.COMPLETE_PICKUP?data.pickupCode(part(id)):null;
-            if(overHttp)assertThat(postAs(STAFF_THUDUC,"/staff/fulfillments/"+part(id)+"/"+a.getPath(),"pickupCode="+enc(input)+"&orderStatus=CANCELLED&paymentStatus=PAID&storeId=2",true).statusCode()).isEqualTo(302);
+            if(overHttp)assertThat(postAs(actor,"/staff/fulfillments/"+part(id)+"/"+a.getPath(),"pickupCode="+enc(input)+"&orderStatus=CANCELLED&paymentStatus=PAID&storeId=2",true).statusCode()).isEqualTo(302);
             else act(id,a,input);
             assertThat(data.fulfillmentStatus(part(id))).isEqualTo(a.getTo().name());
             assertThat(state(id).get("stock")).isEqualTo(before.get("stock"));assertThat(state(id).get("movements")).isEqualTo(before.get("movements"));
@@ -136,10 +144,10 @@ public abstract class V3RegressionTestSupport extends ReviewV3TestSupport {
             assertThat(data.successfulPayments(id)).isEqualTo(method==PaymentMethod.ONLINE||a.isCompletion()?1:0);
         }
         assertThat(data.orderStatus(id)).isEqualTo("COMPLETED");assertThat(data.paymentStatus(id)).isEqualTo("PAID");
-        var detail=data.asStaff(STAFF_THUDUC,()->staff.getFulfillment(part(id)));
+        var detail=data.asStaff(actor,()->staff.getFulfillment(part(id)));
         assertThat(detail.items()).extracting(OrderItemResponse::productName).contains(oldName);
         assertThat(detail.statusHistory()).hasSize(actions.size()+1);
-        assertThat(count("select count(*) from order_fulfillment_status_history where fulfillment_id=? and changed_by_user_id=?",part(id),userId(STAFF_THUDUC))).isEqualTo(actions.size());
+        assertThat(count("select count(*) from order_fulfillment_status_history where fulfillment_id=? and changed_by_user_id=?",part(id),userId(actor))).isEqualTo(actions.size());
     }
     void inject(String point){
         org.mockito.stubbing.Answer<Object> fault=i->{entityManager.persist(i.getArgument(0)); entityManager.flush(); throw new IllegalStateException("BE07 injected "+point);};
@@ -168,9 +176,9 @@ public abstract class V3RegressionTestSupport extends ReviewV3TestSupport {
     }
     void raceStock(int stock,int quantity)throws Exception{
         long a=selected(stock,quantity),b=line(BOB,SERUM,quantity,true);long before=count("select count(*) from orders");
-        var outcomes=race(()->place(List.of(a)),()->checkout.placeOrder(BOB,request(List.of(b),FulfillmentType.DELIVERY,PaymentMethod.COD,null,false,null,null)));
+        var outcomes=race(()->place(List.of(a)),()->checkout.placeOrder(BOB,request(List.of(b),FulfillmentType.DELIVERY,PaymentMethod.COD,null,null,null)));
         assertThat(outcomes.stream().filter("ok"::equals).count()).isEqualTo(1);assertThat(count("select count(*) from orders")).isEqualTo(before+1);
-        assertThat(jdbc.queryForObject("select quantity from store_products where store_product_id=?",Integer.class,data.storeProduct(SERUM,"OS-THUDUC"))).isEqualTo(stock-quantity);
+        assertThat(jdbc.queryForObject("select quantity from store_products where store_product_id=?",Integer.class,data.storeProduct(SERUM,WH_HCM))).isEqualTo(stock-quantity);
         assertThat(count("select count(*) from store_products where quantity<0 or reserved_quantity<0 or reserved_quantity>quantity")).isZero();
     }
     void holdWhileIndependent(Runnable first,Runnable second)throws Exception{
@@ -188,9 +196,16 @@ public abstract class V3RegressionTestSupport extends ReviewV3TestSupport {
         assertThat(data.successfulPayments(id)).isEqualTo(method==PaymentMethod.ONLINE||action.isCompletion()?1:0);
     }
     void revoke(String what){
-        switch(what){case "STORE"->jdbc.update("update stores set status='INACTIVE' where store_id=1");
-            case "USER"->jdbc.update("update users set status='INACTIVE' where email=?",STAFF_THUDUC);
-            default->jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=?",userId(STAFF_THUDUC));}
+        revokeFor(data.storeId("OS-THUDUC"), STAFF_THUDUC, what);
+    }
+    void revokeForOrder(long orderId, String what){
+        long store=jdbc.queryForObject("select store_id from order_fulfillments where fulfillment_id=?", Long.class, part(orderId));
+        revokeFor(store, staffForOrder(orderId), what);
+    }
+    void revokeFor(long storeId, String staffEmail, String what){
+        switch(what){case "STORE"->jdbc.update("update stores set status='INACTIVE' where store_id=?", storeId);
+            case "USER"->jdbc.update("update users set status='INACTIVE' where email=?", staffEmail);
+            default->jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=?", userId(staffEmail));}
     }
     HttpResponse<String> send(String method,String path,String body,String... headers)throws Exception{
         var builder=HttpRequest.newBuilder(URI.create("http://localhost:"+port+path)).header("Accept","text/html");

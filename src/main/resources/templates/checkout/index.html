@@ -522,7 +522,7 @@
         <div>
             <h1 class="checkout-header-title">Xác nhận đơn hàng</h1>
             <p class="checkout-header-desc" id="checkout-summary">
-                Bạn đang tiến hành đặt <strong class="text-dark" th:text="${preview.selection.itemCount}">3</strong> sản phẩm. Hệ thống tự động phân bổ kho hàng tối ưu nhất cho bạn.
+                Bạn đang tiến hành đặt <strong class="text-dark" th:text="${preview.selection.itemCount}">3</strong> sản phẩm. Mỗi đơn hàng được xuất trọn vẹn từ một nguồn cung ứng duy nhất.
             </p>
         </div>
         <div class="checkout-header-pill">
@@ -531,7 +531,7 @@
                 <line x1="12" y1="8" x2="12" y2="12"/>
                 <line x1="12" y1="16" x2="12.01" y2="16"/>
             </svg>
-            <span>Tự động tối ưu chi nhánh xuất kho</span>
+            <span>1 đơn hàng &middot; 1 nguồn xuất kho</span>
         </div>
     </div>
 
@@ -784,25 +784,19 @@
                                 </svg>
                                 <span>Điều phối nguồn hàng xuất kho</span>
                             </h2>
-                            <div class="checkout-card-subtitle" th:if="${preview.plan != null and preview.orderCount == 1}">
-                                <span th:text="${preview.plan.fulfillmentCount}">2</span> phần giao thuộc <strong>một đơn hàng duy nhất</strong>
+                            <div class="checkout-card-subtitle" th:if="${preview.plan != null}">
+                                Xuất trọn vẹn từ <strong>một nguồn hàng duy nhất</strong>
                             </div>
                         </div>
-                    </div>
-
-                    <div class="p-3 text-secondary small bg-light-subtle border-bottom" id="split-note"
-                         th:if="${preview.plan != null and preview.plan.fulfillmentCount > 1 and preview.orderCount == 1}">
-                        Hệ thống tự động gom từ nhiều chi nhánh khi một nơi không đủ hàng. Bạn vẫn chỉ có <strong>1 đơn hàng duy nhất</strong> và chỉ thanh toán 1 lần phí giao hàng.
                     </div>
 
                     <div class="p-4 text-secondary small text-center" id="plan-problem" th:if="${preview.plan == null}"
                          th:text="${preview.planProblem}">Chưa có phương án</div>
 
                     <div th:if="${preview.plan != null}">
-                        <div class="plan-part-block" th:each="part, row : ${preview.plan.parts}" th:attr="data-store-id=${part.storeId}">
+                        <div class="plan-part-block" th:each="part : ${preview.plan.parts}" th:attr="data-store-id=${part.storeId}">
                             <div class="plan-part-header">
                                 <div class="d-flex align-items-center gap-2">
-                                    <span class="plan-part-badge" th:if="${preview.orderCount > 1}" th:text="'Đơn ' + ${row.count}">Đơn 1</span>
                                     <span class="fw-bold text-dark" th:text="${part.storeName}">OneShop</span>
                                 </div>
                                 <span class="small text-secondary" th:text="${part.storeAddress}">Địa chỉ</span>
@@ -821,14 +815,6 @@
                                     <div class="order-item-subtotal">
                                         <span th:replace="~{fragments/components :: price(${line.subtotal})}"></span>
                                     </div>
-                                </div>
-                            </div>
-
-                            <div class="text-end small os-order-split-amounts pt-2 text-secondary" th:if="${preview.orderCount > 1}">
-                                <div>Tiền hàng đơn này: <span class="fw-bold text-dark" th:replace="~{fragments/components :: price(${part.subtotal})}"></span></div>
-                                <div th:if="${preview.shippingFeePerOrder != null}">Phí giao hàng: <span class="fw-bold text-dark" th:replace="~{fragments/components :: price(${preview.shippingFeePerOrder})}"></span></div>
-                                <div class="fw-bold text-coral fs-6 mt-1" th:if="${preview.shippingFeePerOrder != null}">
-                                    Thanh toán khi nhận: <span th:replace="~{fragments/components :: price(${part.subtotal.add(preview.shippingFeePerOrder)})}"></span>
                                 </div>
                             </div>
                         </div>
@@ -862,7 +848,7 @@
                         </span>
                     </div>
                     <div class="summary-metric-row" th:if="${preview.shippingFeePerOrder != null}">
-                        <span th:text="${preview.orderCount > 1} ? 'Phí giao hàng (' + ${preview.orderCount} + ' đơn)' : 'Phí giao hàng'">Phí giao hàng</span>
+                        <span>Phí giao hàng</span>
                         <span class="fw-bold text-dark" id="shipping-fee">
                             <span th:replace="~{fragments/components :: price(${preview.shippingFeeTotal()})}"></span>
                         </span>
@@ -878,34 +864,10 @@
                         </div>
                     </div>
 
-                    <section class="consent-callout" id="cod-split" th:if="${preview.splitConsentRequired}">
-                        <div class="fw-bold mb-1 d-flex align-items-center gap-1">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
-                                <line x1="12" y1="9" x2="12" y2="13"/>
-                                <line x1="12" y1="17" x2="12.01" y2="17"/>
-                            </svg>
-                            <span>Lấy hàng từ nhiều chi nhánh</span>
-                        </div>
-                        <p class="mb-2">
-                            Với COD, hệ thống sẽ tạo <strong th:text="${preview.orderCount}">2</strong> đơn hàng độc lập, mỗi đơn do một chi nhánh giao và <strong>thu tiền riêng <span th:text="${preview.orderCount}">2</span> lần</strong> khi nhận hàng, kèm phí giao hàng cho từng đơn (chi tiết ở mục Nguồn hàng). Hoặc chuyển sang thanh toán trực tuyến để chỉ có một đơn hàng.
-                        </p>
-                        <div class="form-check mt-2">
-                            <input class="form-check-input" type="checkbox" id="splitCodConsent" name="splitCodConsent" value="true"
-                                   aria-describedby="splitCodConsentHelp" />
-                            <label class="form-check-label fw-bold text-dark" for="splitCodConsent">
-                                Tôi đồng ý tách thành <span th:text="${preview.orderCount}">2</span> đơn hàng độc lập.
-                            </label>
-                            <div class="small text-secondary mt-1" id="splitCodConsentHelp">
-                                Chỉ đặt hàng khi bạn đã xác nhận cách chia và mức tiền COD của từng đơn.
-                            </div>
-                        </div>
-                    </section>
-
                     <button type="submit" class="btn-confirm-order" id="place-order"
-                            th:disabled="${preview.plan == null or preview.splitConsentRequired}"
+                            th:disabled="${preview.plan == null}"
                             aria-describedby="checkout-submit-help">
-                        <span th:text="${preview.splitConsentRequired} ? 'Đồng ý tách và đặt hàng' : 'Xác nhận đặt hàng'">Xác nhận đặt hàng</span>
+                        <span>Xác nhận đặt hàng</span>
                     </button>
 
                     <p class="small text-secondary mt-3 mb-0 text-center" id="checkout-submit-help" style="font-size: 0.78rem; line-height: 1.45;">
@@ -937,19 +899,15 @@
 
         function el(id) { return document.getElementById(id); }
 
-        // COD across several Stores is a customer decision; the backend independently validates consent.
         function syncSubmitAvailability() {
           var submit = el("place-order");
-          var consent = el("splitCodConsent");
           var checkoutPlan = form.querySelector('input[name="planSignature"]');
           var isValidPlan = Boolean(checkoutPlan && checkoutPlan.value);
           if (!submit) return;
-          submit.disabled = !isValidPlan || Boolean(consent && !consent.checked);
+          submit.disabled = !isValidPlan;
         }
-        // the form body is replaced after a preview refresh, so these two are bound again each time
+        // the form body is replaced after a preview refresh, so controls are bound again each time
         function bindControls() {
-          var consent = el("splitCodConsent");
-          if (consent) consent.addEventListener("change", syncSubmitAvailability);
           var refreshButton = el("refresh-plan");
           if (refreshButton) refreshButton.addEventListener("click", refreshPreview);
           syncSubmitAvailability();

@@ -19,11 +19,13 @@ import java.math.BigDecimal;
 @ConfigurationProperties(prefix = "oneshop.checkout")
 public class CheckoutProperties {
 
-    /** Which Stores may supply a delivery address (spec OPEN-02, decided). */
+    /** Which sources may supply a delivery address. */
     public enum DeliveryServiceAreaPolicy {
         /** Fail-closed switch: DELIVERY checkout is refused. */
         UNDECIDED,
-        /** Approved: every ACTIVE Store with {@code delivery_enabled} serves every valid address in Vietnam. */
+        /** Only central WAREHOUSE facilities with {@code delivery_enabled} serve online delivery orders. */
+        WAREHOUSE_ONLY,
+        /** Legacy property value kept for configuration compatibility; enforced as warehouse-only. */
         ALL_DELIVERY_ENABLED_STORES
     }
 
@@ -35,7 +37,7 @@ public class CheckoutProperties {
         FIXED_PER_ORDER
     }
 
-    private DeliveryServiceAreaPolicy deliveryServiceAreaPolicy = DeliveryServiceAreaPolicy.ALL_DELIVERY_ENABLED_STORES;
+    private DeliveryServiceAreaPolicy deliveryServiceAreaPolicy = DeliveryServiceAreaPolicy.WAREHOUSE_ONLY;
     private ShippingFeePolicy shippingFeePolicy = ShippingFeePolicy.FIXED_PER_ORDER;
     /** The approved fee: 30.000 VND per DELIVERY Order. Pickup is always free. */
     private BigDecimal shippingFeePerOrder = new BigDecimal("30000");

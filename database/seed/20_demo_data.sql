@@ -120,17 +120,19 @@ SELECT * FROM (VALUES
     ROW(9,  1, 'khachhang3@example.com',      'khachhang3',      @SeedPasswordHash, 'Lê Phương Thảo',    NULL, 'ACTIVE'),
     ROW(10, 1, 'khachhang4@example.com',      'khachhang4',      @SeedPasswordHash, 'Phạm Gia Huy',      NULL, 'ACTIVE'),
     ROW(11, 1, 'khachhang5@example.com',      'khachhang5',      @SeedPasswordHash, 'Hoàng Thu Trang',   NULL, 'ACTIVE'),
-    ROW(12, 1, 'khachhang6@example.com',      'khachhang6',      @SeedPasswordHash, 'Vũ Quang Đạt',      NULL, 'ACTIVE')
+    ROW(12, 1, 'khachhang6@example.com',      'khachhang6',      @SeedPasswordHash, 'Vũ Quang Đạt',      NULL, 'ACTIVE'),
+    ROW(13, 2, 'staff.whhcm@example.com',     'staff_whhcm',     @SeedPasswordHash, 'Nguyễn Minh Kho',   NULL, 'ACTIVE')
 ) AS src
 WHERE @already_loaded = 0;
 
-INSERT INTO stores (store_id, code, name, address, province_city, area, phone, opening_hours, delivery_enabled, pickup_enabled, status)
+INSERT INTO stores (store_id, code, name, address, province_city, area, phone, opening_hours, store_type, shipping_region, delivery_enabled, pickup_enabled, status)
 SELECT * FROM (VALUES
-    ROW(1, 'OS-THUDUC',    'OneShop Thủ Đức',    'Điểm mô phỏng OneShop Thủ Đức — địa chỉ kiểm thử, không tiếp khách thực tế',    'TP. Hồ Chí Minh', 'Thủ Đức',    NULL, '08:00 - 22:00 (mô phỏng)', 1, 1, 'ACTIVE'),
-    ROW(2, 'OS-GOVAP',     'OneShop Gò Vấp',     'Điểm mô phỏng OneShop Gò Vấp — địa chỉ kiểm thử, không tiếp khách thực tế',     'TP. Hồ Chí Minh', 'Gò Vấp',     NULL, '08:00 - 22:00 (mô phỏng)', 1, 1, 'ACTIVE'),
-    ROW(3, 'OS-QUAN7',     'OneShop Quận 7',     'Điểm mô phỏng OneShop Quận 7 — địa chỉ kiểm thử, không tiếp khách thực tế',     'TP. Hồ Chí Minh', 'Quận 7',     NULL, '08:00 - 22:00 (mô phỏng)', 1, 1, 'ACTIVE'),
-    ROW(4, 'OS-QUAN10',    'OneShop Quận 10',    'Điểm mô phỏng OneShop Quận 10 — địa chỉ kiểm thử, không tiếp khách thực tế',    'TP. Hồ Chí Minh', 'Quận 10',    NULL, '08:00 - 22:00 (mô phỏng)', 0, 1, 'ACTIVE'),
-    ROW(5, 'OS-BINHTHANH', 'OneShop Bình Thạnh', 'Điểm mô phỏng OneShop Bình Thạnh — địa chỉ kiểm thử, không tiếp khách thực tế', 'TP. Hồ Chí Minh', 'Bình Thạnh', NULL, '08:00 - 22:00 (mô phỏng)', 1, 0, 'INACTIVE')
+    ROW(1, 'OS-THUDUC',    'OneShop Thủ Đức',    'Điểm mô phỏng OneShop Thủ Đức — địa chỉ kiểm thử, không tiếp khách thực tế',    'TP. Hồ Chí Minh', 'Thủ Đức',    NULL, '08:00 - 22:00 (mô phỏng)', 'RETAIL_STORE', 'SOUTH', 1, 1, 'ACTIVE'),
+    ROW(2, 'OS-GOVAP',     'OneShop Gò Vấp',     'Điểm mô phỏng OneShop Gò Vấp — địa chỉ kiểm thử, không tiếp khách thực tế',     'TP. Hồ Chí Minh', 'Gò Vấp',     NULL, '08:00 - 22:00 (mô phỏng)', 'RETAIL_STORE', 'SOUTH', 1, 1, 'ACTIVE'),
+    ROW(3, 'OS-QUAN7',     'OneShop Quận 7',     'Điểm mô phỏng OneShop Quận 7 — địa chỉ kiểm thử, không tiếp khách thực tế',     'TP. Hồ Chí Minh', 'Quận 7',     NULL, '08:00 - 22:00 (mô phỏng)', 'RETAIL_STORE', 'SOUTH', 1, 1, 'ACTIVE'),
+    ROW(4, 'OS-QUAN10',    'OneShop Quận 10',    'Điểm mô phỏng OneShop Quận 10 — địa chỉ kiểm thử, không tiếp khách thực tế',    'TP. Hồ Chí Minh', 'Quận 10',    NULL, '08:00 - 22:00 (mô phỏng)', 'RETAIL_STORE', 'SOUTH', 0, 1, 'ACTIVE'),
+    ROW(5, 'OS-BINHTHANH', 'OneShop Bình Thạnh', 'Điểm mô phỏng OneShop Bình Thạnh — địa chỉ kiểm thử, không tiếp khách thực tế', 'TP. Hồ Chí Minh', 'Bình Thạnh', NULL, '08:00 - 22:00 (mô phỏng)', 'RETAIL_STORE', 'SOUTH', 1, 0, 'INACTIVE'),
+    ROW(6, 'WH-HCM',       'Kho Tổng TP.HCM',    'Kho tổng mô phỏng OneShop TP.HCM — địa chỉ kiểm thử, không tiếp khách thực tế',  'TP. Hồ Chí Minh', 'Thủ Đức',    NULL, '00:00 - 24:00 (mô phỏng)', 'WAREHOUSE',    'SOUTH', 1, 0, 'ACTIVE')
 ) AS src
 WHERE @already_loaded = 0;
 
@@ -140,7 +142,8 @@ SELECT * FROM (VALUES
     ROW(2, 3, 2, 'ACTIVE'),
     ROW(3, 4, 3, 'ACTIVE'),
     ROW(4, 5, 4, 'ACTIVE'),
-    ROW(5, 6, 5, 'INACTIVE')
+    ROW(5, 6, 5, 'INACTIVE'),
+    ROW(6, 13, 6, 'ACTIVE')
 ) AS src
 WHERE @already_loaded = 0;
 
@@ -378,7 +381,44 @@ SELECT * FROM (VALUES
     ROW(148, 2, 40, NULL, 45, 0, 'ACTIVE'),
     ROW(149, 3, 40, NULL, 56, 0, 'ACTIVE'),
     ROW(150, 4, 40, NULL, 14, 0, 'ACTIVE'),
-    ROW(151, 5, 40, NULL, 25, 0, 'INACTIVE')
+    ROW(151, 5, 40, NULL, 25, 0, 'INACTIVE'),
+    ROW(152, 6, 1,  NULL, 100, 0, 'ACTIVE'),
+    ROW(153, 6, 2,  NULL, 100, 0, 'ACTIVE'),
+    ROW(154, 6, 3,  NULL, 100, 0, 'ACTIVE'),
+    ROW(155, 6, 4,  NULL, 100, 0, 'ACTIVE'),
+    ROW(156, 6, 5,  NULL, 100, 0, 'ACTIVE'),
+    ROW(157, 6, 6,  NULL, 100, 0, 'ACTIVE'),
+    ROW(158, 6, 7,  NULL, 100, 0, 'ACTIVE'),
+    ROW(159, 6, 8,  NULL, 100, 0, 'ACTIVE'),
+    ROW(160, 6, 9,  NULL, 100, 0, 'ACTIVE'),
+    ROW(161, 6, 10, NULL, 100, 0, 'ACTIVE'),
+    ROW(162, 6, 11, NULL, 100, 0, 'ACTIVE'),
+    ROW(163, 6, 12, NULL, 100, 0, 'ACTIVE'),
+    ROW(164, 6, 14, NULL, 100, 0, 'ACTIVE'),
+    ROW(165, 6, 15, NULL, 100, 0, 'ACTIVE'),
+    ROW(166, 6, 16, NULL, 100, 0, 'ACTIVE'),
+    ROW(167, 6, 17, NULL, 100, 0, 'ACTIVE'),
+    ROW(168, 6, 18, NULL, 100, 0, 'ACTIVE'),
+    ROW(169, 6, 21, NULL, 100, 0, 'ACTIVE'),
+    ROW(170, 6, 22, NULL, 100, 0, 'ACTIVE'),
+    ROW(171, 6, 23, NULL, 100, 0, 'ACTIVE'),
+    ROW(172, 6, 24, NULL, 100, 0, 'ACTIVE'),
+    ROW(173, 6, 25, NULL, 100, 0, 'ACTIVE'),
+    ROW(174, 6, 26, NULL, 100, 0, 'ACTIVE'),
+    ROW(175, 6, 27, NULL, 100, 0, 'ACTIVE'),
+    ROW(176, 6, 28, NULL, 100, 0, 'ACTIVE'),
+    ROW(177, 6, 29, NULL, 100, 0, 'ACTIVE'),
+    ROW(178, 6, 30, NULL, 100, 0, 'ACTIVE'),
+    ROW(179, 6, 31, NULL, 100, 0, 'ACTIVE'),
+    ROW(180, 6, 32, NULL, 100, 0, 'ACTIVE'),
+    ROW(181, 6, 33, NULL, 100, 0, 'ACTIVE'),
+    ROW(182, 6, 34, NULL, 100, 0, 'ACTIVE'),
+    ROW(183, 6, 35, NULL, 100, 0, 'ACTIVE'),
+    ROW(184, 6, 36, NULL, 100, 0, 'ACTIVE'),
+    ROW(185, 6, 37, NULL, 100, 0, 'ACTIVE'),
+    ROW(186, 6, 38, NULL, 100, 0, 'ACTIVE'),
+    ROW(187, 6, 39, NULL, 100, 0, 'ACTIVE'),
+    ROW(188, 6, 40, NULL, 100, 0, 'ACTIVE')
 ) AS src
 WHERE @already_loaded = 0;
 

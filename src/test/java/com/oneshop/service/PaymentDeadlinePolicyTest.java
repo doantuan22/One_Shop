@@ -110,11 +110,16 @@ class PaymentDeadlinePolicyTest {
         DeliveryServiceAreaPolicy area = new DeliveryServiceAreaPolicy(properties);
         ShippingFeeCalculator fees = new ShippingFeeCalculator(properties);
         Store store = new Store();
+        store.setStoreType(com.oneshop.entity.StoreType.WAREHOUSE);
+        store.setPickupEnabled(false);
         store.setDeliveryEnabled(true);
 
         assertThat(area.isDecided()).isTrue();
         assertThat(area.canServe(store, "12 Lê Lợi, Quận 1, TP. Hồ Chí Minh")).isTrue();
         assertThat(area.canServe(store, "5 Hàng Bài, Hoàn Kiếm, Hà Nội")).isTrue(); // the address never matters
+        Store retail = new Store();
+        retail.setDeliveryEnabled(true);
+        assertThat(area.canServe(retail, "12 Lê Lợi, Quận 1, TP. Hồ Chí Minh")).isFalse();
         store.setDeliveryEnabled(false);
         assertThat(area.canServe(store, "12 Lê Lợi, Quận 1, TP. Hồ Chí Minh")).isFalse();
         store.setDeliveryEnabled(true);

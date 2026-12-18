@@ -36,6 +36,8 @@ import static com.oneshop.FulfillmentFixtures.SERUM;
 import static com.oneshop.FulfillmentFixtures.SHAMPOO;
 import static com.oneshop.FulfillmentFixtures.STAFF_GOVAP;
 import static com.oneshop.FulfillmentFixtures.STAFF_THUDUC;
+import static com.oneshop.FulfillmentFixtures.STAFF_WH;
+import static com.oneshop.FulfillmentFixtures.WH_HCM;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -168,9 +170,9 @@ class FulfillmentHttpDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-57 the queue page lists the Staff's own Fulfillments; /staff/orders is the same queue")
     void be04_57_queuePage() throws Exception {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.payAtStorePickup("OS-THUDUC", SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
-        long foreign = data.onlyFulfillment(data.codDelivery("OS-GOVAP", SHAMPOO, 1));
+        long foreign = data.onlyFulfillment(data.payAtStorePickup("OS-GOVAP", SHAMPOO, 1));
 
         HttpResponse<String> queue = getAs(STAFF_THUDUC, "/staff/fulfillments");
         HttpResponse<String> alias = getAs(STAFF_THUDUC, "/staff/orders");
@@ -187,7 +189,7 @@ class FulfillmentHttpDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-58 detail of another Store's Fulfillment is 403; of an unknown one 404; customers 403")
     void be04_58_detailAuthorization() throws Exception {
-        long fulfillment = data.onlyFulfillment(data.codDelivery("OS-THUDUC", SERUM, 1));
+        long fulfillment = data.onlyFulfillment(data.payAtStorePickup("OS-THUDUC", SERUM, 1));
 
         assertThat(getAs(STAFF_GOVAP, "/staff/fulfillments/" + fulfillment).statusCode()).isEqualTo(403);
         assertThat(getAs(STAFF_THUDUC, "/staff/fulfillments/999999999").statusCode()).isEqualTo(404);
@@ -201,7 +203,7 @@ class FulfillmentHttpDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-59 POST step: redirect, state changed, and injected status/store parameters are ignored")
     void be04_59_postStepIgnoresInjectedFields() throws Exception {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.payAtStorePickup("OS-THUDUC", SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
 
         HttpResponse<String> response = postAs(STAFF_THUDUC, "/staff/fulfillments/" + fulfillment + "/prepare",
@@ -217,7 +219,7 @@ class FulfillmentHttpDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-60 POST without CSRF, by another Store or by a customer changes nothing")
     void be04_60_postRefused() throws Exception {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.payAtStorePickup("OS-THUDUC", SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
         String path = "/staff/fulfillments/" + fulfillment + "/prepare";
 
@@ -232,7 +234,7 @@ class FulfillmentHttpDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-61 a state conflict answers 409 and an unknown action 404")
     void be04_61_conflictStatus() throws Exception {
-        long fulfillment = data.onlyFulfillment(data.codDelivery("OS-THUDUC", SERUM, 1));
+        long fulfillment = data.onlyFulfillment(data.payAtStorePickup("OS-THUDUC", SERUM, 1));
 
         assertThat(postAs(STAFF_THUDUC, "/staff/fulfillments/" + fulfillment + "/pack", "").statusCode())
                 .isEqualTo(409);
@@ -270,13 +272,13 @@ class FulfillmentHttpDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-67 the generic handover URL completes a delivery and a pickup by the type of the Fulfillment")
     void be04_67_handover() throws Exception {
-        long deliveryOrder = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long deliveryOrder = data.codDelivery(WH_HCM, SERUM, 1);
         long delivery = data.onlyFulfillment(deliveryOrder);
         for (String step : new String[]{"prepare", "pack", "ship"}) {
-            assertThat(postAs(STAFF_THUDUC, "/staff/fulfillments/" + delivery + "/" + step, "").statusCode())
+            assertThat(postAs(STAFF_WH, "/staff/fulfillments/" + delivery + "/" + step, "").statusCode())
                     .isEqualTo(302);
         }
-        assertThat(postAs(STAFF_THUDUC, "/staff/fulfillments/" + delivery + "/handover", "").statusCode())
+        assertThat(postAs(STAFF_WH, "/staff/fulfillments/" + delivery + "/handover", "").statusCode())
                 .isEqualTo(302);
         assertThat(data.orderStatus(deliveryOrder)).isEqualTo("COMPLETED");
 
@@ -298,7 +300,7 @@ class FulfillmentHttpDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-63 the V2 order URLs only redirect and no V2 POST changes anything")
     void be04_63_legacyUrls() throws Exception {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.payAtStorePickup("OS-THUDUC", SERUM, 1);
         long fulfillment = data.onlyFulfillment(order);
 
         HttpResponse<String> detail = getAs(STAFF_THUDUC, "/staff/orders/" + order);
@@ -318,7 +320,7 @@ class FulfillmentHttpDatabaseIntegrationTest {
     @Test
     @DisplayName("BE04-64 the dashboard shows Fulfillment counters of the Store")
     void be04_64_dashboard() throws Exception {
-        data.codDelivery("OS-THUDUC", SERUM, 1);
+        data.payAtStorePickup("OS-THUDUC", SERUM, 1);
 
         HttpResponse<String> page = getAs(STAFF_THUDUC, "/staff");
 

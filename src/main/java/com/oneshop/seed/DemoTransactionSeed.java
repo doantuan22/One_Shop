@@ -116,7 +116,7 @@ public class DemoTransactionSeed implements CommandLineRunner {
         if (preview.plan() == null) throw new IllegalStateException("No allocation for scenario " + n + ": " + preview.planProblem());
         var result = checkout.placeOrder(email, new PlaceOrderRequest(ids, type, method,
                 "DEMO-SEED Khách kiểm thử " + (n + 1), "0000000000", ADDRESS, storeId,
-                false, preview.plan().signature(), preview.grandTotal()));
+                preview.plan().signature(), preview.grandTotal()));
         Long orderId = result.orders().getFirst().orderId();
         if (method == PaymentMethod.ONLINE && n != 8 && n != 11) {
             Long paymentId = jdbc.queryForObject("SELECT payment_id FROM payments WHERE order_id=?", Long.class, orderId);

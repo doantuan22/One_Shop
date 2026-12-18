@@ -36,32 +36,44 @@ class CheckoutDatabaseIntegrationTest extends V3RegressionTestSupport {
     }
 
     @Test
-    void tc06_checkoutOfThreeStoresCreatesOneSessionAndOneOrderPerStore() throws Exception {
-        // V3: the Customer consents to independent COD orders. ONLINE is one Order with many Fulfillments.
-        var r=splitCod();assertThat(r.orders()).hasSize(2);assertThat(r.orders()).allSatisfy(o->{assertThat(o.paymentMethod()).isEqualTo(PaymentMethod.COD);assertThat(count("select count(*) from order_fulfillments where order_id=?",o.orderId())).isEqualTo(1);});
-        assertThat(count("select count(distinct store_id) from order_fulfillments where order_id in (?,?)",r.orders().get(0).orderId(),r.orders().get(1).orderId())).isEqualTo(2);
-        assertThat(r.totalAmount()).isEqualByComparingTo(jdbc.queryForObject("select price*4+60000 from products where sku=?",BigDecimal.class,SERUM));
+    void tc06_deliveryCheckoutCreatesOneSessionOneWarehouseOrderAndOneFulfillment() throws Exception {
+        var r = singleSourceMultiSkuCod();
+        assertThat(r.orders()).hasSize(1);
+        var o = r.orders().getFirst();
+        assertThat(o.paymentMethod()).isEqualTo(PaymentMethod.COD);
+        assertThat(o.storeId()).isEqualTo(data.storeId(WH_HCM));
+        assertThat(count("select count(*) from order_fulfillments where order_id=?", o.orderId())).isEqualTo(1);
+        assertThat(o.shippingFee()).isEqualByComparingTo("30000");
     }
 
     @Test
     void everyOrderStartsItsTimelineWithACreationEntryWrittenByTheSystem() throws Exception {
-        var r=splitCod();for(var o:r.orders()){assertThat(data.orderHistory(o.orderId())).isEqualTo(1);assertThat(jdbc.queryForMap("select old_status,new_status,changed_by_user_id from order_status_history where order_id=?",o.orderId())).containsEntry("old_status",null).containsEntry("new_status","CONFIRMED").containsEntry("changed_by_user_id",null);assertThat(data.fulfillmentHistory(part(o.orderId()))).isEqualTo(1);}
+        var r = singleSourceMultiSkuCod();
+        for (var o : r.orders()) {
+            assertThat(data.orderHistory(o.orderId())).isEqualTo(1);
+            assertThat(jdbc.queryForMap("select old_status,new_status,changed_by_user_id from order_status_history where order_id=?", o.orderId()))
+                    .containsEntry("old_status", null).containsEntry("new_status", "CONFIRMED").containsEntry("changed_by_user_id", null);
+            assertThat(data.fulfillmentHistory(part(o.orderId()))).isEqualTo(1);
+        }
     }
 
     @Test
     void stockIsDeductedWithOneOrderMovementPerLine() throws Exception {
-        long l=selected(8,3);long id=place(List.of(l)).orders().getFirst().orderId();assertThat(jdbc.queryForObject("select quantity from store_products where store_product_id=?",Integer.class,data.storeProduct(SERUM,"OS-THUDUC"))).isEqualTo(5);
+        long l=selected(8,3);long id=place(List.of(l)).orders().getFirst().orderId();
+        assertThat(jdbc.queryForObject("select quantity from store_products where store_product_id=?",Integer.class,data.storeProduct(SERUM,WH_HCM))).isEqualTo(5);
         assertThat(jdbc.queryForMap("select type,quantity_before,quantity_change,quantity_after,staff_id from inventory_movements where reference_order_id=?",id)).containsEntry("type","ORDER").containsEntry("quantity_before",8).containsEntry("quantity_change",-3).containsEntry("quantity_after",5).containsEntry("staff_id",null);
     }
 
     @Test
     void buyingTheWholeStockLeavesZeroNeverLess() throws Exception {
-        long l=selected(4,4);long id=place(List.of(l)).orders().getFirst().orderId();assertThat(jdbc.queryForObject("select quantity from store_products where store_product_id=?",Integer.class,data.storeProduct(SERUM,"OS-THUDUC"))).isZero();assertThat(count("select count(*) from inventory_movements where reference_order_id=? and quantity_after=0",id)).isEqualTo(1);
+        long l=selected(4,4);long id=place(List.of(l)).orders().getFirst().orderId();
+        assertThat(jdbc.queryForObject("select quantity from store_products where store_product_id=?",Integer.class,data.storeProduct(SERUM,WH_HCM))).isZero();
+        assertThat(count("select count(*) from inventory_movements where reference_order_id=? and quantity_after=0",id)).isEqualTo(1);
     }
 
     @Test
     void onlyTheCheckedOutLinesLeaveTheCart() throws Exception {
-        long l=selected(8,1);data.isolate(SHAMPOO,"OS-THUDUC",8);long other=line(ALICE,SHAMPOO,1,false);place(List.of(l));assertThat(carts.getCart(ALICE).cartItemIds()).containsExactly(other);
+        long l=selected(8,1);data.isolate(SHAMPOO,WH_HCM,8);long other=line(ALICE,SHAMPOO,1,false);place(List.of(l));assertThat(carts.getCart(ALICE).cartItemIds()).containsExactly(other);
     }
 
     @Test
@@ -87,7 +99,7 @@ class CheckoutDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void aCustomerCannotCheckOutAnotherCustomersLines() throws Exception {
-        long l=selected(9,1);var before=checkoutState();assertThatThrownBy(()->checkout.placeOrder(BOB,request(List.of(l),FulfillmentType.DELIVERY,PaymentMethod.COD,null,false,null,null))).isInstanceOf(BadRequestException.class);assertThat(checkoutState()).isEqualTo(before);
+        long l=selected(9,1);var before=checkoutState();assertThatThrownBy(()->checkout.placeOrder(BOB,request(List.of(l),FulfillmentType.DELIVERY,PaymentMethod.COD,null,null,null))).isInstanceOf(BadRequestException.class);assertThat(checkoutState()).isEqualTo(before);
     }
 
     @Test
@@ -112,22 +124,22 @@ class CheckoutDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void fulfillmentAndPaymentCombinationsAreChecked() throws Exception {
-        long l=selected(9,1);for(var t:FulfillmentType.values())for(var m:PaymentMethod.values())if((t==FulfillmentType.DELIVERY&&m==PaymentMethod.PAY_AT_STORE)||(t==FulfillmentType.STORE_PICKUP&&m==PaymentMethod.COD)){var before=checkoutState();assertThatThrownBy(()->checkout.placeOrder(ALICE,request(List.of(l),t,m,data.storeId("OS-THUDUC"),false,null,null))).isInstanceOf(BadRequestException.class);assertThat(checkoutState()).isEqualTo(before);}
+        long l=selected(9,1);for(var t:FulfillmentType.values())for(var m:PaymentMethod.values())if((t==FulfillmentType.DELIVERY&&m==PaymentMethod.PAY_AT_STORE)||(t==FulfillmentType.STORE_PICKUP&&m==PaymentMethod.COD)){var before=checkoutState();assertThatThrownBy(()->checkout.placeOrder(ALICE,request(List.of(l),t,m,data.storeId("OS-THUDUC"),null,null))).isInstanceOf(BadRequestException.class);assertThat(checkoutState()).isEqualTo(before);}
     }
 
     @Test
     void deliveryNeedsAnAddressAndEveryOrderNeedsAReceiver() throws Exception {
-        long l=selected(9,1);for(String blank:List.of(""," ")){var before=checkoutState();assertThatThrownBy(()->checkout.placeOrder(ALICE,new PlaceOrderRequest(List.of(l),FulfillmentType.DELIVERY,PaymentMethod.COD,blank,"0912345678",ADDRESS,null,false,null,null))).isInstanceOf(BadRequestException.class);assertThatThrownBy(()->checkout.placeOrder(ALICE,new PlaceOrderRequest(List.of(l),FulfillmentType.DELIVERY,PaymentMethod.COD,"Name","0912345678",blank,null,false,null,null))).isInstanceOf(BadRequestException.class);assertThat(checkoutState()).isEqualTo(before);}
+        long l=selected(9,1);for(String blank:List.of(""," ")){var before=checkoutState();assertThatThrownBy(()->checkout.placeOrder(ALICE,new PlaceOrderRequest(List.of(l),FulfillmentType.DELIVERY,PaymentMethod.COD,blank,"0912345678",ADDRESS,null,null,null))).isInstanceOf(BadRequestException.class);assertThatThrownBy(()->checkout.placeOrder(ALICE,new PlaceOrderRequest(List.of(l),FulfillmentType.DELIVERY,PaymentMethod.COD,"Name","0912345678",blank,null,null,null))).isInstanceOf(BadRequestException.class);assertThat(checkoutState()).isEqualTo(before);}
     }
 
     @Test
     void aStoreOnlyOffersTheWaysOfReceivingItSupports() throws Exception {
-        long l=selected(9,1);jdbc.update("update stores set pickup_enabled=0 where store_id=?",data.storeId("OS-THUDUC"));var before=checkoutState();assertThatThrownBy(()->checkout.placeOrder(ALICE,request(List.of(l),FulfillmentType.STORE_PICKUP,PaymentMethod.PAY_AT_STORE,data.storeId("OS-THUDUC"),false,null,null))).isInstanceOf(BadRequestException.class);assertThat(checkoutState()).isEqualTo(before);
+        long l=selected(9,1);jdbc.update("update stores set pickup_enabled=0 where store_id=?",data.storeId("OS-THUDUC"));var before=checkoutState();assertThatThrownBy(()->checkout.placeOrder(ALICE,request(List.of(l),FulfillmentType.STORE_PICKUP,PaymentMethod.PAY_AT_STORE,data.storeId("OS-THUDUC"),null,null))).isInstanceOf(BadRequestException.class);assertThat(checkoutState()).isEqualTo(before);
     }
 
     @Test
     void storeOfAnOrderComesFromTheCartLinesNotFromTheRequest() throws Exception {
-        long l=selected(9,1);long id=place(List.of(l)).orders().getFirst().orderId();assertThat(count("select count(*) from order_fulfillments where order_id=? and store_id=?",id,data.storeId("OS-THUDUC"))).isEqualTo(1);
+        long l=selected(9,1);long id=place(List.of(l)).orders().getFirst().orderId();assertThat(count("select count(*) from order_fulfillments where order_id=? and store_id=?",id,data.storeId(WH_HCM))).isEqualTo(1);
     }
 
     @Test

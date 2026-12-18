@@ -78,7 +78,10 @@
     <tbody id="store-body">
     <tr th:each="store : ${stores}" th:attr="data-store-id=${store.id}">
         <td class="os-col-code"><span class="fw-semibold" th:text="${store.code}">OS-THUDUC</span></td>
-        <td class="fw-semibold" th:text="${store.name}">OneShop Thủ Đức</td>
+        <td>
+            <span class="fw-semibold" th:text="${store.name}">OneShop Thủ Đức</span>
+            <span class="badge text-bg-dark ms-1" th:if="${store.storeType.name() == 'WAREHOUSE'}">Kho tổng</span>
+        </td>
         <td th:text="${store.area} + ', ' + ${store.provinceCity}">Thủ Đức, TP. Hồ Chí Minh</td>
         <td>
             <span class="os-cell-main" th:text="${store.address}">101 Võ Văn Ngân</span>

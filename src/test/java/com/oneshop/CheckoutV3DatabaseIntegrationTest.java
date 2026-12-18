@@ -67,20 +67,23 @@ class CheckoutV3DatabaseIntegrationTest {
     static final String ALICE = "khachhang1@example.com";
     static final String BOB = "khachhang2@example.com";
     static final String STAFF_THU_DUC = "staff.thuduc@example.com";
+    static final String STAFF_WH = "staff.whhcm@example.com";
 
     // SKUs of the seed (looked up by SKU, never by id)
-    static final String SERUM = "SIMPLE-PURIFY-150";      // Thu Duc only (+ Hai Chau, inactive)
-    static final String TONER = "CERAVE-HYDRA-236";       // Thu Duc only
-    static final String SHAMPOO = "VASELINE-LIP-ORIG-48";    // Go Vap only
-    static final String SUN_MILK = "LRP-EFFACLAR-MP-200";    // Quan 7 only
-    static final String WHIP = "SIMPLE-REFRESH-150";        // every Store, scenario of many sources
-    static final String ANTHELIOS = "BIODERMA-SENSIBIO-250"; // Thu Duc 0, Go Vap 25
+    static final String SERUM = "SIMPLE-PURIFY-150";
+    static final String TONER = "CERAVE-HYDRA-236";
+    static final String SHAMPOO = "VASELINE-LIP-ORIG-48";
+    static final String SUN_MILK = "LRP-EFFACLAR-MP-200";
+    static final String WHIP = "SIMPLE-REFRESH-150";
+    static final String ANTHELIOS = "BIODERMA-SENSIBIO-250";
+    static final String NIVEA = "NIVEA-CREME-150"; // stocked only at retail store OS-QUAN7, never in WH-HCM
 
+    static final String WH_HCM = "WH-HCM";
     static final String THU_DUC = "OS-THUDUC";
     static final String GO_VAP = "OS-GOVAP";
     static final String QUAN_7 = "OS-QUAN7";
     static final String QUAN_10 = "OS-QUAN10";   // pickup only
-    static final String HOAN_KIEM = "OS-HOANKIEM"; // delivery only
+    static final String HOAN_KIEM = "OS-HOANKIEM"; // delivery only (RETAIL_STORE -> never used for DELIVERY)
 
     @PersistenceContext
     EntityManager entityManager;
@@ -165,14 +168,14 @@ class CheckoutV3DatabaseIntegrationTest {
     }
 
     static PlaceOrderRequest request(Collection<Long> ids, FulfillmentType type, PaymentMethod method,
-                                     Long pickupStoreId, boolean consent, String signature, BigDecimal expectedTotal) {
+                                     Long pickupStoreId, String signature, BigDecimal expectedTotal) {
         return new PlaceOrderRequest(List.copyOf(ids), type, method, "Người Nhận", "0912345678",
-                type == FulfillmentType.DELIVERY ? "12 Đường Thử Nghiệm, Quận 1" : null, pickupStoreId, consent,
+                type == FulfillmentType.DELIVERY ? "12 Đường Thử Nghiệm, Quận 1" : null, pickupStoreId,
                 signature, expectedTotal);
     }
 
     static PlaceOrderRequest delivery(Collection<Long> ids, PaymentMethod method) {
-        return request(ids, FulfillmentType.DELIVERY, method, null, false, null, null);
+        return request(ids, FulfillmentType.DELIVERY, method, null, null, null);
     }
 
     CheckoutResultResponse place(String email, PlaceOrderRequest request) {
@@ -195,8 +198,8 @@ class CheckoutV3DatabaseIntegrationTest {
     // ================================================================= BE03-01 .. 03 allocation
 
     @Test
-    @DisplayName("BE03-01 one Store holds the whole cart: 1 Order, 1 Fulfillment")
-    void be03_01_oneStoreFullCart() {
+    @DisplayName("BE03-01 DELIVERY allocates to central warehouse WH-HCM: 1 Order, 1 Fulfillment, 1 fee")
+    void be03_01_oneWarehouseFullCart() {
         Map<String, Long> lines = cart(ALICE, SERUM, 2, TONER, 1);
 
         CheckoutResultResponse result = place(ALICE, delivery(lines.values(), PaymentMethod.COD));
@@ -204,14 +207,14 @@ class CheckoutV3DatabaseIntegrationTest {
         assertThat(result.orders()).hasSize(1);
         OrderSummaryResponse order = result.orders().get(0);
         assertThat(order.fulfillments()).hasSize(1);
-        assertThat(order.fulfillments().get(0).storeId()).isEqualTo(storeId(THU_DUC));
+        assertThat(order.fulfillments().get(0).storeId()).isEqualTo(storeId(WH_HCM));
         assertThat(order.items()).hasSize(2);
         assertThat(fulfillments(order.orderId())).hasSize(1);
     }
 
     @Test
-    @DisplayName("BE03-02 two Stores: ONE ONLINE Order, TWO Fulfillments, one payment obligation")
-    void be03_02_twoStoresOnlineIsOneOrder() {
+    @DisplayName("BE03-02 multi-SKU ONLINE delivery uses WH-HCM as 1 Order, 1 Fulfillment, 1 payment")
+    void be03_02_multiSkuOnlineIsOneWarehouseOrder() {
         Map<String, Long> lines = cart(ALICE, SERUM, 1, SHAMPOO, 1);
         long ordersBefore = count("orders");
 
@@ -220,55 +223,54 @@ class CheckoutV3DatabaseIntegrationTest {
         assertThat(count("orders") - ordersBefore).isEqualTo(1);
         assertThat(result.orders()).hasSize(1);
         long orderId = result.orders().get(0).orderId();
-        assertThat(fulfillments(orderId)).extracting(f -> f.get("store_id"))
-                .containsExactly(storeId(THU_DUC), storeId(GO_VAP));
-        // no parent/child Orders: the checkout session has exactly this Order
+        assertThat(fulfillments(orderId)).extracting(f -> f.get("store_id")).containsExactly(storeId(WH_HCM));
         assertThat(jdbc.queryForObject("select count(*) from orders where checkout_id = ?", Long.class,
                 result.checkoutId())).isEqualTo(1);
-        // one payment obligation for the whole Order
         assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ?", Long.class, orderId))
                 .isEqualTo(1);
-        assertThat(orderRow(orderId).get("store_id")).isNull();
+        assertThat(orderRow(orderId).get("store_id")).isEqualTo(storeId(WH_HCM));
     }
 
     @Test
-    @DisplayName("BE03-03 three Stores: ONE Order, THREE Fulfillments")
-    void be03_03_threeStores() {
-        Map<String, Long> lines = cart(ALICE, SERUM, 1, SHAMPOO, 1, SUN_MILK, 1);
+    @DisplayName("BE03-03 retail-only SKU cannot be fulfilled via DELIVERY even when retail store holds stock")
+    void be03_03_retailOnlySkuRejectedForDelivery() {
+        Map<String, Long> lines = cart(ALICE, SERUM, 1, NIVEA, 1);
+        Map<String, Long> before = tableCounts();
 
-        CheckoutResultResponse result = place(ALICE, delivery(lines.values(), PaymentMethod.ONLINE));
-
-        assertThat(result.orders()).hasSize(1);
-        assertThat(fulfillments(result.orders().get(0).orderId())).hasSize(3);
+        assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, delivery(lines.values(), PaymentMethod.COD)))
+                .isInstanceOfSatisfying(CheckoutConflictException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(CheckoutConflictException.CODE_NOT_ALLOCATABLE);
+                    assertThat(ex.getMessage()).contains(NIVEA);
+                });
+        assertThat(tableCounts()).isEqualTo(before);
     }
 
     // ================================================================= BE03-04 .. 07 eligibility and stock
 
     @Test
-    @DisplayName("BE03-04 an INACTIVE Store / StoreProduct is never a source")
-    void be03_04_inactiveStoreIsNeverUsed() {
+    @DisplayName("BE03-04 an INACTIVE Warehouse / StoreProduct is never a source, and retail stores do not substitute")
+    void be03_04_inactiveWarehouseIsNeverUsed() {
         Map<String, Long> lines = cart(ALICE, SERUM, 2);
         long inactive = sp(SERUM, "OS-HAICHAU");
         int inactiveStock = stock(inactive);
-        // the only ACTIVE source runs out after the customer added the line
-        setStock(sp(SERUM, THU_DUC), 0);
+        long retail = sp(SERUM, THU_DUC);
+        int retailStock = stock(retail);
+        setStock(sp(SERUM, WH_HCM), 0);
         long ordersBefore = count("orders");
 
         assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, delivery(lines.values(), PaymentMethod.COD)))
-                .isInstanceOf(CheckoutConflictException.class);
+                .isInstanceOfSatisfying(CheckoutConflictException.class, ex ->
+                        assertThat(ex.getMessage()).contains(SERUM).contains("cần 2, còn 0"));
 
         assertThat(count("orders")).isEqualTo(ordersBefore);
         assertThat(stock(inactive)).isEqualTo(inactiveStock);
+        assertThat(stock(retail)).isEqualTo(retailStock);
     }
 
     @Test
-    @DisplayName("BE03-05 a Store without delivery (pickup only) is not a DELIVERY source")
-    void be03_05_pickupOnlyStoreIsNotADeliverySource() {
-        // Quan 10 is the only Store holding the SKU
-        for (String store : List.of(THU_DUC, GO_VAP, QUAN_7, HOAN_KIEM)) {
-            long id = sp(WHIP, store);
-            jdbc.update("update store_products set quantity = 0 where store_product_id = ?", id);
-        }
+    @DisplayName("BE03-05 RETAIL_STORE is excluded from DELIVERY; STORE_PICKUP uses pickup-enabled RETAIL_STORE only")
+    void be03_05_retailStoreIsExcludedFromDeliveryAndAllowedForPickup() {
+        setStock(sp(WHIP, WH_HCM), 0);
         Map<String, Long> lines = cart(ALICE, WHIP, 1);
         long ordersBefore = count("orders");
 
@@ -276,54 +278,54 @@ class CheckoutV3DatabaseIntegrationTest {
                 .isInstanceOf(CheckoutConflictException.class);
         assertThat(count("orders")).isEqualTo(ordersBefore);
 
-        // ...but it is a pickup source
         CheckoutResultResponse pickup = place(ALICE, request(lines.values(), FulfillmentType.STORE_PICKUP,
-                PaymentMethod.PAY_AT_STORE, storeId(QUAN_10), false, null, null));
+                PaymentMethod.PAY_AT_STORE, storeId(QUAN_10), null, null));
         assertThat(pickup.orders().get(0).fulfillments().get(0).storeId()).isEqualTo(storeId(QUAN_10));
     }
 
     @Test
-    @DisplayName("BE03-06 a Store without pickup (delivery only) cannot be chosen for STORE_PICKUP")
-    void be03_06_deliveryOnlyStoreCannotBePickedUp() {
+    @DisplayName("BE03-06 WAREHOUSE and pickup-disabled Stores cannot be chosen for STORE_PICKUP")
+    void be03_06_warehouseAndPickupDisabledStoreCannotBePickedUp() {
         Map<String, Long> lines = cart(ALICE, WHIP, 1);
 
         assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, request(lines.values(), FulfillmentType.STORE_PICKUP,
-                PaymentMethod.PAY_AT_STORE, storeId(HOAN_KIEM), false, null, null)))
+                PaymentMethod.PAY_AT_STORE, storeId(HOAN_KIEM), null, null)))
+                .isInstanceOf(CheckoutConflictException.class);
+        assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, request(lines.values(), FulfillmentType.STORE_PICKUP,
+                PaymentMethod.PAY_AT_STORE, storeId(WH_HCM), null, null)))
                 .isInstanceOf(CheckoutConflictException.class);
     }
 
     @Test
-    @DisplayName("BE03-07 not enough stock: no Order, no deduction, cart untouched")
+    @DisplayName("BE03-07 not enough stock at warehouse: refused with missing SKU details, cart untouched")
     void be03_07_notEnoughStockCreatesNothing() {
         Map<String, Long> lines = cart(ALICE, ANTHELIOS, 20);
-        long goVap = sp(ANTHELIOS, GO_VAP);
-        setStock(goVap, 5);
+        long wh = sp(ANTHELIOS, WH_HCM);
+        setStock(wh, 5);
         Map<String, Long> before = tableCounts();
 
         assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, delivery(lines.values(), PaymentMethod.COD)))
-                .isInstanceOf(CheckoutConflictException.class);
+                .isInstanceOfSatisfying(CheckoutConflictException.class, ex ->
+                        assertThat(ex.getMessage()).contains(ANTHELIOS).contains("cần 20, còn 5"));
 
         assertThat(tableCounts()).isEqualTo(before);
-        assertThat(stock(goVap)).isEqualTo(5);
+        assertThat(stock(wh)).isEqualTo(5);
         assertThat(cartRepository.findByUserEmail(ALICE).map(c -> cartItemRepository.findByCartId(c.getId()).size()))
                 .contains(1);
     }
 
     @Test
-    @DisplayName("BE03-06b the quantity of one SKU is split between Stores when no Store holds it all (OPEN-01)")
-    void be03_06b_quantityIsSplitBetweenStores() {
-        // 100 units: the delivery Stores hold 53 + 48 + 50 + 60 = 211 but none holds 100
+    @DisplayName("BE03-06b quantity is NOT split when warehouse lacks full stock even if chain sum is enough")
+    void be03_06b_quantityIsNotSplitBetweenSources() {
+        // Retail stores hold plenty of WHIP, warehouse has only 60 < 100 -> must fail without splitting.
+        setStock(sp(WHIP, WH_HCM), 60);
         Map<String, Long> lines = cart(ALICE, WHIP, 100);
 
-        CheckoutResultResponse result = place(ALICE, delivery(lines.values(), PaymentMethod.ONLINE));
-
-        assertThat(result.orders()).hasSize(1);
-        List<Map<String, Object>> items = jdbc.queryForList("select oi.quantity, sp.store_id from order_items oi "
-                + "join store_products sp on sp.store_product_id = oi.store_product_id where oi.order_id = ? "
-                + "order by sp.store_id", result.orders().get(0).orderId());
-        assertThat(items.stream().mapToInt(i -> (Integer) i.get("quantity")).sum()).isEqualTo(100);
-        assertThat(items.size()).isGreaterThan(1);
-        assertThat(fulfillments(result.orders().get(0).orderId())).hasSize(items.size());
+        assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, delivery(lines.values(), PaymentMethod.ONLINE)))
+                .isInstanceOfSatisfying(CheckoutConflictException.class, ex -> {
+                    assertThat(ex.getCode()).isEqualTo(CheckoutConflictException.CODE_NOT_ALLOCATABLE);
+                    assertThat(ex.getMessage()).contains(WHIP).contains("cần 100, còn 60");
+                });
     }
 
     private Map<String, Long> tableCounts() {
@@ -351,7 +353,7 @@ class CheckoutV3DatabaseIntegrationTest {
         assertThat(item.subtotal()).isEqualByComparingTo(price.multiply(BigDecimal.valueOf(2)));
         // the legacy StoreProduct.price is not used
         BigDecimal legacy = jdbc.queryForObject("select price from store_products where store_product_id = ?",
-                BigDecimal.class, sp(SERUM, THU_DUC));
+                BigDecimal.class, sp(SERUM, WH_HCM));
         if (legacy != null && legacy.compareTo(price) != 0) {
             assertThat(item.unitPrice()).isNotEqualByComparingTo(legacy);
         }
@@ -396,10 +398,10 @@ class CheckoutV3DatabaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("BE03-10 stock leaves the StoreProducts at once, reserved_quantity is not touched")
+    @DisplayName("BE03-10 stock leaves WH-HCM at once, reserved_quantity is not touched")
     void be03_10_immediateDeduction() {
-        long serum = sp(SERUM, THU_DUC);
-        long shampoo = sp(SHAMPOO, GO_VAP);
+        long serum = sp(SERUM, WH_HCM);
+        long shampoo = sp(SHAMPOO, WH_HCM);
         int serumBefore = stock(serum);
         int shampooBefore = stock(shampoo);
         Map<String, Long> lines = cart(ALICE, SERUM, 3, SHAMPOO, 2);
@@ -415,7 +417,7 @@ class CheckoutV3DatabaseIntegrationTest {
     @Test
     @DisplayName("BE03-11 one ORDER movement per StoreProduct: negative change, before/after, order reference")
     void be03_11_inventoryAudit() {
-        long serum = sp(SERUM, THU_DUC);
+        long serum = sp(SERUM, WH_HCM);
         int before = stock(serum);
         Map<String, Long> lines = cart(ALICE, SERUM, 3, SHAMPOO, 1);
 
@@ -442,7 +444,7 @@ class CheckoutV3DatabaseIntegrationTest {
     @Test
     @DisplayName("BE03-12 a legacy reservation is respected: available = quantity - reserved, CHECK still holds")
     void be03_12_reservedQuantityIsRespected() {
-        long serum = sp(SERUM, THU_DUC);
+        long serum = sp(SERUM, WH_HCM);
         Map<String, Long> lines = cart(ALICE, SERUM, 2);
         jdbc.update("update store_products set quantity = 40, reserved_quantity = 39 where store_product_id = ?", serum);
         sync();
@@ -464,7 +466,7 @@ class CheckoutV3DatabaseIntegrationTest {
     // ================================================================= BE03-14 .. 16 COD
 
     @Test
-    @DisplayName("BE03-14 COD from one Store: one Order, CONFIRMED, UNPAID, no payment collected, no 15-minute rule")
+    @DisplayName("BE03-14 COD from WH-HCM: one Order, CONFIRMED, UNPAID, no payment collected, no 15-minute rule")
     void be03_14_codOneStore() {
         Map<String, Long> lines = cart(ALICE, SERUM, 1, TONER, 1);
 
@@ -474,62 +476,38 @@ class CheckoutV3DatabaseIntegrationTest {
         assertThat(order.get("order_status")).isEqualTo("CONFIRMED");
         assertThat(order.get("payment_status")).isEqualTo("UNPAID");
         assertThat(order.get("payment_method")).isEqualTo("COD");
-        assertThat(order.get("store_id")).isEqualTo(storeId(THU_DUC));
+        assertThat(order.get("store_id")).isEqualTo(storeId(WH_HCM));
         assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ?", Long.class,
                 result.orders().get(0).orderId())).isZero();
         assertThat(result.orders().get(0).paymentDeadline()).isNull();
     }
 
     @Test
-    @DisplayName("BE03-15 COD from several Stores without consent: no Order, nothing deducted")
-    void be03_15_codSplitNeedsConsent() {
-        Map<String, Long> lines = cart(ALICE, SERUM, 1, SHAMPOO, 1);
-        Map<String, Long> before = tableCounts();
-        int stockBefore = stock(sp(SERUM, THU_DUC));
-
-        assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, delivery(lines.values(), PaymentMethod.COD)))
-                .isInstanceOfSatisfying(CheckoutConflictException.class, ex ->
-                        assertThat(ex.getCode()).isEqualTo(CheckoutConflictException.CODE_COD_SPLIT_CONSENT_REQUIRED));
-
-        assertThat(tableCounts()).isEqualTo(before);
-        assertThat(stock(sp(SERUM, THU_DUC))).isEqualTo(stockBefore);
-    }
-
-    @Test
-    @DisplayName("BE03-16 COD split with consent: N independent Orders, one per Store, no parent Order")
-    void be03_16_codSplitWithConsent() {
+    @DisplayName("BE03-15/16 multi-SKU COD delivery needs no split consent: always 1 Order, 1 Fulfillment from WH-HCM")
+    void be03_15_codNeverSplitsAndCreatesOneOrder() {
         Map<String, Long> lines = cart(ALICE, SERUM, 2, SHAMPOO, 1);
         CheckoutPreviewResponse preview = checkoutService.preview(ALICE, lines.values(), FulfillmentType.DELIVERY,
                 PaymentMethod.COD, null, "12 Đường Thử Nghiệm, Quận 1");
-        assertThat(preview.splitConsentRequired()).isTrue();
-        assertThat(preview.orderCount()).isEqualTo(2);
+        assertThat(preview.orderCount()).isEqualTo(1);
+        assertThat(preview.plan().fulfillmentCount()).isEqualTo(1);
 
         CheckoutResultResponse result = place(ALICE, request(lines.values(), FulfillmentType.DELIVERY,
-                PaymentMethod.COD, null, true, preview.plan().signature(), preview.grandTotal()));
+                PaymentMethod.COD, null, preview.plan().signature(), preview.grandTotal()));
 
-        assertThat(result.orders()).hasSize(2);
-        assertThat(result.orders()).allSatisfy(order -> {
-            assertThat(order.fulfillments()).hasSize(1);
-            assertThat(order.storeId()).isNotNull();
-            assertThat(order.paymentMethod()).isEqualTo(PaymentMethod.COD);
-        });
-        assertThat(result.orders()).extracting(OrderSummaryResponse::storeId)
-                .containsExactlyInAnyOrder(storeId(THU_DUC), storeId(GO_VAP));
-        // totals add up to the session; each Order has its own total
-        BigDecimal sum = result.orders().stream().map(OrderSummaryResponse::totalAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        assertThat(result.totalAmount()).isEqualByComparingTo(sum);
-        // independent: same checkout session, no payment attempt for COD
-        assertThat(jdbc.queryForObject("select count(distinct checkout_id) from orders where order_id in (?, ?)",
-                Long.class, result.orders().get(0).orderId(), result.orders().get(1).orderId())).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from payments where order_id in (?, ?)", Long.class,
-                result.orders().get(0).orderId(), result.orders().get(1).orderId())).isZero();
+        assertThat(result.orders()).hasSize(1);
+        OrderSummaryResponse order = result.orders().get(0);
+        assertThat(order.fulfillments()).hasSize(1);
+        assertThat(order.storeId()).isEqualTo(storeId(WH_HCM));
+        assertThat(order.paymentMethod()).isEqualTo(PaymentMethod.COD);
+        assertThat(order.shippingFee()).isEqualByComparingTo("30000");
+        assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ?", Long.class,
+                order.orderId())).isZero();
     }
 
     // ================================================================= BE03-17, 18 pickup
 
     @Test
-    @DisplayName("BE03-17 STORE_PICKUP at a Store that holds the whole cart: one Order, one Fulfillment there")
+    @DisplayName("BE03-17 STORE_PICKUP at a RETAIL_STORE holding the whole cart: 1 Order, 1 Fulfillment (excludes WH-HCM)")
     void be03_17_pickupAtOneStore() {
         Map<String, Long> lines = cart(ALICE, SERUM, 1, TONER, 1);
         CheckoutPreviewResponse preview = checkoutService.preview(ALICE, lines.values(), FulfillmentType.STORE_PICKUP,
@@ -537,7 +515,7 @@ class CheckoutV3DatabaseIntegrationTest {
         assertThat(preview.pickupStores()).extracting(s -> s.storeId()).containsExactly(storeId(THU_DUC));
 
         CheckoutResultResponse result = place(ALICE, request(lines.values(), FulfillmentType.STORE_PICKUP,
-                PaymentMethod.PAY_AT_STORE, storeId(THU_DUC), false, null, null));
+                PaymentMethod.PAY_AT_STORE, storeId(THU_DUC), null, null));
 
         assertThat(result.orders()).hasSize(1);
         OrderSummaryResponse order = result.orders().get(0);
@@ -554,7 +532,7 @@ class CheckoutV3DatabaseIntegrationTest {
         Map<String, Long> before = tableCounts();
 
         assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, request(lines.values(), FulfillmentType.STORE_PICKUP,
-                PaymentMethod.PAY_AT_STORE, storeId(THU_DUC), false, null, null)))
+                PaymentMethod.PAY_AT_STORE, storeId(THU_DUC), null, null)))
                 .isInstanceOf(CheckoutConflictException.class);
 
         assertThat(tableCounts()).isEqualTo(before);
@@ -596,9 +574,9 @@ class CheckoutV3DatabaseIntegrationTest {
         long multiOrder = place(BOB, delivery(multi.values(), PaymentMethod.ONLINE)).orders().get(0).orderId();
         Map<String, Long> before = tableCounts();
 
-        assertThatThrownBy(() -> deliveryService.startPreparingDelivery(STAFF_THU_DUC, singleOrder))
+        assertThatThrownBy(() -> deliveryService.startPreparingDelivery(STAFF_WH, singleOrder))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> deliveryService.startPreparingDelivery(STAFF_THU_DUC, multiOrder))
+        assertThatThrownBy(() -> deliveryService.startPreparingDelivery(STAFF_WH, multiOrder))
                 .isInstanceOf(BadRequestException.class);
 
         assertThat(orderRow(singleOrder).get("order_status")).isEqualTo("PENDING_PAYMENT");
@@ -647,7 +625,7 @@ class CheckoutV3DatabaseIntegrationTest {
     @Test
     @DisplayName("BE03-21 submitting the same lines twice creates one Order and deducts once")
     void be03_21_duplicateCheckout() {
-        long serum = sp(SERUM, THU_DUC);
+        long serum = sp(SERUM, WH_HCM);
         int before = stock(serum);
         Map<String, Long> lines = cart(ALICE, SERUM, 2);
         long ordersBefore = count("orders");
@@ -661,7 +639,7 @@ class CheckoutV3DatabaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("BE03-23 Order total = sum of its items + shipping fee; session total = sum of its Orders")
+    @DisplayName("BE03-23 Order total = sum of its items + shipping fee; single Fulfillment and single 30.000 fee")
     void be03_23_totals() {
         Map<String, Long> lines = cart(ALICE, SERUM, 2, SHAMPOO, 3);
 
@@ -675,9 +653,8 @@ class CheckoutV3DatabaseIntegrationTest {
         assertThat(jdbc.queryForObject("select count(*) from order_items where order_id = ? "
                 + "and subtotal <> unit_price * quantity", Long.class, orderId)).isZero();
         assertThat(result.totalAmount()).isEqualByComparingTo(items.add(fee));
-        // ONLINE across several Stores: ONE shipping fee of 30.000, not one per Fulfillment
         assertThat(fee).isEqualByComparingTo("30000");
-        assertThat(fulfillments(orderId)).hasSize(2);
+        assertThat(fulfillments(orderId)).hasSize(1);
     }
 
     @Test
@@ -703,7 +680,7 @@ class CheckoutV3DatabaseIntegrationTest {
         Map<String, Long> a = cart(ALICE, SERUM, 1, SHAMPOO, 1, SUN_MILK, 1);
         place(ALICE, delivery(a.values(), PaymentMethod.ONLINE));
         Map<String, Long> b = cart(BOB, TONER, 1);
-        place(BOB, request(b.values(), FulfillmentType.STORE_PICKUP, PaymentMethod.PAY_AT_STORE, storeId(THU_DUC), false,
+        place(BOB, request(b.values(), FulfillmentType.STORE_PICKUP, PaymentMethod.PAY_AT_STORE, storeId(THU_DUC),
                 null, null));
 
         // every item, whole database: fulfillment belongs to the item's order, and to the store of its StoreProduct
@@ -737,27 +714,34 @@ class CheckoutV3DatabaseIntegrationTest {
     @Test
     @DisplayName("BE03-29 the plan seen on the preview changed before confirming: refused, then re-confirmed")
     void be03_29_previewPlanChangesBeforeCommit() {
+        jdbc.update("""
+                INSERT INTO stores (code, name, address, province_city, area, store_type, shipping_region, delivery_enabled, pickup_enabled, status)
+                VALUES ('WH-NORTH', 'Kho Tổng Hà Nội', 'KCN Bắc Thăng Long', 'Hà Nội', 'Đông Anh', 'WAREHOUSE', 'NORTH', 1, 0, 'ACTIVE')
+                """);
+        long whNorthId = storeId("WH-NORTH");
+        jdbc.update("INSERT INTO store_products (store_id, product_id, price, quantity, reserved_quantity, status) "
+                + "SELECT ?, product_id, price, 50, 0, 'ACTIVE' FROM products WHERE sku = ?", whNorthId, WHIP);
+        sync();
+
         Map<String, Long> lines = cart(ALICE, WHIP, 1);
         CheckoutPreviewResponse preview = checkoutService.preview(ALICE, lines.values(), FulfillmentType.DELIVERY,
                 PaymentMethod.COD, null, "12 Đường Thử Nghiệm, Quận 1");
         Long seenStore = preview.plan().parts().get(0).storeId();
-        // the Store that was going to supply it sells out in the meantime
         setStock(sp(WHIP, storeCodeOf(seenStore)), 0);
         long ordersBefore = count("orders");
 
         assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, request(lines.values(), FulfillmentType.DELIVERY,
-                PaymentMethod.COD, null, false, preview.plan().signature(), preview.grandTotal())))
+                PaymentMethod.COD, null, preview.plan().signature(), preview.grandTotal())))
                 .isInstanceOfSatisfying(CheckoutConflictException.class, ex ->
                         assertThat(ex.getCode()).isEqualTo(CheckoutConflictException.CODE_PLAN_CHANGED));
         assertThat(count("orders")).isEqualTo(ordersBefore);
 
-        // a fresh preview shows another Store and confirming that one works
         CheckoutPreviewResponse fresh = checkoutService.preview(ALICE, lines.values(), FulfillmentType.DELIVERY,
                 PaymentMethod.COD, null, "12 Đường Thử Nghiệm, Quận 1");
-        assertThat(fresh.plan().parts().get(0).storeId()).isNotEqualTo(seenStore);
+        assertThat(fresh.plan().parts().get(0).storeId()).isEqualTo(whNorthId);
         CheckoutResultResponse result = place(ALICE, request(lines.values(), FulfillmentType.DELIVERY,
-                PaymentMethod.COD, null, false, fresh.plan().signature(), fresh.grandTotal()));
-        assertThat(result.orders().get(0).fulfillments().get(0).storeId()).isEqualTo(fresh.plan().parts().get(0).storeId());
+                PaymentMethod.COD, null, fresh.plan().signature(), fresh.grandTotal()));
+        assertThat(result.orders().get(0).fulfillments().get(0).storeId()).isEqualTo(whNorthId);
     }
 
     @Test
@@ -771,7 +755,7 @@ class CheckoutV3DatabaseIntegrationTest {
         long ordersBefore = count("orders");
 
         assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, request(lines.values(), FulfillmentType.DELIVERY,
-                PaymentMethod.COD, null, false, preview.plan().signature(), preview.grandTotal())))
+                PaymentMethod.COD, null, preview.plan().signature(), preview.grandTotal())))
                 .isInstanceOfSatisfying(CheckoutConflictException.class, ex ->
                         assertThat(ex.getCode()).isEqualTo(CheckoutConflictException.CODE_TOTAL_CHANGED));
         assertThat(count("orders")).isEqualTo(ordersBefore);
@@ -788,19 +772,18 @@ class CheckoutV3DatabaseIntegrationTest {
     void previewIsReadOnly() {
         Map<String, Long> lines = cart(ALICE, SERUM, 1, SHAMPOO, 1);
         Map<String, Long> before = tableCounts();
-        int stockBefore = stock(sp(SERUM, THU_DUC));
-        int reservedBefore = reserved(sp(SERUM, THU_DUC));
+        int stockBefore = stock(sp(SERUM, WH_HCM));
+        int reservedBefore = reserved(sp(SERUM, WH_HCM));
 
         CheckoutPreviewResponse preview = checkoutService.preview(ALICE, lines.values(), FulfillmentType.DELIVERY,
                 PaymentMethod.ONLINE, null, "12 Đường Thử Nghiệm, Quận 1");
 
         assertThat(preview.plan()).isNotNull();
-        assertThat(preview.plan().fulfillmentCount()).isEqualTo(2);
-        assertThat(preview.orderCount()).isEqualTo(1); // ONLINE: one Order whatever the number of Stores
-        assertThat(preview.splitConsentRequired()).isFalse();
+        assertThat(preview.plan().fulfillmentCount()).isEqualTo(1);
+        assertThat(preview.orderCount()).isEqualTo(1);
         assertThat(tableCounts()).isEqualTo(before);
-        assertThat(stock(sp(SERUM, THU_DUC))).isEqualTo(stockBefore);
-        assertThat(reserved(sp(SERUM, THU_DUC))).isEqualTo(reservedBefore);
+        assertThat(stock(sp(SERUM, WH_HCM))).isEqualTo(stockBefore);
+        assertThat(reserved(sp(SERUM, WH_HCM))).isEqualTo(reservedBefore);
     }
 
     @Test

@@ -146,12 +146,12 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
 
     private static PlaceOrderRequest pickup(List<Long> ids, long storeId) {
         return new PlaceOrderRequest(ids, FulfillmentType.STORE_PICKUP, PaymentMethod.PAY_AT_STORE, "Người Nhận",
-                "0912345678", null, storeId, false, null, null);
+                "0912345678", null, storeId, null, null);
     }
 
     private static PlaceOrderRequest onlineDelivery(List<Long> ids) {
         return new PlaceOrderRequest(ids, FulfillmentType.DELIVERY, PaymentMethod.ONLINE, "Người Nhận", "0912345678",
-                "12 Đường Thử Nghiệm", null, false, null, null);
+                "12 Đường Thử Nghiệm", null, null, null);
     }
 
     /** Runs the tasks at the same instant; each result is the checkout result or the exception it ended with. */
@@ -233,10 +233,10 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("BE03-22b two multi-Store ONLINE checkouts racing for the last unit in two Stores: one Order wins")
+    @DisplayName("BE03-22b two ONLINE delivery checkouts racing for the last unit at WH-HCM: one Order wins")
     void be03_22b_lastUnitAcrossTwoStores() throws Exception {
-        long serum = sp("SIMPLE-PURIFY-150", "OS-THUDUC");
-        long shampoo = sp("VASELINE-LIP-ORIG-48", "OS-GOVAP");
+        long serum = sp("SIMPLE-PURIFY-150", "WH-HCM");
+        long shampoo = sp("VASELINE-LIP-ORIG-48", "WH-HCM");
         setStock(serum, 1);
         setStock(shampoo, 1);
         emptyCart(ALICE);
@@ -255,53 +255,43 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
         assertThat(stock(shampoo)).isZero();
         Map<String, Long> after = guard.counts();
         assertThat(after.get("orders") - before.get("orders")).isEqualTo(1);
-        assertThat(after.get("order_fulfillments") - before.get("order_fulfillments")).isEqualTo(2);
+        assertThat(after.get("order_fulfillments") - before.get("order_fulfillments")).isEqualTo(1);
         assertThat(after.get("inventory_movements") - before.get("inventory_movements")).isEqualTo(2);
         assertThat(after.get("payments") - before.get("payments")).isEqualTo(1);
     }
 
-    // ================================================================= same-SKU split under contention
-
-    private void whipStock(Map<String, Integer> byStore) {
-        for (String code : List.of("OS-THUDUC", "OS-GOVAP", "OS-QUAN7", "OS-QUAN10", "OS-HOANKIEM")) {
-            jdbc.update("update store_products set quantity = ?, reserved_quantity = 0 where store_product_id = ?",
-                    byStore.getOrDefault(code, 0), sp("SIMPLE-REFRESH-150", code));
-        }
-    }
-
     @Test
-    @DisplayName("BE03-F10 two customers need the same split SKU: exactly one gets the 3 + 2 units, no oversell")
-    void f10_sameSkuSplitUnderContention() throws Exception {
-        whipStock(Map.of("OS-THUDUC", 3, "OS-GOVAP", 2));
+    @DisplayName("BE03-F10 two customers racing for exact WH-HCM stock: one wins, no oversell")
+    void f10_sameSkuSingleSourceUnderContention() throws Exception {
+        long whWhip = sp("SIMPLE-REFRESH-150", "WH-HCM");
+        setStock(whWhip, 5);
         emptyCart(ALICE);
         emptyCart(BOB);
         List<Long> alices = List.of(add(ALICE, "SIMPLE-REFRESH-150", 5));
         List<Long> bobs = List.of(add(BOB, "SIMPLE-REFRESH-150", 5));
         Map<String, Long> before = guard.counts();
-        // each customer confirms the plan previewed for them (the fingerprint is bound to the customer)
         String alicesSignature = previewSignature(ALICE, alices);
         String bobsSignature = previewSignature(BOB, bobs);
 
         List<Object> outcomes = race(List.of(
-                () -> checkoutService.placeOrder(ALICE, codSplit(alices, alicesSignature)),
-                () -> checkoutService.placeOrder(BOB, codSplit(bobs, bobsSignature))));
+                () -> checkoutService.placeOrder(ALICE, codConfirmed(alices, alicesSignature)),
+                () -> checkoutService.placeOrder(BOB, codConfirmed(bobs, bobsSignature))));
 
         assertThat(outcomes.stream().filter(CheckoutResultResponse.class::isInstance)).as(outcomes.toString()).hasSize(1);
         assertThat(outcomes.stream().filter(BadRequestException.class::isInstance)).hasSize(1);
-        assertThat(stock(sp("SIMPLE-REFRESH-150", "OS-THUDUC"))).isZero();
-        assertThat(stock(sp("SIMPLE-REFRESH-150", "OS-GOVAP"))).isZero();
+        assertThat(stock(whWhip)).isZero();
         Map<String, Long> after = guard.counts();
-        assertThat(after.get("orders") - before.get("orders")).isEqualTo(2);      // one consented COD split = 2 Orders
-        assertThat(after.get("order_fulfillments") - before.get("order_fulfillments")).isEqualTo(2);
-        assertThat(after.get("order_items") - before.get("order_items")).isEqualTo(2);
-        assertThat(after.get("inventory_movements") - before.get("inventory_movements")).isEqualTo(2);
+        assertThat(after.get("orders") - before.get("orders")).isEqualTo(1);
+        assertThat(after.get("order_fulfillments") - before.get("order_fulfillments")).isEqualTo(1);
+        assertThat(after.get("order_items") - before.get("order_items")).isEqualTo(1);
+        assertThat(after.get("inventory_movements") - before.get("inventory_movements")).isEqualTo(1);
         assertThat(jdbc.queryForObject("select sum(quantity) from order_items where order_id > "
-                + "(select max(order_id) - 2 from orders)", Integer.class)).isEqualTo(5);
+                + "(select max(order_id) - 1 from orders)", Integer.class)).isEqualTo(5);
     }
 
-    private static PlaceOrderRequest codSplit(List<Long> ids, String signature) {
+    private static PlaceOrderRequest codConfirmed(List<Long> ids, String signature) {
         return new PlaceOrderRequest(ids, FulfillmentType.DELIVERY, PaymentMethod.COD, "Người Nhận", "0912345678",
-                "12 Đường Thử Nghiệm, Quận 1", null, true, signature, null);
+                "12 Đường Thử Nghiệm, Quận 1", null, signature, null);
     }
 
     private String previewSignature(String email, List<Long> lines) {
@@ -345,10 +335,10 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
     // ================================================================= COD split rollback
 
     @Test
-    @DisplayName("BE03-F11 COD split: if the second independent Order fails, the first is rolled back too")
-    void f11_codSplitRollsBackAllOrders() {
-        long serum = sp("SIMPLE-PURIFY-150", "OS-THUDUC");
-        long shampoo = sp("VASELINE-LIP-ORIG-48", "OS-GOVAP");
+    @DisplayName("BE03-F11 COD checkout: if a deduction fails, the whole transaction rolls back")
+    void f11_codOrderRollsBackOnDeductionFailure() {
+        long serum = sp("SIMPLE-PURIFY-150", "WH-HCM");
+        long shampoo = sp("VASELINE-LIP-ORIG-48", "WH-HCM");
         int serumBefore = stock(serum);
         int shampooBefore = stock(shampoo);
         emptyCart(ALICE);
@@ -356,11 +346,10 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
         Map<String, Long> before = guard.counts();
         String signature = previewSignature(ALICE, lines);
 
-        // the first Order (Thu Duc) really deducts, the second one (Go Vap) fails
         doCallRealMethod().doThrow(new IllegalStateException("simulated failure of the second Order"))
                 .when(inventoryService).deductForOrder(any(), anyInt(), any());
 
-        assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, codSplit(lines, signature)))
+        assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, codConfirmed(lines, signature)))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("second Order");
 
         assertThat(guard.counts()).isEqualTo(before);
@@ -395,17 +384,16 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
     // ================================================================= BE03-13 / 30 rollback
 
     @Test
-    @DisplayName("BE03-13 a failure after the first Store was deducted rolls everything back")
+    @DisplayName("BE03-13 a failure after the first line was deducted rolls everything back")
     void be03_13_failureInTheMiddleRollsBackAllStores() {
-        long serum = sp("SIMPLE-PURIFY-150", "OS-THUDUC");
-        long shampoo = sp("VASELINE-LIP-ORIG-48", "OS-GOVAP");
+        long serum = sp("SIMPLE-PURIFY-150", "WH-HCM");
+        long shampoo = sp("VASELINE-LIP-ORIG-48", "WH-HCM");
         int serumBefore = stock(serum);
         int shampooBefore = stock(shampoo);
         emptyCart(ALICE);
         List<Long> lines = List.of(add(ALICE, "SIMPLE-PURIFY-150", 1), add(ALICE, "VASELINE-LIP-ORIG-48", 1));
         Map<String, Long> before = guard.counts();
 
-        // first Store deducts for real, the second one fails
         doCallRealMethod().doThrow(new IllegalStateException("simulated failure at Store B"))
                 .when(inventoryService).deductForOrder(any(), anyInt(), any());
 
@@ -421,7 +409,7 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
     @Test
     @DisplayName("BE03-30 a failing payment initialization rolls back Order, Fulfillments, stock and cart")
     void be03_30_paymentInitializationFailureRollsBack() {
-        long serum = sp("SIMPLE-PURIFY-150", "OS-THUDUC");
+        long serum = sp("SIMPLE-PURIFY-150", "WH-HCM");
         int serumBefore = stock(serum);
         emptyCart(ALICE);
         List<Long> lines = List.of(add(ALICE, "SIMPLE-PURIFY-150", 2));

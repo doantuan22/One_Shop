@@ -34,7 +34,7 @@ class ReviewDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void cancelledOrderOrSomeoneElsesPurchaseDoesNotCount() throws Exception {
-        long id=online();cancel(id);assertThatThrownBy(()->submit(item(id,"OS-THUDUC"))).isInstanceOf(BadRequestException.class);long received=partiallyReceived(false);assertThatThrownBy(()->submit(BOB,item(received,"OS-THUDUC"),5,null,null)).isInstanceOf(ResourceNotFoundException.class);
+        long id=online();cancel(id);assertThatThrownBy(()->submit(item(id,WH_HCM))).isInstanceOf(BadRequestException.class);long received=partiallyReceived(false);assertThatThrownBy(()->submit(BOB,item(received,"OS-THUDUC"),5,null,null)).isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test

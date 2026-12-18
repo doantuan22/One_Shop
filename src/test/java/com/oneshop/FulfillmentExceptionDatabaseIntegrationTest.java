@@ -59,8 +59,10 @@ class FulfillmentExceptionDatabaseIntegrationTest {
 
     static final String ADMIN = "admin@example.com";
     static final String ALICE = "khachhang1@example.com";
-    static final String STAFF_THUDUC = "staff.thuduc@example.com";
-    static final String STAFF_GOVAP = "staff.govap@example.com";
+    static final String STAFF_THUDUC = FulfillmentFixtures.STAFF_THUDUC;
+    static final String STAFF_WH = FulfillmentFixtures.STAFF_WH;
+    static final String WH_HCM = FulfillmentFixtures.WH_HCM;
+    static final String STAFF_GOVAP = FulfillmentFixtures.STAFF_GOVAP;
     static final String SERUM = "SIMPLE-PURIFY-150";
     static final String SHAMPOO = "VASELINE-LIP-ORIG-48";
 
@@ -223,9 +225,9 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     @DisplayName("OPEN10-01 a failed COD delivery holds the Order; Admin sees the reason, the goods, the stock and the money")
     void failedCodDeliveryIsVisibleToAdmin() {
         long attentionBefore = attention();
-        long order = data.codDelivery("OS-THUDUC", SERUM, 2);
+        long order = data.codDelivery(WH_HCM, SERUM, 2);
         long part = data.onlyFulfillment(order);
-        failDelivery(STAFF_THUDUC, part, "Khách không nhận hàng, đã gọi 3 lần");
+        failDelivery(STAFF_WH, part, "Khách không nhận hàng, đã gọi 3 lần");
 
         assertThat(data.orderStatus(order)).isEqualTo("NEEDS_ATTENTION");
         assertThat(attention()).isEqualTo(attentionBefore + 1);
@@ -234,7 +236,7 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         assertThat(exception.failed()).hasSize(1);
         var failed = exception.failed().get(0);
         assertThat(failed.fulfillmentId()).isEqualTo(part);
-        assertThat(failed.storeName()).contains("Thủ Đức");
+        assertThat(failed.storeName()).contains("Kho Tổng");
         assertThat(failed.failureReason()).contains("Khách không nhận hàng");
         assertThat(failed.failedBy()).isNotBlank();
         assertThat(failed.lines()).hasSize(1);
@@ -245,7 +247,7 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         assertThat(exception.money().collected()).as("COD collects only when delivery succeeds").isEqualByComparingTo("0");
         assertThat(exception.money().undelivered()).isGreaterThan(java.math.BigDecimal.ZERO);
         assertThat(exception.money().refunded()).isEqualByComparingTo("0");
-        assertThat(view(data.codDelivery("OS-THUDUC", SHAMPOO, 1))).as("a healthy Order has no exception").isNull();
+        assertThat(view(data.codDelivery(WH_HCM, SHAMPOO, 1))).as("a healthy Order has no exception").isNull();
     }
 
     // ================================================================== A: redeliver
@@ -253,9 +255,9 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     @Test
     @DisplayName("OPEN10-02 redeliver a DELIVERY part: FAILED to PACKED, no stock, payment or order change; Staff finish the delivery")
     void redeliverDelivery() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long part = data.onlyFulfillment(order);
-        failDelivery(STAFF_THUDUC, part, "Xe giao hàng gặp sự cố");
+        failDelivery(STAFF_WH, part, "Xe giao hàng gặp sự cố");
         long stockBefore = qty(storeProductOf(part));
         long movements = counts("inventory_movements");
         long orders = counts("orders");
@@ -278,8 +280,8 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         assertThat(view(order)).isNull();
 
         // Staff carry on: the tracking code of the failed attempt is gone, a new hand-over is recorded and COD is collected once
-        act(STAFF_THUDUC, part, FulfillmentAction.SHIP, "TRK-RETRY");
-        act(STAFF_THUDUC, part, FulfillmentAction.COMPLETE_DELIVERY);
+        act(STAFF_WH, part, FulfillmentAction.SHIP, "TRK-RETRY");
+        act(STAFF_WH, part, FulfillmentAction.COMPLETE_DELIVERY);
         assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
         assertThat(data.paymentStatus(order)).isEqualTo("PAID");
         assertThat(data.successfulPayments(order)).isEqualTo(1);
@@ -310,9 +312,9 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     @Test
     @DisplayName("OPEN10-04 redeliver needs a reason, the goods confirmation and an active Store that still offers the service")
     void redeliverValidation() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long part = data.onlyFulfillment(order);
-        failDelivery(STAFF_THUDUC, part, "Địa chỉ không tồn tại");
+        failDelivery(STAFF_WH, part, "Địa chỉ không tồn tại");
 
         for (String reason : new String[] {null, "", "  ", "abc", "x".repeat(401)}) {
             assertThatThrownBy(() -> redeliver(order, part, true, reason)).isInstanceOf(BadRequestException.class);
@@ -320,14 +322,20 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         assertThatThrownBy(() -> redeliver(order, part, false, "Có lý do hợp lệ")).isInstanceOf(BadRequestException.class);
         assertThat(data.fulfillmentStatus(part)).isEqualTo("FAILED");
 
-        jdbc.update("update stores set delivery_enabled = 0 where code = 'OS-THUDUC'");
+        jdbc.update("update stores set status = 'INACTIVE' where code = ?", WH_HCM);
         assertThat(view(order).failed().get(0).canRedeliver()).isFalse();
-        assertThat(view(order).failed().get(0).redeliverBlocked()).contains("giao hàng tận nơi");
-        assertThat(conflict(() -> redeliver(order, part, true, "Thử khi chi nhánh tắt giao hàng")).getCode())
+        assertThat(view(order).failed().get(0).redeliverBlocked()).isNotBlank();
+        assertThat(conflict(() -> redeliver(order, part, true, "Thử khi kho ngừng hoạt động")).getCode())
                 .isEqualTo(AdminFulfillmentExceptionService.REDELIVERY_NOT_POSSIBLE);
-        jdbc.update("update stores set delivery_enabled = 1, status = 'INACTIVE' where code = 'OS-THUDUC'");
-        assertThat(conflict(() -> redeliver(order, part, true, "Thử khi chi nhánh ngừng hoạt động")).getCode())
+
+        long pickupOrder = data.payAtStorePickup("OS-THUDUC", SERUM, 1);
+        long pickupPart = data.onlyFulfillment(pickupOrder);
+        failPickup(STAFF_THUDUC, pickupPart, "Khách chưa tới nhận");
+        jdbc.update("update stores set pickup_enabled = 0 where code = 'OS-THUDUC'");
+        assertThat(view(pickupOrder).failed().get(0).canRedeliver()).isFalse();
+        assertThat(conflict(() -> redeliver(pickupOrder, pickupPart, true, "Thử khi chi nhánh tắt nhận tại cửa hàng")).getCode())
                 .isEqualTo(AdminFulfillmentExceptionService.REDELIVERY_NOT_POSSIBLE);
+        jdbc.update("update stores set pickup_enabled = 1, status = 'ACTIVE' where code = 'OS-THUDUC'");
         assertThat(data.fulfillmentStatus(part)).as("every refusal wrote nothing").isEqualTo("FAILED");
         assertThat(data.orderStatus(order)).isEqualTo("NEEDS_ATTENTION");
     }
@@ -337,9 +345,9 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     @Test
     @DisplayName("OPEN10-05 undeliverable, goods RETURNED (COD): stock restored once, part CANCELLED, Order CANCELLED, no refund")
     void undeliverableReturnedCod() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 2);
+        long order = data.codDelivery(WH_HCM, SERUM, 2);
         long part = data.onlyFulfillment(order);
-        failDelivery(STAFF_THUDUC, part, "Khách từ chối nhận hàng");
+        failDelivery(STAFF_WH, part, "Khách từ chối nhận hàng");
         long sp = storeProductOf(part);
         int before = qty(sp);
 
@@ -366,9 +374,9 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     @Test
     @DisplayName("OPEN10-06 goods LOST: the part is closed and stock is never changed; UNCONFIRMED (OPEN-10.1) does not close anything")
     void undeliverableLostOrUnconfirmed() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long part = data.onlyFulfillment(order);
-        failDelivery(STAFF_THUDUC, part, "Shipper báo mất liên lạc");
+        failDelivery(STAFF_WH, part, "Shipper báo mất liên lạc");
         long sp = storeProductOf(part);
         int before = qty(sp);
         long movements = counts("inventory_movements");
@@ -435,9 +443,9 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     @Test
     @DisplayName("OPEN10-09 undeliverable needs a reason and a goods status; an unknown Fulfillment of the Order is 404")
     void undeliverableValidation() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long part = data.onlyFulfillment(order);
-        failDelivery(STAFF_THUDUC, part, "Khách vắng nhà");
+        failDelivery(STAFF_WH, part, "Khách vắng nhà");
 
         for (String reason : new String[] {null, "", "ab", "y".repeat(401)}) {
             assertThatThrownBy(() -> undeliverable(order, part, GoodsStatus.LOST, reason)).isInstanceOf(BadRequestException.class);
@@ -445,7 +453,7 @@ class FulfillmentExceptionDatabaseIntegrationTest {
         assertThatThrownBy(() -> undeliverable(order, part, null, "Có lý do hợp lệ")).isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> undeliverable(order, 999_999L, GoodsStatus.LOST, "Có lý do hợp lệ"))
                 .isInstanceOf(com.oneshop.exception.ResourceNotFoundException.class);
-        long other = data.onlyFulfillment(data.codDelivery("OS-THUDUC", SHAMPOO, 1));
+        long other = data.onlyFulfillment(data.codDelivery(WH_HCM, SHAMPOO, 1));
         long movements = counts("inventory_movements");
         assertThatThrownBy(() -> undeliverable(order, other, GoodsStatus.LOST, "Phần giao của đơn khác"))
                 .isInstanceOf(com.oneshop.exception.ResourceNotFoundException.class);
@@ -632,9 +640,9 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     @Test
     @DisplayName("OPEN10-16 only an Administrator can read or decide; Staff and Customer are refused and nothing changes")
     void onlyAdministrators() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long part = data.onlyFulfillment(order);
-        failDelivery(STAFF_THUDUC, part, "Khách vắng nhà");
+        failDelivery(STAFF_WH, part, "Khách vắng nhà");
 
         for (String[] who : new String[][] {{STAFF_THUDUC, "ROLE_STAFF"}, {ALICE, "ROLE_CUSTOMER"}}) {
             assertThatThrownBy(() -> data.asRole(who[0], who[1], () -> exceptions.getException(order)))
@@ -729,9 +737,9 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     @Test
     @DisplayName("OPEN10-19 redeliver against undeliverable at once: exactly one wins and the Order is consistent")
     void concurrentOpposingDecisions() throws Exception {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        long order = data.codDelivery(WH_HCM, SERUM, 1);
         long part = data.onlyFulfillment(order);
-        failDelivery(STAFF_THUDUC, part, "Khách vắng nhà");
+        failDelivery(STAFF_WH, part, "Khách vắng nhà");
         int stock = qty(storeProductOf(part));
 
         List<Object> results = race(

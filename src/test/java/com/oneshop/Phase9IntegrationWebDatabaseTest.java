@@ -38,14 +38,14 @@ class Phase9IntegrationWebDatabaseTest extends V3RegressionTestSupport {
 
     @Test
     void csrfEncodedPathsRolesAndCrossFlowPrepareAreEnforcedOverHttp() throws Exception {
-        long id=cod();var before=state(id);String path="/staff/fulfillments/"+part(id)+"/prepare";assertThat(postAs(STAFF_THUDUC,path,"",false).statusCode()).isEqualTo(403);assertThat(postAs(STAFF_THUDUC,path.replace("prepare","%70repare"),"",false).statusCode()).isIn(400,403);for(String e:List.of(ALICE,ADMIN))assertThat(postAs(e,path,"",true).statusCode()).isEqualTo(403);assertThat(state(id)).isEqualTo(before);act(id,FulfillmentAction.PREPARE);unchanged(id,()->act(id,FulfillmentAction.MARK_READY),FulfillmentConflictException.class);assertNoLegacyMutation(id);
+        long id=cod();var before=state(id);String path="/staff/fulfillments/"+part(id)+"/prepare";assertThat(postAs(STAFF_WH,path,"",false).statusCode()).isEqualTo(403);assertThat(postAs(STAFF_WH,path.replace("prepare","%70repare"),"",false).statusCode()).isIn(400,403);for(String e:List.of(ALICE,ADMIN))assertThat(postAs(e,path,"",true).statusCode()).isEqualTo(403);assertThat(state(id)).isEqualTo(before);act(id,FulfillmentAction.PREPARE);unchanged(id,()->act(id,FulfillmentAction.MARK_READY),FulfillmentConflictException.class);assertNoLegacyMutation(id);
     }
 
     @Test
     void transferredStaffActsOnlyAtTheNewStoreAndUsesAuthenticatedActor() throws Exception {
         long id=cod();
         assertThatThrownBy(()->data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PREPARE,null))).isInstanceOf(AccessDeniedException.class);
-        transfer(STAFF_GOVAP,"OS-THUDUC");data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PREPARE,null));assertThat(count("select count(*) from order_fulfillment_status_history where fulfillment_id=? and changed_by_user_id=?",part(id),userId(STAFF_GOVAP))).isEqualTo(1);jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=? and store_id=1",userId(STAFF_GOVAP));unchanged(id,()->data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PACK,null)),AccessDeniedException.class);
+        transfer(STAFF_GOVAP,WH_HCM);data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PREPARE,null));assertThat(count("select count(*) from order_fulfillment_status_history where fulfillment_id=? and changed_by_user_id=?",part(id),userId(STAFF_GOVAP))).isEqualTo(1);jdbc.update("update staff_store_assignments set status='INACTIVE' where user_id=? and store_id=?",userId(STAFF_GOVAP),data.storeId(WH_HCM));unchanged(id,()->data.asStaff(STAFF_GOVAP,()->staff.perform(part(id),FulfillmentAction.PACK,null)),AccessDeniedException.class);
     }
 
     @ParameterizedTest @CsvSource({"DELIVERY,PAY_AT_STORE", "STORE_PICKUP,COD"})
@@ -57,7 +57,7 @@ class Phase9IntegrationWebDatabaseTest extends V3RegressionTestSupport {
 
     @Test
     void listQueryCountsStayConstantWhenThreeMoreStoreOrdersAreAddedAndDetailsRemainBounded() throws Exception {
-        long id=order(false);var stats=entityManager.getEntityManagerFactory().unwrap(org.hibernate.SessionFactory.class).getStatistics();stats.setStatisticsEnabled(true);try{data.asStaff(STAFF_THUDUC,()->staff.getQueue(FulfillmentQueueFilter.none(),0));stats.clear();data.asStaff(STAFF_THUDUC,()->staff.getQueue(FulfillmentQueueFilter.none(),0));long first=stats.getPrepareStatementCount();for(int i=0;i<3;i++)cod();stats.clear();data.asStaff(STAFF_THUDUC,()->staff.getQueue(FulfillmentQueueFilter.none(),0));assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(first+1);stats.clear();data.asStaff(STAFF_THUDUC,()->staff.getFulfillment(data.fulfillmentOf(id,"OS-THUDUC")));assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(18);}finally{stats.setStatisticsEnabled(false);}
+        long id=order(false);var stats=entityManager.getEntityManagerFactory().unwrap(org.hibernate.SessionFactory.class).getStatistics();stats.setStatisticsEnabled(true);try{data.asStaff(STAFF_WH,()->staff.getQueue(FulfillmentQueueFilter.none(),0));stats.clear();data.asStaff(STAFF_WH,()->staff.getQueue(FulfillmentQueueFilter.none(),0));long first=stats.getPrepareStatementCount();for(int i=0;i<3;i++)cod();stats.clear();data.asStaff(STAFF_WH,()->staff.getQueue(FulfillmentQueueFilter.none(),0));assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(first+1);stats.clear();data.asStaff(STAFF_THUDUC,()->staff.getFulfillment(data.fulfillmentOf(id,"OS-THUDUC")));assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(18);}finally{stats.setStatisticsEnabled(false);}
     }
 
     @ParameterizedTest @ValueSource(strings = {"FAILED_RESTORE", "COD_COMPLETE", "PICKUP_READY", "PAY_AT_STORE_COMPLETE"})

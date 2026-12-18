@@ -19,7 +19,7 @@ class ReceiverPhoneValidationTest {
 
     private static boolean phoneRejected(String phone) {
         var request = new PlaceOrderRequest(List.of(1L), DELIVERY, COD, "Người Nhận", phone,
-                "12 Nguyễn Huệ, Quận 1, TP HCM", null, false, null, null);
+                "12 Nguyễn Huệ, Quận 1, TP HCM", null, null, null);
         return VALIDATOR.validate(request).stream()
                 .anyMatch(violation -> violation.getPropertyPath().toString().equals("receiverPhone"));
     }

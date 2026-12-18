@@ -4,6 +4,7 @@ import com.oneshop.dto.request.StoreRequest;
 import com.oneshop.dto.response.StoreResponse;
 import com.oneshop.entity.ActiveStatus;
 import com.oneshop.entity.Store;
+import com.oneshop.entity.StoreType;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.exception.ResourceNotFoundException;
 import com.oneshop.mapper.StoreMapper;
@@ -35,7 +36,8 @@ public class StoreServiceImpl implements StoreService {
 
     @Override
     public List<StoreResponse> getActiveStores() {
-        return storeRepository.findByStatusOrderByProvinceCityAscAreaAscNameAsc(ActiveStatus.ACTIVE).stream()
+        return storeRepository.findByStatusAndStoreTypeOrderByProvinceCityAscAreaAscNameAsc(
+                        ActiveStatus.ACTIVE, StoreType.RETAIL_STORE).stream()
                 .map(storeMapper::toResponse)
                 .toList();
     }
@@ -49,8 +51,8 @@ public class StoreServiceImpl implements StoreService {
 
     @Override
     public List<StoreResponse> findStores(String provinceCity, String area) {
-        // a chain has a handful of Stores: filtering in memory keeps the three filter combinations in one place
-        return storeRepository.findAllByOrderByProvinceCityAscAreaAscNameAsc().stream()
+        // Customer Store Finder shows retail branches only, never central warehouses.
+        return storeRepository.findByStoreTypeOrderByProvinceCityAscAreaAscNameAsc(StoreType.RETAIL_STORE).stream()
                 .filter(store -> matches(provinceCity, store.getProvinceCity()))
                 .filter(store -> matches(area, store.getArea()))
                 .map(storeMapper::toResponse)
@@ -59,13 +61,13 @@ public class StoreServiceImpl implements StoreService {
 
     @Override
     public List<String> getProvinceCities() {
-        return storeRepository.findAllByOrderByProvinceCityAscAreaAscNameAsc().stream()
+        return storeRepository.findByStoreTypeOrderByProvinceCityAscAreaAscNameAsc(StoreType.RETAIL_STORE).stream()
                 .map(Store::getProvinceCity).distinct().toList();
     }
 
     @Override
     public List<String> getAreas(String provinceCity) {
-        return storeRepository.findAllByOrderByProvinceCityAscAreaAscNameAsc().stream()
+        return storeRepository.findByStoreTypeOrderByProvinceCityAscAreaAscNameAsc(StoreType.RETAIL_STORE).stream()
                 .filter(store -> matches(provinceCity, store.getProvinceCity()))
                 .map(Store::getArea).distinct().toList();
     }
@@ -79,7 +81,8 @@ public class StoreServiceImpl implements StoreService {
         if (storeId == null) {
             return Optional.empty();
         }
-        return storeRepository.findByIdAndStatus(storeId, ActiveStatus.ACTIVE).map(storeMapper::toResponse);
+        return storeRepository.findByIdAndStatusAndStoreType(storeId, ActiveStatus.ACTIVE, StoreType.RETAIL_STORE)
+                .map(storeMapper::toResponse);
     }
 
     @Override
@@ -160,8 +163,17 @@ public class StoreServiceImpl implements StoreService {
         store.setArea(request.getArea().trim());
         store.setPhone(StringUtils.hasText(request.getPhone()) ? request.getPhone().trim() : null);
         store.setOpeningHours(StringUtils.hasText(request.getOpeningHours()) ? request.getOpeningHours().trim() : null);
-        store.setDeliveryEnabled(request.isDeliveryEnabled());
-        store.setPickupEnabled(request.isPickupEnabled());
+        StoreType storeType = request.getStoreType() == null ? StoreType.RETAIL_STORE : request.getStoreType();
+        store.setStoreType(storeType);
+        store.setShippingRegion(StringUtils.hasText(request.getShippingRegion()) ? request.getShippingRegion().trim() : null);
+        if (storeType == StoreType.WAREHOUSE) {
+            // Central warehouses only ship online delivery orders and never accept walk-in pickup.
+            store.setDeliveryEnabled(true);
+            store.setPickupEnabled(false);
+        } else {
+            store.setDeliveryEnabled(request.isDeliveryEnabled());
+            store.setPickupEnabled(request.isPickupEnabled());
+        }
         store.setStatus(request.getStatus());
     }
 
