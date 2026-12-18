@@ -64,6 +64,7 @@ import com.oneshop.service.allocation.ShippingFeeCalculator.Quote;
 import com.oneshop.service.allocation.AllocationDemand;
 import com.oneshop.service.allocation.AllocationResult;
 import com.oneshop.service.allocation.DeliveryServiceAreaPolicy;
+import com.oneshop.service.allocation.ExpressDeliveryPolicy;
 import com.oneshop.service.allocation.LockedAllocation;
 import com.oneshop.service.allocation.ShippingAddressValidator;
 import com.oneshop.service.allocation.ShippingFeeCalculator;
@@ -135,6 +136,8 @@ public class CheckoutServiceImpl implements CheckoutService {
     private final StockReservationService reservations;
     private final PromotionService promotionService;
     private final CodPolicyService codPolicyService;
+    private final ExpressDeliveryPolicy express;
+    private static final String EXPRESS_UNAVAILABLE = "Giao nhanh 2 giờ không khả dụng cho đơn hàng này.";
 
     public CheckoutServiceImpl(CartService cartService, StoreAllocationService allocationService,
                                PaymentService paymentService, InventoryService inventoryService,
@@ -150,7 +153,8 @@ public class CheckoutServiceImpl implements CheckoutService {
                                ShippingAddressValidator addressValidator, PromotionService promotionService,
                                StockReservationService reservations, IdempotencyKeyRepository keys,
                                AddressCatalogue catalogue, StoreProductRepository offers,
-                               CodPolicyService codPolicyService) {
+                               CodPolicyService codPolicyService, ExpressDeliveryPolicy express) {
+        this.express = express;
         this.catalogue = catalogue;
         this.offers = offers;
         this.keys = keys;
@@ -218,6 +222,16 @@ public class CheckoutServiceImpl implements CheckoutService {
                                            FulfillmentType fulfillmentType, PaymentMethod paymentMethod,
                                            Long pickupStoreId, String shippingAddress, String promotionCode,
                                            AddressCodes selected) {
+        return preview(customerEmail, cartItemIds, fulfillmentType, paymentMethod, pickupStoreId,
+                shippingAddress, promotionCode, selected, DeliveryMode.STANDARD);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CheckoutPreviewResponse preview(String customerEmail, Collection<Long> cartItemIds,
+                                           FulfillmentType fulfillmentType, PaymentMethod paymentMethod,
+                                           Long pickupStoreId, String shippingAddress, String promotionCode,
+                                           AddressCodes selected, DeliveryMode deliveryMode) {
         CartResponse selection = cartService.getSelection(customerEmail, cartItemIds);
         User user = user(customerEmail);
         var address = addressRepository.findByUserEmailOrderByDefaultAddressDescCreatedAtDesc(customerEmail).stream()
@@ -235,8 +249,15 @@ public class CheckoutServiceImpl implements CheckoutService {
                 .map(item -> new AllocationDemand(item.productId(), item.quantity())).toList();
         boolean onlineEnabled = onlineOpen();
         AddressCodes codes = selected != null ? selected : address.map(CustomerAddress::getCodes).orElse(null);
-        Quote quote = shippingFees.quote(type, region(codes), selection.total()).orElse(null);
+        boolean fast = deliveryMode == DeliveryMode.EXPRESS_2H;
+        if (fast && type != FulfillmentType.DELIVERY) throw new BadRequestException("deliveryMode", EXPRESS_UNAVAILABLE);
+        Quote quote = fast ? express.quote() : shippingFees.quote(type, region(codes), selection.total()).orElse(null);
         String deliveryBlocked = deliveryBlockedReason();
+        AllocationResult expressPlan = type == FulfillmentType.DELIVERY && deliveryBlocked == null
+                && codes != null && codes.provinceCode() != null && express.beforeCutoff()
+                ? allocationService.previewExpress(demands, codes.provinceCode()) : null;
+        boolean expressAvailable = expressPlan != null && expressPlan.singleStore();
+        if (fast && !expressAvailable) deliveryBlocked = EXPRESS_UNAVAILABLE;
         if (quote == null) deliveryBlocked = "Chưa có phí giao hàng cho vùng này.";
         var covering = allocationService.pickupStoresCovering(demands);
         List<PickupStoreOption> pickupStores = covering.stream()
@@ -263,7 +284,9 @@ public class CheckoutServiceImpl implements CheckoutService {
                     ? "Hiện chưa có chi nhánh nào đủ toàn bộ sản phẩm để nhận tại cửa hàng."
                     : "Vui lòng chọn chi nhánh nhận hàng.";
         } else {
-            AllocationResult result = allocationService.preview(demands, type, pickupStoreId, suggestedAddress);
+            AllocationResult result = fast ? expressPlan
+                    : allocationService.preview(demands, type, pickupStoreId, suggestedAddress,
+                            codes == null ? null : codes.provinceCode());
             if (!result.success()) {
                 problem = failureMessage(result, productLabels(selection));
                 if (type == FulfillmentType.DELIVERY && codes != null) {
@@ -281,7 +304,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                 if (fee != null) {
                     grandTotal = plan.itemsTotal().subtract(discount).add(fee);
                 }
-                plan = new AllocationPlanResponse(contextSignature(user.getId(), type, method, pickupStoreId,
+                plan = new AllocationPlanResponse(contextSignature(user.getId(), type, method, deliveryMode, pickupStoreId,
                         signedAddress(suggestedAddress, codes), demands, result, fee, orderCount, grandTotal,
                         applied == null ? null : applied.code(), discount),
                         plan.fulfillmentCount(), plan.itemsTotal(), plan.parts());
@@ -295,8 +318,10 @@ public class CheckoutServiceImpl implements CheckoutService {
         return new CheckoutPreviewResponse(selection, receiverName, receiverPhone, suggestedAddress, type, method,
                 pickupStoreId, onlineEnabled, deliveryBlocked == null, deliveryBlocked, pickupStores, plan, problem,
                 fee, orderCount, grandTotal, paymentProperties.getPendingTimeoutMinutes(), applied,
-                promotionProblem, promotionOptions, discount, codes, quote, channelStock(selection, pickupStoreId),
-                suggestion, codBlockedReason);
+                promotionProblem, promotionOptions, discount, codes, quote,
+                channelStock(selection, pickupStoreId, fast, expressAvailable ? expressPlan.stores().getFirst().storeId() : null),
+                suggestion, codBlockedReason, fast ? DeliveryMode.EXPRESS_2H : DeliveryMode.STANDARD,
+                expressAvailable, express.quote().fee(), expressAvailable ? "Giao trong vòng 2 giờ" : null);
     }
 
     private String previewDestination(String suggestedAddress, AddressCodes codes) {
@@ -317,15 +342,17 @@ public class CheckoutServiceImpl implements CheckoutService {
         return normalizedAddress(street) + "|" + codes;
     }
 
-    private Map<Long, CheckoutPreviewResponse.Stock> channelStock(CartResponse selection, Long pickupId) {
+    private Map<Long, CheckoutPreviewResponse.Stock> channelStock(CartResponse selection, Long pickupId,
+                                                                 boolean fast, Long expressStoreId) {
         var ids = selection.items().stream().map(CartItemResponse::productId).toList();
         Map<Long, Integer> delivery = new LinkedHashMap<>(), pickup = new LinkedHashMap<>();
         for (StoreProduct offer : offers.findCheckoutCandidatesByProductIds(ids)) {
             Store store = offer.getStore();
             Long id = offer.getProduct().getId();
-            if (store.isWarehouse() && store.isDeliveryEnabled()) {
+            if (fast ? store.getId().equals(expressStoreId) : store.isWarehouse() && store.isDeliveryEnabled()) {
                 delivery.merge(id, offer.getAvailableQuantity(), Math::max);
-            } else if (store.isRetailStore() && store.isPickupEnabled()
+            }
+            if (store.isRetailStore() && store.isPickupEnabled()
                     && (pickupId == null || pickupId.equals(store.getId()))) {
                 pickup.merge(id, offer.getAvailableQuantity(), Math::max);
             }
@@ -454,9 +481,19 @@ public class CheckoutServiceImpl implements CheckoutService {
                 .map(entry -> new AllocationDemand(entry.getKey(), entry.getValue().getQuantity())).toList();
 
         // 3. Allocation on StoreProduct rows locked in ascending id order, read under that lock.
-        LockedAllocation locked = allocationService.allocateForUpdate(demands, type, request.pickupStoreId(),
-                request.shippingAddress());
+        AddressCodes codes = type == FulfillmentType.STORE_PICKUP ? null : request.codes();
+        if (type == FulfillmentType.DELIVERY && codes == null) codes = savedCodes(customerEmail);
+        boolean fast = request.deliveryMode() == DeliveryMode.EXPRESS_2H;
+        if (fast && (codes == null || codes.provinceCode() == null || !express.beforeCutoff())) {
+            throw new CheckoutConflictException(CheckoutConflictException.CODE_NOT_ALLOCATABLE, EXPRESS_UNAVAILABLE);
+        }
+        LockedAllocation locked = fast ? allocationService.allocateExpressForUpdate(demands, codes.provinceCode())
+                : allocationService.allocateForUpdate(demands, type, request.pickupStoreId(), request.shippingAddress(),
+                        codes == null ? null : codes.provinceCode());
         AllocationResult plan = locked.result();
+        if (fast && (!plan.singleStore() || !express.beforeCutoff())) {
+            throw new CheckoutConflictException(CheckoutConflictException.CODE_NOT_ALLOCATABLE, EXPRESS_UNAVAILABLE);
+        }
         if (!plan.success() || !plan.singleStore()) {
             Map<Long, String> labels = lineByProduct.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
                     entry -> entry.getValue().getProduct().getName() + " [" + entry.getValue().getProduct().getSku() + "]"));
@@ -473,10 +510,9 @@ public class CheckoutServiceImpl implements CheckoutService {
             goodsTotal = goodsTotal.add(unitPrice.multiply(BigDecimal.valueOf(line.quantity())));
         }
 
-        AddressCodes codes = type == FulfillmentType.STORE_PICKUP ? null : request.codes();
-        if (type == FulfillmentType.DELIVERY && codes == null) codes = savedCodes(customerEmail);
         String destination = type == FulfillmentType.DELIVERY ? catalogue.format(request.shippingAddress(), codes) : null;
-        Quote quote = shippingFees.quote(type, region(codes), goodsTotal).orElseThrow(this::deliveryPolicyPending);
+        Quote quote = fast ? express.quote()
+                : shippingFees.quote(type, region(codes), goodsTotal).orElseThrow(this::deliveryPolicyPending);
         BigDecimal fee = quote.fee();
         // 4b. The ONE promotion code of this checkout: locked last, evaluated against the goods total.
         PromotionService.Evaluation promotion = promotionService.lockAndEvaluate(user, request.promotionCode(), goodsTotal);
@@ -487,7 +523,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                     "Tổng tiền đã thay đổi so với lúc bạn xem (giá hoặc phí cập nhật). Vui lòng kiểm tra và xác nhận lại.");
         }
         if (StringUtils.hasText(request.planSignature())) {
-            String current = contextSignature(user.getId(), type, method, request.pickupStoreId(),
+            String current = contextSignature(user.getId(), type, method, request.deliveryMode(), request.pickupStoreId(),
                     signedAddress(request.shippingAddress(), codes), demands, plan, fee, 1, sessionTotal,
                     promotion == null ? null : promotion.promotion().getCode(), discount);
             if (!current.equals(request.planSignature())) {
@@ -549,7 +585,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         order.setUser(user);
         order.setStore(onlyStore);
         order.setFulfillmentType(request.fulfillmentType());
-        order.setDeliveryMode(DeliveryMode.STANDARD);
+        order.setDeliveryMode(request.deliveryMode());
         order.setPaymentMethod(method);
         boolean free = total.signum() == 0;
         boolean needsGateway = !free && method == PaymentMethod.ONLINE;
@@ -583,7 +619,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         fulfillment.setOrder(order);
         fulfillment.setStore(onlyStore);
         fulfillment.setFulfillmentType(request.fulfillmentType());
-        fulfillment.setDeliveryMode(DeliveryMode.STANDARD);
+        fulfillment.setDeliveryMode(request.deliveryMode());
         fulfillment.setStatus(OrderFulfillmentStatus.CONFIRMED);
         fulfillmentRepository.save(fulfillment);
 
@@ -639,7 +675,7 @@ public class CheckoutServiceImpl implements CheckoutService {
      * preview and for placing the order, so a change of any of them between the two is detected; it is recomputed
      * from the database and never taken from the browser.
      */
-    private static String contextSignature(Long userId, FulfillmentType type, PaymentMethod method,
+    private static String contextSignature(Long userId, FulfillmentType type, PaymentMethod method, DeliveryMode mode,
                                            Long pickupStoreId, String address, Collection<AllocationDemand> demands,
                                            AllocationResult result, BigDecimal fee, int orderCount, BigDecimal total,
                                            String promotionCode, BigDecimal discount) {
@@ -654,6 +690,7 @@ public class CheckoutServiceImpl implements CheckoutService {
                 .append("|fee=").append(money(fee)).append("|n=").append(orderCount).append("|t=").append(money(total))
                 .append("|promo=").append(promotionCode == null ? "-" : promotionCode)
                 .append("|disc=").append(money(discount == null ? BigDecimal.ZERO : discount));
+        if (mode == DeliveryMode.EXPRESS_2H) plain.append("|mode=").append(mode);
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(plain.toString().getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest, 0, 12);
@@ -684,6 +721,9 @@ public class CheckoutServiceImpl implements CheckoutService {
 
     private void requireValidChoice(PlaceOrderRequest request) {
         FulfillmentType fulfillment = request.fulfillmentType();
+        if (request.deliveryMode() == DeliveryMode.EXPRESS_2H && fulfillment != FulfillmentType.DELIVERY) {
+            throw new BadRequestException("deliveryMode", EXPRESS_UNAVAILABLE);
+        }
         PaymentMethod payment = request.paymentMethod();
         if (fulfillment == null) {
             throw new BadRequestException("fulfillmentType", "Vui lòng chọn cách nhận hàng.");

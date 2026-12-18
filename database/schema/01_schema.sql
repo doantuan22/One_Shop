@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS stores (
     store_type       VARCHAR(20)  NOT NULL DEFAULT 'RETAIL_STORE',
     shipping_region  VARCHAR(30)  NULL,
     delivery_enabled TINYINT(1)   NOT NULL DEFAULT 1,
+    express_delivery_enabled BOOLEAN NOT NULL DEFAULT 0,
     pickup_enabled   TINYINT(1)   NOT NULL DEFAULT 1,
     status           VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE',
     created_at       DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

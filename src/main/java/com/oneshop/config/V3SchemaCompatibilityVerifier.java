@@ -26,6 +26,7 @@ public class V3SchemaCompatibilityVerifier implements SmartInitializingSingleton
                 "shipments", "shipment_events", "order_internal_notes", "customer_fraud_flags");
         requireColumns("orders", "discount_amount", "promotion_code", "goods_subtotal", "delivery_mode");
         requireColumns("order_fulfillments", "delivery_mode");
+        requireColumns("stores", "express_delivery_enabled");
         requireColumns("order_items", "discount_amount");
         requireColumns("inventory_movements", "batch_id");
         requireColumns("payments", "provider", "provider_order_code", "provider_link_id", "checkout_url",

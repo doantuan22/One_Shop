@@ -27,6 +27,13 @@ public interface StoreAllocationService {
     AllocationResult preview(Collection<AllocationDemand> demands, FulfillmentType type, Long pickupStoreId,
                              String shippingAddress);
 
+    AllocationResult preview(Collection<AllocationDemand> demands, FulfillmentType type, Long pickupStoreId,
+                             String shippingAddress, String provinceCode);
+
+    AllocationResult previewExpress(Collection<AllocationDemand> demands, String provinceCode);
+
+    LockedAllocation allocateExpressForUpdate(Collection<AllocationDemand> demands, String provinceCode);
+
     /**
      * Stores where the whole cart can be collected right now: ACTIVE, pickup enabled, every SKU in full. Read-only
      * and unlocked, for the pickup choice on the checkout page; the choice is validated again when ordering.
@@ -40,4 +47,7 @@ public interface StoreAllocationService {
      */
     LockedAllocation allocateForUpdate(Collection<AllocationDemand> demands, FulfillmentType type, Long pickupStoreId,
                                        String shippingAddress);
+
+    LockedAllocation allocateForUpdate(Collection<AllocationDemand> demands, FulfillmentType type, Long pickupStoreId,
+                                       String shippingAddress, String provinceCode);
 }

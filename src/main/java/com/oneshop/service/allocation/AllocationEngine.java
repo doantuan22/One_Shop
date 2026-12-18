@@ -9,7 +9,7 @@ import java.util.TreeMap;
 
 /**
  * Pure, deterministic single-source allocation (GĐ 2). One order is always fulfilled from ONE source
- * (one central warehouse for DELIVERY, or the customer-chosen retail branch for STORE_PICKUP); carts are
+ * (warehouse for standard delivery, local retail for express, or the chosen pickup branch); carts are
  * never split across stores or SKUs.
  *
  * <p>Sources may carry a region rank (0 = destination region, larger = farther). Among sources covering the whole

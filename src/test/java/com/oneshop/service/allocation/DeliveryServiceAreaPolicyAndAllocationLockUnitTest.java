@@ -107,8 +107,8 @@ class DeliveryServiceAreaPolicyAndAllocationLockUnitTest {
         StoreProduct spWh = storeProduct(48L, wh, p1, 20);
 
         when(storeProductRepository.findCheckoutOfferRowsByProductIds(List.of(1L))).thenReturn(List.of(
-                new CheckoutOfferRow(10L, 1L, StoreType.RETAIL_STORE, true, true, "SOUTH", 1L, 50),
-                new CheckoutOfferRow(48L, 7L, StoreType.WAREHOUSE, true, false, "SOUTH", 1L, 20)));
+                new CheckoutOfferRow(10L, 1L, StoreType.RETAIL_STORE, true, true, "SOUTH", false, null, 1L, 50),
+                new CheckoutOfferRow(48L, 7L, StoreType.WAREHOUSE, true, false, "SOUTH", false, null, 1L, 20)));
         when(storeProductRepository.findByStoreIdAndProductIdInForUpdate(7L, List.of(1L)))
                 .thenReturn(List.of(spWh));
 

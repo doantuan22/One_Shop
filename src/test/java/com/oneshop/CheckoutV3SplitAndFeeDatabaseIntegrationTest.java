@@ -6,6 +6,7 @@ import com.oneshop.dto.response.CheckoutPreviewResponse;
 import com.oneshop.dto.response.CheckoutResultResponse;
 import com.oneshop.dto.response.OrderSummaryResponse;
 import com.oneshop.entity.FulfillmentType;
+import com.oneshop.entity.AddressCodes;
 import com.oneshop.entity.PaymentMethod;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.exception.CheckoutConflictException;
@@ -319,21 +320,28 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
     @Test
     @DisplayName("Region-matched warehouse wins deterministically; still 1 Order, 1 Fulfillment")
     void f09_planIsDeterministic() {
-        setWarehouseStock(WHIP, 5);
-        long whNorthId = addTempWarehouse("WH-NORTH", "NORTH", WHIP, 20);
+        setWarehouseStock(WHIP, 20);
+        long whNorthId = addTempWarehouse("WH-NORTH", "NORTH", WHIP, 5);
         Map<String, Long> lines = cart(ALICE, WHIP, 3);
-        String haNoiAddress = "12 Tràng Tiền, Phường Tràng Tiền, Quận Hoàn Kiếm, Hà Nội";
+        String haNoiAddress = "12 Tràng Tiền";
+        var codes = new AddressCodes("01", "002", "00079");
 
         CheckoutPreviewResponse first = checkoutService.preview(ALICE, lines.values(), FulfillmentType.DELIVERY,
-                PaymentMethod.ONLINE, null, haNoiAddress, null);
+                PaymentMethod.ONLINE, null, haNoiAddress, null, codes);
         CheckoutPreviewResponse second = checkoutService.preview(ALICE, lines.values(), FulfillmentType.DELIVERY,
-                PaymentMethod.ONLINE, null, haNoiAddress, null);
+                PaymentMethod.ONLINE, null, haNoiAddress, null, codes);
 
         assertThat(second.plan().signature()).isEqualTo(first.plan().signature());
         assertThat(first.plan().parts()).hasSize(1);
         assertThat(first.plan().parts().get(0).storeId()).isEqualTo(whNorthId);
         assertThat(first.orderCount()).isEqualTo(1);
-        assertThat(first.grandTotal()).isEqualByComparingTo(price(WHIP).multiply(BigDecimal.valueOf(3)).add(new BigDecimal("30000")));
+        assertThat(first.grandTotal()).isEqualByComparingTo(price(WHIP).multiply(BigDecimal.valueOf(3)).add(new BigDecimal("40000")));
+        var order = checkoutService.placeOrder(ALICE, new PlaceOrderRequest(List.copyOf(lines.values()),
+                FulfillmentType.DELIVERY, PaymentMethod.ONLINE, "Người Nhận", "0912345678", haNoiAddress, null,
+                first.plan().signature(), first.grandTotal(), null, codes.provinceCode(), codes.districtCode(),
+                codes.wardCode(), null, false)).orders().getFirst();
+        assertThat(jdbc.queryForList("select store_id from order_fulfillments where order_id=?",
+                Long.class, order.orderId())).containsExactly(whNorthId);
     }
 
     @Test

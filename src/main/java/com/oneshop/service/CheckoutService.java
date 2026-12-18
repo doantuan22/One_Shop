@@ -6,6 +6,7 @@ import com.oneshop.dto.response.CheckoutPreviewResponse;
 import com.oneshop.dto.response.CheckoutResultResponse;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.AddressCodes;
+import com.oneshop.entity.DeliveryMode;
 import com.oneshop.service.allocation.ShippingFeeCalculator.Quote;
 import com.oneshop.entity.PaymentMethod;
 import com.oneshop.exception.BadRequestException;
@@ -61,6 +62,10 @@ public interface CheckoutService {
     CheckoutPreviewResponse preview(String customerEmail, Collection<Long> cartItemIds,
                                     FulfillmentType fulfillmentType, PaymentMethod paymentMethod, Long pickupStoreId,
                                     String shippingAddress, String promotionCode, AddressCodes codes);
+
+    CheckoutPreviewResponse preview(String customerEmail, Collection<Long> cartItemIds,
+                                    FulfillmentType fulfillmentType, PaymentMethod paymentMethod, Long pickupStoreId,
+                                    String shippingAddress, String promotionCode, AddressCodes codes, DeliveryMode deliveryMode);
 
     Quote cartShipping(String customerEmail, BigDecimal goods);
 
