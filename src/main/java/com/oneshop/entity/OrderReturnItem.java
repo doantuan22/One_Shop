@@ -60,6 +60,44 @@ public class OrderReturnItem {
     @Column(nullable = false, precision = 18, scale = 2)
     private BigDecimal subtotal;
 
+    @Column(name = "discount_amount", nullable = false, precision = 18, scale = 2)
+    private BigDecimal discountAmount;
+
+    @Column(name = "shipping_refund", nullable = false, precision = 18, scale = 2)
+    private BigDecimal shippingRefund;
+
+    @Column(name = "net_refund_amount", nullable = false, precision = 18, scale = 2)
+    private BigDecimal netRefundAmount;
+
+    @Column(name = "received_at")
+    private LocalDateTime receivedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "received_by_user_id")
+    private User receivedBy;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "item_condition", length = 20)
+    private OrderReturnCondition condition;
+
+    public BigDecimal getDiscountAmount() { return discountAmount; }
+    public BigDecimal getShippingRefund() { return shippingRefund; }
+    public BigDecimal getNetRefundAmount() { return netRefundAmount; }
+    public LocalDateTime getReceivedAt() { return receivedAt; }
+    public OrderReturnCondition getCondition() { return condition; }
+    public void setCondition(OrderReturnCondition condition) { this.condition = condition; }
+
+    public void receive(User staff, LocalDateTime now) {
+        receivedAt = now;
+        receivedBy = staff;
+    }
+
+    public void price(BigDecimal netGoods, BigDecimal shipping) {
+        discountAmount = subtotal.subtract(netGoods);
+        shippingRefund = shipping;
+        netRefundAmount = netGoods.add(shipping);
+    }
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ReturnDisposition disposition = ReturnDisposition.PENDING;

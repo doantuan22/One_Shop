@@ -6,6 +6,7 @@ import com.oneshop.entity.OrderFulfillmentStatus;
 import com.oneshop.entity.OrderItem;
 import com.oneshop.entity.OrderPaymentStatus;
 import com.oneshop.entity.OrderReturn;
+import com.oneshop.entity.OrderReturnStatus;
 import com.oneshop.entity.Payment;
 import com.oneshop.entity.PaymentMethod;
 import com.oneshop.entity.PaymentRefund;
@@ -127,17 +128,15 @@ public class PartialRefundService {
         return new Result(failed ? Status.SIMULATION_FAILED : Status.REFUNDED, goods, shipping, full);
     }
 
-    /**
-     * Post-delivery return approved by an Administrator: gives back the goods value of the returned Order in
-     * simulation, recorded as ONE {@code RETURN} ledger row. The shipping fee is never part of it. Works for every
-     * payment method, because a COMPLETED Order always has exactly one collected ({@code SUCCESS}) payment. A failed
-     * simulation throws, so the caller's approval rolls back whole and can simply be repeated.
-     *
-     * @param lockedOrder the Order, locked by the caller
-     * @param amount      goods value of the returned lines
-     */
+    /** One RETURN row per inspected request. Real payouts remain INSPECTED until evidence is recorded. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void refundReturn(Order lockedOrder, OrderReturn orderReturn, BigDecimal amount, User admin, String reason) {
+    public void refundReturn(Order lockedOrder, OrderReturn orderReturn, String reason) {
+        if (orderReturn.getStatus() != OrderReturnStatus.INSPECTED
+                || !lockedOrder.getId().equals(orderReturn.getOrder().getId())) {
+            throw new FulfillmentConflictException(FulfillmentConflictException.INCONSISTENT_FULFILLMENT,
+                    "Chỉ hoàn tiền sau khi kiểm tra hàng trả.");
+        }
+        BigDecimal amount = orderReturn.getRefundAmount();
         List<Payment> collected = payments.findForLockedOrder(lockedOrder.getId()).stream()
                 .filter(p -> p.getStatus() == PaymentStatus.SUCCESS).toList();
         if (collected.size() != 1) {
@@ -158,12 +157,16 @@ public class PartialRefundService {
         row.setAmount(amount);
         row.setStatus(PaymentRefundStatus.PENDING_SIMULATION);
         row.setReason(OrderStatusWriter.abbreviate(reason));
-        row.setRequestedBy(admin);
+        row.setRequestedBy(orderReturn.getReviewedBy());
         row.setRequestedAt(LocalDateTime.now().withNano(0));
         refunds.saveAndFlush(row);
         if (!simulate(row)) {
             throw new FulfillmentConflictException(FulfillmentConflictException.INCONSISTENT_FULFILLMENT,
-                    "Hoàn tiền chưa thành công; yêu cầu trả hàng chưa được duyệt, vui lòng thử lại.");
+                    "Hoàn tiền chưa thành công; vui lòng kiểm tra lại.");
+        }
+        if (row.getStatus() == PaymentRefundStatus.SIMULATED_REFUNDED) {
+            orderReturn.setStatus(OrderReturnStatus.REFUNDED);
+            orderReturn.setCompletedAt(row.getRefundedAt());
         }
         closeWhenFullyRefunded(lockedOrder, payment, reason);
     }
@@ -233,7 +236,7 @@ public class PartialRefundService {
     }
 
     private boolean simulate(PaymentRefund row) {
-        if (row.getPayment().isPayos()) {
+        if (row.getPayment().requiresManualRefund()) {
             // real money: only requested here; an administrator pays it and confirms it with the bank transaction code
             row.setStatus(PaymentRefundStatus.MANUAL_REQUESTED);
             row.setRefundedAt(null);
@@ -262,7 +265,7 @@ public class PartialRefundService {
             return false;
         }
         LocalDateTime now = LocalDateTime.now().withNano(0);
-        if (collected.isPayos()) {
+        if (collected.requiresManualRefund()) {
             // everything is now owed back; none of it is paid until the administrator confirms each row with evidence
             collected.setRefundStatus(PaymentRefundStatus.MANUAL_REQUESTED);
             collected.setRefundAmount(collected.getAmount());

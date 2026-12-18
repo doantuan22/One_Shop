@@ -155,7 +155,7 @@ public class AdminPaymentService {
     PaymentCaseCategory classify(Order order, List<Payment> rows) {
         var cutoff = deadlines.expiredBefore();
         boolean pending = order.getOrderStatus() == OrderStatus.PENDING_PAYMENT;
-        boolean refundOpen = rows.stream().anyMatch(p -> (p.getStatus() == PaymentStatus.SUCCESS || p.isPayos())
+        boolean refundOpen = rows.stream().anyMatch(p -> (p.getStatus() == PaymentStatus.SUCCESS || p.isRealMoneyGateway())
                 && (p.getRefundStatus() == PaymentRefundStatus.SIMULATION_FAILED
                 || p.getRefundStatus() == PaymentRefundStatus.PENDING_SIMULATION
                 || p.getRefundStatus() == PaymentRefundStatus.MANUAL_REQUESTED));

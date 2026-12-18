@@ -104,7 +104,7 @@ public class RefundService {
             row.setRefundRequestedAt(now);
             row.setRefundAmount(row.getAmount());
             row.setRefundReason(OrderStatusWriter.abbreviate(reason));
-            if (row.isPayos()) {
+            if (row.isRealMoneyGateway()) {
                 // real money: never simulated, never marked refunded here
                 row.setRefundStatus(PaymentRefundStatus.MANUAL_REQUESTED);
                 row.setRefundedAt(null);
@@ -155,7 +155,7 @@ public class RefundService {
     public int requestUnmatchedMoney(Order lockedOrder, List<Payment> rows, Long exceptPaymentId) {
         int created = 0;
         for (Payment row : rows) {
-            if (!row.isPayos() || row.getStatus() == PaymentStatus.SUCCESS || row.getId().equals(exceptPaymentId)
+            if (!row.isRealMoneyGateway() || row.getStatus() == PaymentStatus.SUCCESS || row.getId().equals(exceptPaymentId)
                     || row.getProviderAmountPaid() == null || row.getProviderAmountPaid() <= 0
                     || row.getRefundStatus() != PaymentRefundStatus.NONE) {
                 continue;
@@ -193,7 +193,7 @@ public class RefundService {
     /** Collected ONLINE rows whose refund is not finished (for the Admin list and the retry). */
     public boolean hasUnfinishedRefund(Long orderId) {
         return payments.findByOrderIdOrderByIdAsc(orderId).stream().anyMatch(p ->
-                p.getMethod() == PaymentMethod.ONLINE && (p.getStatus() == PaymentStatus.SUCCESS || p.isPayos())
+                p.getMethod() == PaymentMethod.ONLINE && (p.getStatus() == PaymentStatus.SUCCESS || p.isRealMoneyGateway())
                         && (p.getRefundStatus() == PaymentRefundStatus.SIMULATION_FAILED
                         || p.getRefundStatus() == PaymentRefundStatus.PENDING_SIMULATION
                         || p.getRefundStatus() == PaymentRefundStatus.MANUAL_REQUESTED));

@@ -1,6 +1,7 @@
 package com.oneshop.controller.client;
 
 import com.oneshop.exception.BadRequestException;
+import com.oneshop.entity.OrderReturnReason;
 import com.oneshop.exception.ImageStorageException;
 import com.oneshop.service.returns.CustomerOrderReturnService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -15,10 +16,12 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 
 /**
- * Return of a received Order: the form ({@code GET}) and the request ({@code POST}, multipart). The Customer sends only
- * a reason and photos; the Order, the lines, the amount and the deadline are all decided by the Service. The answer to
+ * Return of a received Order: the form ({@code GET}) and the request ({@code POST}, multipart). The Customer sends
+ * quantities, reason and photos; amounts and eligibility are decided by the Service. The answer to
  * a refused request is a redirect back to the form with a short {@code error} code.
  */
 @Controller
@@ -42,6 +45,7 @@ public class CustomerOrderReturnController {
         model.addAttribute("orderNumber", customerOrders.getOrderNumbers(principal.getName()).get(orderId));
         model.addAttribute("eligibility", returns.eligibility(principal.getName(), orderId));
         model.addAttribute("windowDays", CustomerOrderReturnService.RETURN_WINDOW.toDays());
+        model.addAttribute("reasons", OrderReturnReason.values());
         model.addAttribute("maxImages", CustomerOrderReturnService.MAX_IMAGES);
         model.addAttribute("minReason", CustomerOrderReturnService.MIN_REASON);
         model.addAttribute("maxReason", CustomerOrderReturnService.MAX_REASON);
@@ -51,15 +55,25 @@ public class CustomerOrderReturnController {
     @PostMapping(consumes = "multipart/form-data")
     public String request(@PathVariable Long orderId, Principal principal,
                           @RequestParam(required = false) String reason,
+                          @RequestParam(required = false) OrderReturnReason reasonCode,
+                          @RequestParam Map<String, String> fields,
                           @RequestParam(name = "images", required = false) List<MultipartFile> images) {
         try {
-            returns.request(principal.getName(), orderId, reason, images);
+            Map<Long, Integer> quantities = new HashMap<>();
+            for (var entry : fields.entrySet()) {
+                if (entry.getKey().startsWith("quantity_")) {
+                    quantities.put(Long.valueOf(entry.getKey().substring("quantity_".length())), Integer.valueOf(entry.getValue()));
+                }
+            }
+            returns.request(principal.getName(), orderId, reason, images, reasonCode, quantities);
             return "redirect:/orders/" + orderId + "?returned";
+        } catch (NumberFormatException ex) {
+            return back(orderId, "items");
         } catch (ImageStorageException ex) {
             return back(orderId, "upload");
         } catch (BadRequestException ex) {
             String field = ex.getField();
-            return back(orderId, "reason".equals(field) || "images".equals(field) ? field : "refused");
+            return back(orderId, "reason".equals(field) || "images".equals(field) || "items".equals(field) ? field : "refused");
         } catch (DataIntegrityViolationException ex) {
             // a second request for the same Order lost the race against the unique key
             return back(orderId, "refused");

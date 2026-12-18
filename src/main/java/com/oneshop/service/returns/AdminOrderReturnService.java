@@ -14,7 +14,6 @@ import com.oneshop.repository.OrderReturnImageRepository;
 import com.oneshop.repository.OrderReturnItemRepository;
 import com.oneshop.repository.OrderReturnRepository;
 import com.oneshop.repository.UserRepository;
-import com.oneshop.service.payment.PartialRefundService;
 import com.oneshop.service.query.Paging;
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.AccessDeniedException;
@@ -29,9 +28,7 @@ import java.time.LocalDateTime;
  * The Administrator decides every return request (Staff never do).
  *
  * <ul>
- *   <li><b>Approve</b>: in ONE transaction under the Order lock, the goods value is refunded in simulation at once
- *   (ledger row {@code RETURN}, shipping fee kept) and the return becomes APPROVED. Its lines then appear on the work
- *   list of the Staff of the Store that delivered each of them. A failed simulation rolls the approval back whole.</li>
+ *   <li><b>Approve</b>: authorize shipment back to the delivering stores, without moving money.</li>
  *   <li><b>Reject</b>: a reason is required; the decision is final.</li>
  * </ul>
  *
@@ -51,18 +48,16 @@ public class AdminOrderReturnService {
     private final OrderReturnImageRepository images;
     private final OrderRepository orders;
     private final UserRepository users;
-    private final PartialRefundService refundService;
     private final Clock clock;
 
     public AdminOrderReturnService(OrderReturnRepository returns, OrderReturnItemRepository items,
                                    OrderReturnImageRepository images, OrderRepository orders, UserRepository users,
-                                   PartialRefundService refundService, Clock clock) {
+                                   Clock clock) {
         this.returns = returns;
         this.items = items;
         this.images = images;
         this.orders = orders;
         this.users = users;
-        this.refundService = refundService;
         this.clock = clock;
     }
 
@@ -86,11 +81,9 @@ public class AdminOrderReturnService {
     @Transactional
     public OrderReturnResponse approve(Long returnId, String adminEmail) {
         User admin = requireAdmin(adminEmail);
-        Order order = lockOrder(returnId);
+        lockOrder(returnId);
         OrderReturn request = lockedRequest(returnId);
         requireRequested(request);
-        refundService.refundReturn(order, request, request.getRefundAmount(), admin,
-                "Hoàn tiền hàng trả lại - yêu cầu trả hàng #" + request.getId());
         request.setStatus(OrderReturnStatus.APPROVED);
         request.setReviewedBy(admin);
         request.setReviewedAt(LocalDateTime.now(clock).withNano(0));

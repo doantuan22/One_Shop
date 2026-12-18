@@ -9,6 +9,7 @@ import com.oneshop.entity.OrderItem;
 import com.oneshop.entity.OrderReturn;
 import com.oneshop.entity.OrderReturnImage;
 import com.oneshop.entity.OrderReturnItem;
+import com.oneshop.entity.OrderReturnReason;
 import com.oneshop.entity.OrderStatus;
 import com.oneshop.entity.Payment;
 import com.oneshop.entity.PaymentStatus;
@@ -33,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -40,22 +42,23 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
- * The Customer side of a post-delivery return: the whole completed Order is given back, within {@link #RETURN_WINDOW}
+ * The Customer side of a post-delivery return: selected delivered quantities, within {@link #RETURN_WINDOW}
  * of the moment its latest Fulfillment was completed, with a reason and photos. Nothing moves yet: the request waits
  * for an Administrator ({@link AdminOrderReturnService}). The Order and Fulfillment statuses are never changed.
  *
  * <p>Only the lines of COMPLETED Fulfillments are returned (a part confirmed undeliverable was refunded earlier and
- * never reached the Customer). The refund is the goods value of those lines; the shipping fee is kept.
+ * never reached the Customer). Full fault-based returns include shipping.
  */
 @Service
 @Transactional(readOnly = true)
 public class CustomerOrderReturnService {
 
     /** Time the Customer has, counted from the completion of the latest Fulfillment. */
-    public static final Duration RETURN_WINDOW = Duration.ofDays(3);
+    public static final Duration RETURN_WINDOW = Duration.ofDays(7);
     public static final int MIN_REASON = 5;
     public static final int MAX_REASON = 500;
     public static final int MAX_IMAGES = 3;
@@ -64,7 +67,7 @@ public class CustomerOrderReturnService {
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     /** What a request would return, computed from the current data. */
-    private record Plan(ReturnEligibilityResponse eligibility, List<OrderItem> lines, LocalDateTime receivedAt) {
+    private record Plan(ReturnEligibilityResponse eligibility, List<OrderItem> lines, BigDecimal remaining) {
     }
 
     private final OrderRepository orders;
@@ -126,9 +129,20 @@ public class CustomerOrderReturnService {
     @Transactional
     @PreAuthorize("hasRole('CUSTOMER') and #email == authentication.name")
     public OrderReturnResponse request(String email, Long orderId, String reason, List<MultipartFile> files) {
+        return request(email, orderId, reason, files, OrderReturnReason.CHANGED_MIND, null);
+    }
+
+    /** A null selection means all delivered units. The web form always supplies explicit quantities. */
+    @Transactional
+    @PreAuthorize("hasRole('CUSTOMER') and #email == authentication.name")
+    public OrderReturnResponse request(String email, Long orderId, String reason, List<MultipartFile> files,
+                                       OrderReturnReason reasonCode, Map<Long, Integer> quantities) {
         User customer = requireCustomer(email);
         String cleanReason = cleanReason(reason);
         List<MultipartFile> photos = photos(files);
+        if (reasonCode == null) {
+            throw new BadRequestException("reason", "Vui lòng chọn lý do trả hàng.");
+        }
 
         Order order = orders.findByIdForUpdate(orderId)
                 .filter(o -> o.getUser().getId().equals(customer.getId()))
@@ -142,13 +156,26 @@ public class CustomerOrderReturnService {
         request.setOrder(order);
         request.setUser(customer);
         request.setReason(cleanReason);
-        request.setReceivedAt(plan.receivedAt());
-        request.setRefundAmount(plan.eligibility().refundAmount());
+        request.setReasonCode(reasonCode);
+        request.setReceivedAt(plan.eligibility().receivedAt());
         request.setRequestedAt(LocalDateTime.now(clock).withNano(0));
-        returns.saveAndFlush(request);
 
+        if (quantities != null && !plan.lines().stream().map(OrderItem::getId).toList().containsAll(quantities.keySet())) {
+            throw new BadRequestException("items", "Sản phẩm không thuộc đơn hàng đã giao.");
+        }
+        boolean full = quantities == null || plan.lines().stream()
+                .allMatch(line -> Integer.valueOf(line.getQuantity()).equals(quantities.get(line.getId())));
+        BigDecimal shipping = full && reasonCode != OrderReturnReason.CHANGED_MIND
+                ? order.getShippingFee() : BigDecimal.ZERO;
         List<OrderReturnItem> items = new ArrayList<>();
         for (OrderItem line : plan.lines()) {
+            Integer quantity = quantities == null ? Integer.valueOf(line.getQuantity()) : quantities.getOrDefault(line.getId(), 0);
+            if (quantity == null || quantity < 0 || quantity > line.getQuantity()) {
+                throw new BadRequestException("items", "Số lượng trả không hợp lệ.");
+            }
+            if (quantity == 0) {
+                continue;
+            }
             OrderReturnItem item = new OrderReturnItem();
             item.setOrderReturn(request);
             item.setOrderItem(line);
@@ -156,11 +183,22 @@ public class CustomerOrderReturnService {
             item.setStore(line.getFulfillment().getStore());
             item.setStoreProduct(line.getStoreProduct());
             item.setProductName(line.getProductName());
-            item.setQuantity(line.getQuantity());
+            item.setQuantity(quantity);
             item.setUnitPrice(line.getUnitPrice());
-            item.setSubtotal(line.getSubtotal());
-            items.add(returnItems.save(item));
+            item.setSubtotal(line.getUnitPrice().multiply(BigDecimal.valueOf(quantity)));
+            BigDecimal net = line.getNetSubtotal().multiply(BigDecimal.valueOf(quantity))
+                    .divide(BigDecimal.valueOf(line.getQuantity()), 2, RoundingMode.HALF_UP);
+            // Attribute the single order fee once, to the first line in stable order-item ID order.
+            item.price(net, items.isEmpty() ? shipping : BigDecimal.ZERO);
+            items.add(item);
         }
+        BigDecimal amount = items.stream().map(OrderReturnItem::getNetRefundAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (amount.signum() <= 0 || amount.compareTo(plan.remaining()) > 0) {
+            throw new BadRequestException("items", "Vui lòng chọn sản phẩm có giá trị hoàn tiền.");
+        }
+        request.setRefundAmount(amount);
+        returns.saveAndFlush(request);
+        returnItems.saveAll(items);
         List<OrderReturnImage> images = new ArrayList<>();
         int order0 = 0;
         for (MultipartFile photo : photos) {
@@ -202,7 +240,7 @@ public class CustomerOrderReturnService {
             // receivedAt / deadline are kept so the order page can still explain why the window is closed
             return new Plan(new ReturnEligibilityResponse(false, "Đã quá " + RETURN_WINDOW.toDays()
                     + " ngày kể từ khi bạn nhận hàng (hạn trả hàng là " + deadline.format(WHEN) + ").",
-                    receivedAt, deadline, null), List.of(), receivedAt);
+                    receivedAt, deadline, null, List.of()), List.of(), null);
         }
         List<OrderItem> lines = orderItems.findByOrderId(order.getId()).stream()
                 .filter(i -> i.getFulfillment() != null && i.getFulfillment().getStatus() == OrderFulfillmentStatus.COMPLETED)
@@ -211,7 +249,7 @@ public class CustomerOrderReturnService {
         if (lines.isEmpty()) {
             return blocked("Đơn hàng không có sản phẩm nào đã nhận để trả.");
         }
-        if (amount.signum() <= 0) {
+        if (amount.signum() <= 0 && order.getShippingFee().signum() <= 0) {
             return blocked("Tiền hàng của đơn đã được khuyến mãi giảm hết nên không có khoản nào để hoàn lại.");
         }
         List<Payment> collected = payments.findByOrderIdOrderByIdAsc(order.getId()).stream()
@@ -220,10 +258,14 @@ public class CustomerOrderReturnService {
             return blocked("Đơn hàng chưa có khoản thanh toán thành công để hoàn tiền.");
         }
         Payment payment = collected.get(0);
-        if (amount.compareTo(payment.getAmount().subtract(refunds.sumCommitted(payment.getId()))) > 0) {
+        BigDecimal remaining = payment.getAmount().subtract(refunds.sumCommitted(payment.getId()));
+        if (remaining.signum() <= 0) {
             return blocked("Số tiền còn có thể hoàn của đơn hàng không đủ để trả hàng.");
         }
-        return new Plan(new ReturnEligibilityResponse(true, null, receivedAt, deadline, amount), lines, receivedAt);
+        var choices = lines.stream().map(i -> new ReturnEligibilityResponse.Line(i.getId(), i.getProductName(),
+                i.getQuantity(), i.getNetSubtotal())).toList();
+        return new Plan(new ReturnEligibilityResponse(true, null, receivedAt, deadline, amount.min(remaining), choices),
+                lines, remaining);
     }
 
     private static Plan blocked(String message) {

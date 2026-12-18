@@ -2,6 +2,7 @@ package com.oneshop.service.payment;
 
 import com.oneshop.entity.Order;
 import com.oneshop.entity.OrderPaymentStatus;
+import com.oneshop.entity.OrderReturnStatus;
 import com.oneshop.entity.Payment;
 import com.oneshop.entity.PaymentRefund;
 import com.oneshop.entity.PaymentRefundComponent;
@@ -29,7 +30,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * Real (payOS) refunds are paid by a person from the bank; OneShop only keeps the request and the evidence.
+ * Real (payOS, COD and pickup) refunds are paid by a person; OneShop keeps the request and the evidence.
  * An administrator who has actually transferred the money back records the bank transaction code here, and only that
  * turns a {@code MANUAL_REQUESTED} refund into {@code REFUNDED}. There is no automatic payout and no simulator.
  *
@@ -93,11 +94,19 @@ public class ManualRefundService {
             throw new PaymentConflictException(PaymentConflictException.PAYMENT_ALREADY_FINAL,
                     "Yêu cầu hoàn tiền này đã được xác nhận bằng một mã giao dịch khác.");
         }
-        if (refund.getStatus() != PaymentRefundStatus.MANUAL_REQUESTED || !refund.getPayment().isPayos()) {
+        if (refund.getStatus() != PaymentRefundStatus.MANUAL_REQUESTED || !refund.getPayment().requiresManualRefund()) {
             throw new PaymentConflictException(PaymentConflictException.NOT_A_PAYMENT_CASE,
                     "Chỉ xác nhận các yêu cầu hoàn tiền thật đang chờ xử lý.");
         }
         LocalDateTime now = LocalDateTime.now().withNano(0);
+        if (refund.getComponent() == PaymentRefundComponent.RETURN) {
+            var request = refund.getOrderReturn();
+            if (request == null || request.getStatus() != OrderReturnStatus.INSPECTED) {
+                throw new PaymentConflictException(PaymentConflictException.NOT_A_PAYMENT_CASE, "Hàng chưa được kiểm tra.");
+            }
+            request.setStatus(OrderReturnStatus.REFUNDED);
+            request.setCompletedAt(now);
+        }
         refund.setStatus(PaymentRefundStatus.REFUNDED);
         refund.setRefundedAt(now);
         refund.setEvidenceReference(evidence);

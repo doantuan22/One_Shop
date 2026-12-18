@@ -23,7 +23,7 @@ final class OrderReturnMapper {
                 withActors && r.getReviewedBy() != null ? r.getReviewedBy().getFullName() : null, r.getReviewedAt(),
                 r.getReviewNote(), r.getCompletedAt(),
                 items.stream().map(i -> item(i, withActors)).toList(),
-                images.stream().map(OrderReturnImage::getImageUrl).toList());
+                images.stream().map(OrderReturnImage::getImageUrl).toList(), r.getReasonCode());
     }
 
     private static OrderReturnResponse.Item item(OrderReturnItem i, boolean withActors) {
@@ -31,6 +31,7 @@ final class OrderReturnMapper {
                 i.getSubtotal(), i.getStore().getName(), i.getDisposition(),
                 withActors && i.getDisposition() != ReturnDisposition.PENDING && i.getHandledBy() != null
                         ? i.getHandledBy().getFullName() : null,
-                i.getHandledAt(), i.getHandleNote());
+                i.getHandledAt(), i.getHandleNote(), i.getDiscountAmount(), i.getShippingRefund(),
+                i.getNetRefundAmount(), i.getCondition());
     }
 }

@@ -176,7 +176,7 @@ public class PayosPaymentFlow implements PaymentEvidenceRefresher {
         }
         long amount = PayosMath.toVnd(order.getTotalAmount(), properties);
 
-        Payment current = rows.stream().filter(p -> p.isPayos() && p.getStatus() == PaymentStatus.PENDING)
+        Payment current = rows.stream().filter(p -> p.isRealMoneyGateway() && p.getStatus() == PaymentStatus.PENDING)
                 .findFirst().orElse(null);
         if (current != null && closedAtProvider(current)) {
             current.setStatus(PaymentStatus.FAILED); // payOS closed that link; only one pending link per Order exists
@@ -262,7 +262,7 @@ public class PayosPaymentFlow implements PaymentEvidenceRefresher {
     public boolean refresh(Long orderId) {
         List<long[]> targets = tx.execute(status -> {
             List<Payment> rows = payments.findByOrderIdOrderByIdAsc(orderId).stream()
-                    .filter(p -> p.isPayos() && p.getProviderOrderCode() != null && p.getStatus() != PaymentStatus.SUCCESS)
+                    .filter(p -> p.isRealMoneyGateway() && p.getProviderOrderCode() != null && p.getStatus() != PaymentStatus.SUCCESS)
                     .toList();
             int skip = Math.max(0, rows.size() - 5); // an Order never has more than a few attempts; bound the calls
             return rows.stream().skip(skip).map(p -> new long[]{p.getId(), p.getProviderOrderCode()}).toList();

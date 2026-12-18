@@ -1,6 +1,7 @@
 package com.oneshop.controller.staff;
 
 import com.oneshop.entity.ReturnDisposition;
+import com.oneshop.entity.OrderReturnCondition;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.exception.FulfillmentConflictException;
 import com.oneshop.service.returns.StaffOrderReturnService;
@@ -16,8 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import java.security.Principal;
 
 /**
- * Staff work list of returned goods ({@code /staff/returns}) and the choice for each line: put it back on the shelf
- * or handle it outside the system. Two fixed POSTs; the Store of a line is never taken from the request, it is the
+ * Staff receipt and inspection. The Store of a line is never taken from the request, it is the
  * Store that delivered the line and is checked against the Staff's assignments.
  */
 @Controller
@@ -41,20 +41,25 @@ public class StaffOrderReturnController {
         return "staff/returns/index";
     }
 
-    @PostMapping("/items/{itemId}/restock")
-    public String restock(@PathVariable Long itemId, @RequestParam(required = false) String note, Principal principal) {
-        return handle(itemId, ReturnDisposition.RESTOCKED, note, principal);
-    }
-
-    @PostMapping("/items/{itemId}/dispose")
-    public String dispose(@PathVariable Long itemId, @RequestParam(required = false) String note, Principal principal) {
-        return handle(itemId, ReturnDisposition.DISPOSED, note, principal);
-    }
-
-    private String handle(Long itemId, ReturnDisposition target, String note, Principal principal) {
+    @PostMapping("/items/{itemId}/receive")
+    public String receive(@PathVariable Long itemId, Principal principal) {
         try {
-            returns.handle(itemId, target, note, principal.getName());
-            return back(target == ReturnDisposition.RESTOCKED ? "restocked" : "disposed");
+            returns.receive(itemId, principal.getName());
+            return back("received");
+        } catch (AccessDeniedException ex) {
+            return back("forbidden");
+        } catch (BadRequestException ex) {
+            return back("invalid:receipt");
+        }
+    }
+
+    @PostMapping("/items/{itemId}/inspect")
+    public String inspect(@PathVariable Long itemId, @RequestParam OrderReturnCondition condition,
+                          @RequestParam(defaultValue = "false") boolean reject,
+                          @RequestParam(required = false) String note, Principal principal) {
+        try {
+            returns.inspect(itemId, condition, reject, note, principal.getName());
+            return back(reject ? "rejected" : condition == OrderReturnCondition.SEALED ? "restocked" : "disposed");
         } catch (AccessDeniedException ex) {
             return back("forbidden");
         } catch (FulfillmentConflictException ex) {

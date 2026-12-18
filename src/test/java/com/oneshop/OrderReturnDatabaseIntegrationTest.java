@@ -4,6 +4,9 @@ import com.oneshop.dto.response.ImageUploadResult;
 import com.oneshop.dto.response.OrderReturnResponse;
 import com.oneshop.dto.response.StaffReturnItemResponse;
 import com.oneshop.entity.OrderReturnStatus;
+import com.oneshop.entity.OrderReturnCondition;
+import com.oneshop.entity.OrderReturnReason;
+import com.oneshop.service.payment.ManualRefundService;
 import com.oneshop.entity.ReturnDisposition;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.exception.FulfillmentConflictException;
@@ -40,6 +43,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,9 +56,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 /**
- * Post-delivery return on the real MySQL: the whole completed Order is returned within 3 days of the latest
- * Fulfillment completion, an Administrator (never Staff) decides, the goods (not the shipping fee) are refunded in
- * simulation at approval, and the Staff of each delivering Store restock or dispose of their own lines once. These tests
+ * Post-delivery returns on real MySQL. These tests
  * commit; {@link SeedGuardV3} puts the test database back, so they only run on a {@code *_test} database.
  */
 @SpringBootTest(properties = {
@@ -76,6 +78,7 @@ class OrderReturnDatabaseIntegrationTest {
     @Autowired CustomerOrderReturnService customer;
     @Autowired AdminOrderReturnService admin;
     @Autowired StaffOrderReturnService staffReturns;
+    @Autowired ManualRefundService manual;
     @Autowired StaffFulfillmentService staff;
     @Autowired OrderRefundViewService refundView;
     @MockitoBean CloudinaryService cloudinary;
@@ -241,20 +244,20 @@ class OrderReturnDatabaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("RET-04 the 3 days start at the LATEST Fulfillment completion: 2 days ago is allowed, 4 days ago is refused; a part finished long ago does not matter")
-    void threeDayWindowFromTheLatestCompletion() {
+    @DisplayName("RET-04 the 7 days start at the latest delivery")
+    void sevenDayWindowFromTheLatestCompletion() {
         long order = deliveredTwoStores();
         long thuDuc = data.fulfillmentOf(order, "OS-THUDUC");
         long goVap = data.fulfillmentOf(order, "OS-GOVAP");
         completedAgo(thuDuc, "day", 10);
-        completedAgo(goVap, "day", 2);
+        completedAgo(goVap, "day", 6);
         assertThat(asCustomer(ALICE, () -> customer.eligibility(ALICE, order)).allowed())
                 .as("the later part decides").isTrue();
 
-        completedAgo(goVap, "day", 4);
+        completedAgo(goVap, "day", 8);
         var blocked = asCustomer(ALICE, () -> customer.eligibility(ALICE, order));
         assertThat(blocked.allowed()).isFalse();
-        assertThat(blocked.message()).contains("3 ngày");
+        assertThat(blocked.message()).contains("7 ngày");
         assertThatThrownBy(() -> request(ALICE, order, "Quá hạn rồi nhưng vẫn gửi"))
                 .isInstanceOf(BadRequestException.class);
         assertThat(jdbc.queryForObject("select count(*) from order_returns where order_id = ?", Integer.class, order)).isZero();
@@ -273,8 +276,8 @@ class OrderReturnDatabaseIntegrationTest {
     // ================================================================== admin
 
     @Test
-    @DisplayName("RET-06 approval refunds the goods at once (shipping kept) in one RETURN ledger row, only once")
-    void approvalRefundsTheGoodsOnce() {
+    @DisplayName("RET-06 only the last inspection triggers one refund")
+    void inspectionRefundsTheGoodsOnce() {
         long order = deliveredTwoStores();
         OrderReturnResponse made = request(ALICE, order, "Sản phẩm bị lỗi khi mở hộp");
         BigDecimal collected = money("select amount from payments where order_id = ? and status = 'SUCCESS'", order);
@@ -283,6 +286,11 @@ class OrderReturnDatabaseIntegrationTest {
 
         assertThat(approved.status()).isEqualTo(OrderReturnStatus.APPROVED);
         assertThat(approved.reviewerName()).isNotNull();
+        assertThat(ledger(order, "RETURN")).isZero();
+        receiveBoth(made);
+        inspect(STAFF_THUDUC, itemOfStore(made.returnId(), "OS-THUDUC"), OrderReturnCondition.OPENED);
+        assertThat(ledger(order, "RETURN")).isZero();
+        inspect(STAFF_GOVAP, itemOfStore(made.returnId(), "OS-GOVAP"), OrderReturnCondition.SEALED);
         var row = jdbc.queryForMap("select * from payment_refunds where order_id = ? and component = 'RETURN'", order);
         assertThat((BigDecimal) row.get("amount")).isEqualByComparingTo(goods(order));
         assertThat(row.get("status")).isEqualTo("SIMULATED_REFUNDED");
@@ -302,20 +310,35 @@ class OrderReturnDatabaseIntegrationTest {
         assertThat(ledger(order, "RETURN")).as("a repeated approval refunds nothing more").isEqualTo(1);
     }
 
+    private void receiveBoth(OrderReturnResponse made) {
+        data.asStaff(STAFF_THUDUC, () -> staffReturns.receive(itemOfStore(made.returnId(), "OS-THUDUC"), STAFF_THUDUC));
+        data.asStaff(STAFF_GOVAP, () -> staffReturns.receive(itemOfStore(made.returnId(), "OS-GOVAP"), STAFF_GOVAP));
+        assertThat(asAdmin(() -> admin.get(made.returnId())).status()).isEqualTo(OrderReturnStatus.RECEIVED);
+    }
+
+    private void inspect(String email, long item, OrderReturnCondition condition) {
+        data.asStaff(email, () -> staffReturns.inspect(item, condition, false, null, email));
+    }
+
     @Test
-    @DisplayName("RET-07 a failed refund simulation rolls the approval back whole; repeating it works")
+    @DisplayName("RET-07 a failed refund simulation rolls back the last inspection and restock; repeating it works")
     void failedSimulationRollsBack() {
         long order = deliveredTwoStores();
         OrderReturnResponse made = request(ALICE, order, "Sản phẩm bị lỗi khi mở hộp");
         doThrow(new IllegalStateException("bank down")).when(refundSimulator).simulate(any());
-
-        assertThatThrownBy(() -> asAdmin(() -> admin.approve(made.returnId(), ADMIN)))
+        asAdmin(() -> admin.approve(made.returnId(), ADMIN));
+        receiveBoth(made);
+        inspect(STAFF_THUDUC, itemOfStore(made.returnId(), "OS-THUDUC"), OrderReturnCondition.OPENED);
+        long last = itemOfStore(made.returnId(), "OS-GOVAP");
+        int before = quantityOf(last);
+        assertThatThrownBy(() -> inspect(STAFF_GOVAP, last, OrderReturnCondition.SEALED))
                 .isInstanceOf(FulfillmentConflictException.class);
-
-        assertThat(asAdmin(() -> admin.get(made.returnId())).status()).isEqualTo(OrderReturnStatus.REQUESTED);
+        assertThat(quantityOf(last)).isEqualTo(before);
+        assertThat(asAdmin(() -> admin.get(made.returnId())).status()).isEqualTo(OrderReturnStatus.RECEIVED);
         assertThat(ledger(order, "RETURN")).isZero();
         reset(refundSimulator);
-        assertThat(asAdmin(() -> admin.approve(made.returnId(), ADMIN)).status()).isEqualTo(OrderReturnStatus.APPROVED);
+        inspect(STAFF_GOVAP, last, OrderReturnCondition.SEALED);
+        assertThat(quantityOf(last)).isEqualTo(before + 1);
         assertThat(ledger(order, "RETURN")).isEqualTo(1);
     }
 
@@ -369,7 +392,10 @@ class OrderReturnDatabaseIntegrationTest {
 
         int before = quantityOf(thuDucLine);
         long movements = data.movements();
-        data.asStaff(STAFF_THUDUC, () -> staffReturns.handle(thuDucLine, ReturnDisposition.RESTOCKED, "Hàng còn nguyên seal", STAFF_THUDUC));
+        assertThatThrownBy(() -> inspect(STAFF_THUDUC, thuDucLine, OrderReturnCondition.SEALED))
+                .isInstanceOf(BadRequestException.class);
+        receiveBoth(made);
+        inspect(STAFF_THUDUC, thuDucLine, OrderReturnCondition.SEALED);
         assertThat(quantityOf(thuDucLine)).isEqualTo(before + 1);
         var movement = jdbc.queryForMap("select * from inventory_movements where type = 'RETURN_ORDER' "
                 + "and reference_order_id = ? order by movement_id desc limit 1", order);
@@ -378,26 +404,26 @@ class OrderReturnDatabaseIntegrationTest {
         assertThat(movement.get("staff_id")).isNotNull();
         assertThat(data.movements()).isEqualTo(movements + 1);
 
-        assertThatThrownBy(() -> data.asStaff(STAFF_THUDUC, () -> staffReturns.handle(thuDucLine, ReturnDisposition.RESTOCKED, null, STAFF_THUDUC)))
+        assertThatThrownBy(() -> inspect(STAFF_THUDUC, thuDucLine, OrderReturnCondition.SEALED))
                 .isInstanceOfSatisfying(FulfillmentConflictException.class,
                         ex -> assertThat(ex.getCode()).isEqualTo(FulfillmentConflictException.RETURN_ALREADY_HANDLED));
         assertThat(quantityOf(thuDucLine)).as("a repeated restock adds nothing").isEqualTo(before + 1);
-        assertThatThrownBy(() -> data.asStaff(STAFF_THUDUC, () -> staffReturns.handle(goVapLine, ReturnDisposition.DISPOSED, null, STAFF_THUDUC)))
+        assertThatThrownBy(() -> inspect(STAFF_THUDUC, goVapLine, OrderReturnCondition.DAMAGED))
                 .as("a Store's Staff cannot touch another Store's line").isInstanceOf(AccessDeniedException.class);
-        assertThat(asAdmin(() -> admin.get(made.returnId())).status()).isEqualTo(OrderReturnStatus.APPROVED);
+        assertThat(asAdmin(() -> admin.get(made.returnId())).status()).isEqualTo(OrderReturnStatus.RECEIVED);
 
         int goVapBefore = quantityOf(goVapLine);
         long movementsBefore = data.movements();
-        data.asStaff(STAFF_GOVAP, () -> staffReturns.handle(goVapLine, ReturnDisposition.DISPOSED, "Hộp móp, xử lý theo quy định", STAFF_GOVAP));
+        inspect(STAFF_GOVAP, goVapLine, OrderReturnCondition.DAMAGED);
         assertThat(quantityOf(goVapLine)).as("disposal never touches stock").isEqualTo(goVapBefore);
         assertThat(data.movements()).isEqualTo(movementsBefore);
 
         OrderReturnResponse done = asAdmin(() -> admin.get(made.returnId()));
-        assertThat(done.status()).isEqualTo(OrderReturnStatus.COMPLETED);
+        assertThat(done.status()).isEqualTo(OrderReturnStatus.REFUNDED);
         assertThat(done.completedAt()).isNotNull();
         assertThat(done.items()).extracting(OrderReturnResponse.Item::disposition)
                 .containsExactlyInAnyOrder(ReturnDisposition.RESTOCKED, ReturnDisposition.DISPOSED);
-        assertThat(ledger(order, "RETURN")).as("handling goods never moves money").isEqualTo(1);
+        assertThat(ledger(order, "RETURN")).isEqualTo(1);
         assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
     }
 
@@ -414,10 +440,77 @@ class OrderReturnDatabaseIntegrationTest {
 
         OrderReturnResponse made = request(ALICE, order, "Không đúng loại da của tôi");
         asAdmin(() -> admin.approve(made.returnId(), ADMIN));
+        long line = made.items().getFirst().returnItemId();
+        data.asStaff(STAFF_THUDUC, () -> staffReturns.receive(line, STAFF_THUDUC));
+        inspect(STAFF_THUDUC, line, OrderReturnCondition.OPENED);
+        org.mockito.Mockito.verifyNoInteractions(refundSimulator);
+        assertThat(data.paymentStatus(order)).isEqualTo("PAID");
+        var pending = asAdmin(() -> manual.pending(order)).getFirst();
+        asAdmin(() -> manual.confirm(order, pending.refundId(), "BANK-" + order, null));
+        assertThat(asAdmin(() -> admin.get(made.returnId())).status()).isEqualTo(OrderReturnStatus.REFUNDED);
 
         assertThat(ledger(order, "RETURN")).isEqualTo(1);
         assertThat(money("select amount from payment_refunds where order_id = ?", order)).isEqualByComparingTo(goods(order));
         assertThat(fee(order)).isEqualByComparingTo("0");
         assertThat(data.paymentStatus(order)).as("everything collected went back").isEqualTo("REFUNDED");
+    }
+
+    @Test
+    void partialCodProratesDiscountAndExcludesShipping() {
+        long order = data.codDelivery("OS-THUDUC", SERUM, 3);
+        completeDelivery(STAFF_THUDUC, data.onlyFulfillment(order));
+        long id = jdbc.queryForObject("select order_item_id from order_items where order_id=?", Long.class, order);
+        jdbc.update("update order_items set discount_amount=3000 where order_item_id=?", id);
+        assertThatThrownBy(() -> asCustomer(ALICE, () -> customer.request(ALICE, order, "Wrong size", List.of(photo()),
+                OrderReturnReason.WRONG_ITEM, Map.of(id, 4)))).isInstanceOf(BadRequestException.class);
+        var made = asCustomer(ALICE, () -> customer.request(ALICE, order, "Wrong size", List.of(photo()),
+                OrderReturnReason.WRONG_ITEM, Map.of(id, 1)));
+        assertThat(made.refundAmount()).isEqualByComparingTo(goods(order).divide(BigDecimal.valueOf(3)).subtract(BigDecimal.valueOf(1000)));
+        assertThat(made.items().getFirst().discountAmount()).isEqualByComparingTo("1000");
+        asAdmin(() -> admin.approve(made.returnId(), ADMIN));
+        long item = made.items().getFirst().returnItemId();
+        data.asStaff(STAFF_THUDUC, () -> staffReturns.receive(item, STAFF_THUDUC));
+        inspect(STAFF_THUDUC, item, OrderReturnCondition.OPENED);
+        org.mockito.Mockito.verifyNoInteractions(refundSimulator);
+        assertThat(asAdmin(() -> manual.pending(order)).getFirst().amount()).isEqualByComparingTo(made.refundAmount());
+    }
+
+    @Test
+    void rejectedInspectionNeverPaysOrRestocksDamagedItem() {
+        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
+        completeDelivery(STAFF_THUDUC, data.onlyFulfillment(order));
+        var made = request(ALICE, order, "Wrong product");
+        asAdmin(() -> admin.approve(made.returnId(), ADMIN));
+        long item = made.items().getFirst().returnItemId();
+        int stock = quantityOf(item);
+        data.asStaff(STAFF_THUDUC, () -> staffReturns.receive(item, STAFF_THUDUC));
+        data.asStaff(STAFF_THUDUC, () -> staffReturns.inspect(item, OrderReturnCondition.DAMAGED, true,
+                "Different product received", STAFF_THUDUC));
+        assertThat(asAdmin(() -> admin.get(made.returnId())).status()).isEqualTo(OrderReturnStatus.REJECTED);
+        assertThat(ledger(order, "RETURN")).isZero();
+        assertThat(quantityOf(item)).isEqualTo(stock);
+    }
+
+    @Test
+    void providerAmountCannotBeNegative() {
+        long order = deliveredTwoStores();
+        assertThatThrownBy(() -> jdbc.update("update payments set provider_amount_paid=-1 where order_id=?", order))
+                .hasStackTraceContaining("CK_payments_provider_amount");
+        assertThat(jdbc.update("update payments set provider_amount_paid=0 where order_id=?", order)).isEqualTo(1);
+    }
+
+    @Test
+    void fullShopFaultIncludesShippingAndReconciles() {
+        long order = deliveredTwoStores();
+        var made = asCustomer(ALICE, () -> customer.request(ALICE, order, "Broken goods", List.of(photo()),
+                OrderReturnReason.SHOP_FAULT, null));
+        assertThat(made.refundAmount()).isEqualByComparingTo(goods(order).add(fee(order)));
+        assertThat(money("select sum(net_refund_amount) from order_return_items where return_id=?", made.returnId()))
+                .isEqualByComparingTo(made.refundAmount());
+        asAdmin(() -> admin.approve(made.returnId(), ADMIN));
+        receiveBoth(made);
+        inspect(STAFF_THUDUC, itemOfStore(made.returnId(), "OS-THUDUC"), OrderReturnCondition.OPENED);
+        inspect(STAFF_GOVAP, itemOfStore(made.returnId(), "OS-GOVAP"), OrderReturnCondition.DAMAGED);
+        assertThat(data.paymentStatus(order)).isEqualTo("REFUNDED");
     }
 }

@@ -2,16 +2,18 @@
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head><title>Hàng khách trả</title></head>
 <body>
-<div th:replace="~{fragments/components :: pageHeader('Hàng khách trả', 'Các sản phẩm khách trả lại đã được quản trị viên duyệt, do chi nhánh của bạn giao. Với mỗi dòng hãy chọn một lần: nhập lại kho (cộng tồn kho đúng số lượng) hoặc xử lý ngoài hệ thống (không đổi tồn kho).')}"></div>
+<div th:replace="~{fragments/components :: pageHeader('Hàng khách trả', 'Xác nhận nhận đủ từng dòng hàng rồi kiểm tra. Chỉ hàng còn nguyên seal được nhập lại kho.')}"></div>
 
 <div class="alert os-return-result" id="return-result" role="status" th:if="${param.result != null}"
      th:classappend="${#strings.startsWith(param.result[0], 'refused') or #strings.startsWith(param.result[0], 'invalid') or param.result[0] == 'forbidden'} ? 'alert-warning' : 'alert-success'"
      th:switch="${param.result[0]}">
+    <span th:case="'received'">Đã nhận hàng trả.</span>
+    <span th:case="'rejected'">Đã từ chối hoàn tiền sau kiểm tra.</span>
     <span th:case="'restocked'">Đã nhập lại kho và cộng tồn kho của chi nhánh.</span>
     <span th:case="'disposed'">Đã ghi nhận xử lý hàng hoàn; tồn kho không thay đổi.</span>
     <span th:case="'forbidden'">Bạn không được phân công tại chi nhánh đã giao dòng hàng này.</span>
     <span th:case="'refused:RETURN_ALREADY_HANDLED'">Dòng hàng này đã được xử lý trước đó; không có thay đổi nào được thực hiện lại.</span>
-    <span th:case="'invalid:note'" th:text="'Ghi chú tối đa ' + ${maxNote} + ' ký tự.'"></span>
+    <span th:case="'invalid:note'" th:text="'Ghi chú tối đa ' + ${maxNote} + ' ký tự, tối thiểu 5 ký tự nếu từ chối.'"></span>
     <span th:case="*">Không thể thực hiện thao tác. Dữ liệu có thể đã thay đổi; vui lòng tải lại trang.</span>
 </div>
 
@@ -42,19 +44,28 @@
         <p class="small text-secondary mb-2" th:text="'Tồn kho hiện tại của chi nhánh: ' + ${l.currentStock}"></p>
 
         <div th:if="${l.pending}" class="d-flex flex-wrap gap-3 align-items-start">
-            <form method="post" class="flex-grow-1" th:id="'return-form-' + ${l.returnItemId}">
+            <form method="post" th:if="${l.receivedAt == null}" th:action="@{/staff/returns/items/{id}/receive(id=${l.returnItemId})}">
+                <button class="btn btn-primary btn-sm" type="submit">Xác nhận đã nhận hàng</button>
+            </form>
+            <span th:if="${l.receivedAt != null and l.status.name() == 'APPROVED'}">Chờ nhận đủ các sản phẩm trả lại.</span>
+            <form method="post" class="flex-grow-1" th:id="'return-form-' + ${l.returnItemId}"
+                  th:if="${l.status.name() == 'RECEIVED'}" th:action="@{/staff/returns/items/{id}/inspect(id=${l.returnItemId})}">
+                <select class="form-select mb-2" name="condition" aria-label="Tình trạng hàng" required>
+                    <option value="">Chọn tình trạng</option>
+                    <option value="SEALED">Nguyên seal — nhập lại kho</option>
+                    <option value="OPENED">Đã mở — không nhập kho</option>
+                    <option value="DAMAGED">Hư hỏng — không nhập kho</option>
+                </select>
                 <label class="form-label small" th:for="'return-note-' + ${l.returnItemId}">Ghi chú (không bắt buộc)</label>
                 <input class="form-control form-control-sm mb-2" type="text" th:id="'return-note-' + ${l.returnItemId}" name="note" th:maxlength="${maxNote}">
                 <div class="d-flex flex-wrap gap-2">
-                    <button class="btn btn-success btn-sm" type="submit" name="restock"
-                            th:formaction="@{/staff/returns/items/{id}/restock(id=${l.returnItemId})}"
-                            th:text="'Nhập lại kho (+' + ${l.quantity} + ')'">Nhập lại kho</button>
-                    <button class="btn btn-outline-secondary btn-sm" type="submit" name="dispose"
-                            th:formaction="@{/staff/returns/items/{id}/dispose(id=${l.returnItemId})}">Xử lý (không nhập kho)</button>
+                    <button class="btn btn-success btn-sm" type="submit">Xác nhận kiểm tra</button>
+                    <button class="btn btn-outline-danger btn-sm" type="submit" name="reject" value="true">Từ chối hoàn tiền khi kiểm tra dòng cuối (cần lý do)</button>
                 </div>
             </form>
         </div>
         <div th:unless="${l.pending}" class="small text-secondary">
+            <span th:text="${l.condition}"></span>
             <span th:text="${l.handlerName}">Nhân viên</span> &middot; <span th:text="${#temporals.format(l.handledAt, 'dd/MM/yyyy HH:mm')}"></span>
             <span th:if="${l.handleNote != null}" th:text="'· ' + ${l.handleNote}"></span>
         </div>

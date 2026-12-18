@@ -31,7 +31,7 @@ public class PayosLinkCanceller implements PaymentLinkCanceller {
 
     @Override
     public void cancelAfterCommit(Payment attempt) {
-        if (!attempt.isPayos() || attempt.getProviderOrderCode() == null) {
+        if (!attempt.isRealMoneyGateway() || attempt.getProviderOrderCode() == null) {
             return;
         }
         long orderCode = attempt.getProviderOrderCode();
