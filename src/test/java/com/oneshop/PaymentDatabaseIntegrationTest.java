@@ -26,6 +26,8 @@ class PaymentDatabaseIntegrationTest extends V3RegressionTestSupport {
     com.oneshop.repository.StockReservationRepository reservations;
     @org.springframework.beans.factory.annotation.Autowired
     PaymentTimeoutService timeouts;
+    @org.springframework.beans.factory.annotation.Autowired
+    com.oneshop.service.inventory.StockReservationService stockReservations;
 
     @Test
     void scanHonorsStoredExpiryEvenIfConfiguredWindowWasExtended() {
@@ -40,14 +42,42 @@ class PaymentDatabaseIntegrationTest extends V3RegressionTestSupport {
     }
 
     @Test
-    void reconciliationDetectsDriftIncludingAnOrphanCounter() {
+    void reconciliationRepairsDriftIncludingAnOrphanCounter() {
+        var worker = new PaymentTimeoutWorker(timeouts, reservations, stockReservations);
         long id = online();
         long stock = data.storeProduct(SERUM, WH_HCM);
         assertThat(reservations.findInconsistentStockIds()).doesNotContain(stock);
         jdbc.update("update store_products set reserved_quantity=2 where store_product_id=?", stock);
         assertThat(reservations.findInconsistentStockIds()).contains(stock);
+        worker.reconcileStock();
+        assertReservation(id, "ACTIVE", 21, 1);
         cancel(id);
+        jdbc.update("update store_products set reserved_quantity=2 where store_product_id=?", stock);
         assertThat(reservations.findInconsistentStockIds()).contains(stock);
+        worker.reconcileStock();
+        assertReservation(id, "RELEASED", 21, 0);
+    }
+
+    @Test
+    void reconciliationSkipsHoldsExceedingPhysicalStock() {
+        long id = online();
+        jdbc.update("update stock_reservations set quantity=22 where order_id=?", id);
+        new PaymentTimeoutWorker(timeouts, reservations, stockReservations).reconcileStock();
+        assertReservation(id, "ACTIVE", 21, 1);
+    }
+
+    @Test
+    void reconciliationPreservesConcurrentHold() throws Exception {
+        long id = online();
+        long stock = data.storeProduct(SERUM, WH_HCM);
+        jdbc.update("update store_products set reserved_quantity=3 where store_product_id=?", stock);
+        long other = line(BOB, SERUM, 1, true);
+        assertThat(race(
+                () -> { new PaymentTimeoutWorker(timeouts, reservations, stockReservations).reconcileStock(); return null; },
+                () -> checkout.placeOrder(BOB, request(List.of(other), FulfillmentType.DELIVERY,
+                        PaymentMethod.ONLINE, null, null, null)))).containsExactly("ok", "ok");
+        assertReservation(id, "ACTIVE", 21, 2);
+        assertThat(reservations.findInconsistentStockIds()).doesNotContain(stock);
     }
 
     @Test
@@ -109,9 +139,12 @@ class PaymentDatabaseIntegrationTest extends V3RegressionTestSupport {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void latePaymentAfterExpiryRechecksAvailability(boolean available) {
-        long id = online();
+        String code = voucher(2);
+        long id = promotedOnline(ALICE, code);
+        long usage = assertUsage(id, "USED", 1);
         data.ageOrder(id, 16);
         payment.reconcile(id, PaymentReconciliationService.Trigger.TIMEOUT_SCAN);
+        assertThat(assertUsage(id, "RELEASED", 0)).isEqualTo(usage);
         assertReservation(id, "EXPIRED", 21, 0);
         if (!available) {
             long other = line(ALICE, SERUM, 21, true);
@@ -123,8 +156,59 @@ class PaymentDatabaseIntegrationTest extends V3RegressionTestSupport {
         assertThat(data.fulfillmentStatus(part(id))).isEqualTo(data.orderStatus(id));
         assertThat(data.paymentStatus(id)).isEqualTo(available ? "PAID" : "REFUNDED");
         assertReservation(id, available ? "CONSUMED" : "EXPIRED", available ? 20 : 21, available ? 0 : 21);
+        assertThat(assertUsage(id, available ? "USED" : "RELEASED", available ? 1 : 0)).isEqualTo(usage);
         assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id=?",
                 Integer.class, id)).isEqualTo(available ? 0 : 1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void repeatedLatePaymentRefundsWithoutDeductionWhenVoucherQuotaExhausted(boolean global) {
+        String code = voucher(global ? 1 : 2);
+        long id = promotedOnline(ALICE, code);
+        data.ageOrder(id, 16);
+        payment.reconcile(id, PaymentReconciliationService.Trigger.TIMEOUT_SCAN);
+        long usage = assertUsage(id, "RELEASED", 0);
+        long other = promotedOnline(global ? BOB : ALICE, code);
+        settle(id, true);
+        settle(id, true);
+        assertThat(data.orderStatus(id)).isEqualTo("CANCELLED");
+        assertThat(data.paymentStatus(id)).isEqualTo("REFUNDED");
+        assertReservation(id, "EXPIRED", 21, 1);
+        assertThat(assertUsage(id, "RELEASED", 1)).isEqualTo(usage);
+        assertUsage(other, "USED", 1);
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id=?", Integer.class, id)).isOne();
+        assertThat(jdbc.queryForObject("select count(*) from inventory_movements where reference_order_id=?",
+                Integer.class, id)).isZero();
+    }
+
+    private String voucher(int limit) {
+        data.isolate(SERUM, WH_HCM, 21);
+        String code = "LATE" + System.nanoTime();
+        jdbc.update("""
+                insert into promotions(code, name, discount_type, discount_value, min_order_amount,
+                                       usage_limit, used_count, per_user_limit, status)
+                values (?, ?, 'FIXED', 1000, 0, ?, 0, 1, 'ACTIVE')
+                """, code, code, limit);
+        return code;
+    }
+
+    private long promotedOnline(String email, String code) {
+        long item = line(email, SERUM, 1, true);
+        return checkout.placeOrder(email, new PlaceOrderRequest(List.of(item), FulfillmentType.DELIVERY,
+                PaymentMethod.ONLINE, "Customer", "0912345678", ADDRESS, null, null, null, code))
+                .orders().getFirst().orderId();
+    }
+
+    private long assertUsage(long orderId, String status, int count) {
+        var row = jdbc.queryForMap("""
+                select u.usage_id, u.status, u.released_at, p.used_count from promotion_usages u
+                join promotions p using(promotion_id) join orders o on o.checkout_id=u.checkout_id
+                where o.order_id=?
+                """, orderId);
+        assertThat(row).containsEntry("status", status).containsEntry("used_count", count);
+        assertThat(row.get("released_at") == null).isEqualTo(status.equals("USED"));
+        return ((Number) row.get("usage_id")).longValue();
     }
 
     @Test

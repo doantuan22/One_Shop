@@ -8,6 +8,8 @@ import com.oneshop.exception.BadRequestException;
 import com.oneshop.repository.StockReservationRepository;
 import com.oneshop.repository.StoreProductRepository;
 import com.oneshop.service.InventoryService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -24,6 +27,7 @@ import static com.oneshop.entity.StockReservation.Status.*;
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
 public class StockReservationService {
+    private static final Logger log = LoggerFactory.getLogger(StockReservationService.class);
     private final StockReservationRepository reservations;
     private final StoreProductRepository stocks;
     private final InventoryService inventory;
@@ -33,6 +37,23 @@ public class StockReservationService {
         this.reservations = reservations;
         this.stocks = stocks;
         this.inventory = inventory;
+    }
+
+    /** The scan is only a hint: serialize with hold writers before reading the current total. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void reconcileStock(long stockId) {
+        StoreProduct stock = stocks.findByIdForUpdate(stockId).orElse(null);
+        if (stock == null) {
+            return;
+        }
+        long active = reservations.sumActiveQuantity(stockId);
+        if (active > stock.getQuantity()) {
+            log.error("Stock #{} has {} ACTIVE units exceeding physical quantity {}; repair skipped",
+                    stockId, active, stock.getQuantity());
+        } else if (active != stock.getReservedQuantity()) {
+            log.warn("Repairing stock #{} reserved quantity from {} to {}", stockId, stock.getReservedQuantity(), active);
+            stock.setReservedQuantity((int) active);
+        }
     }
 
     public void reserve(Order order, StoreProduct lockedStock, int quantity, LocalDateTime deadline) {
@@ -74,6 +95,10 @@ public class StockReservationService {
 
     /** Check the whole basket before deducting any line; an expired hold has no priority over other orders. */
     public Result consume(Order order) {
+        return consume(order, () -> true);
+    }
+
+    public Result consume(Order order, BooleanSupplier beforeDeduction) {
         var lines = reservations.findByOrderIdOrderByStoreProductId(order.getId());
         if (lines.isEmpty()) {
             return Result.LEGACY;
@@ -90,6 +115,9 @@ public class StockReservationService {
                     && locked.get(line.getStoreProductId()).getAvailableQuantity() < line.getQuantity()) {
                 return Result.UNAVAILABLE;
             }
+        }
+        if (!beforeDeduction.getAsBoolean()) {
+            return Result.UNAVAILABLE;
         }
         for (var line : lines) {
             StoreProduct stock = locked.get(line.getStoreProductId());
