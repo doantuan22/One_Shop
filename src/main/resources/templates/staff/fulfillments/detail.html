@@ -96,6 +96,14 @@
               th:attr="data-action=${a.path}">
             <!--/* only the risky action asks to confirm; routine steps stay one click (and scriptable) */-->
             <div th:if="${a.name() == 'SHIP'}" class="mb-2">
+                <div th:unless="${#lists.isEmpty(carriers)}" class="mb-2">
+                    <label class="form-label" for="carrier">Đơn vị vận chuyển</label>
+                    <select id="carrier" name="carrier" class="form-select">
+                        <option value="">Theo dõi thủ công</option>
+                        <option th:each="carrier : ${carriers}" th:value="${carrier}" th:text="${carrier}"
+                                th:selected="${carrier.name() == 'MOCK'}"></option>
+                    </select>
+                </div>
                 <label class="form-label" for="trackingCode">Mã vận đơn (bắt buộc)</label>
                 <input id="trackingCode" name="trackingCode" type="text" class="form-control" minlength="3" maxlength="50"
                        required autocomplete="off">
