@@ -3,9 +3,12 @@ package com.oneshop;
 import com.mysql.cj.conf.ConnectionUrl;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.MapPropertySource;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 
 /** Loaded for every SpringApplication in the test JVM, before any beans, DDL or scheduler can run. */
@@ -22,6 +25,12 @@ public final class TestDatabaseSafetyInitializer implements ApplicationContextIn
         String ddl = environment.getProperty("spring.jpa.hibernate.ddl-auto", "none").toLowerCase(Locale.ROOT);
         if (!ddl.equals("none") && !ddl.equals("validate")) {
             throw new IllegalStateException("Test Hibernate may only validate the SQL-owned schema (or use none for mocks).");
+        }
+        // A developer .env may carry real SMTP credentials; tests must never send mail (status notifications are
+        // published by many database tests). Individual tests that exercise SMTP mock JavaMailSender instead.
+        if (environment instanceof ConfigurableEnvironment configurable) {
+            configurable.getPropertySources().addFirst(new MapPropertySource("testMailSafety",
+                    Map.of("spring.mail.host", "", "oneshop.mail.from", "")));
         }
     }
 

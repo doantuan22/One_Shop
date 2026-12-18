@@ -9,6 +9,7 @@ import com.oneshop.entity.User;
 import com.oneshop.repository.OrderFulfillmentRepository;
 import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.OrderStatusHistoryRepository;
+import com.oneshop.service.notification.OrderNotificationPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -119,6 +120,9 @@ public class OrderStatusAggregator {
             // every part was undeliverable: the Order is cancelled, so its promotion use goes back
             promotionRelease.releaseIfCancelled(lockedOrder);
         }
+        if (notifications != null) {
+            notifications.publishOrderStatus(lockedOrder, target);
+        }
         return target;
     }
 
@@ -127,5 +131,12 @@ public class OrderStatusAggregator {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setPromotionRelease(com.oneshop.service.promotion.PromotionReleaseService promotionRelease) {
         this.promotionRelease = promotionRelease;
+    }
+
+    private OrderNotificationPublisher notifications;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setOrderNotificationPublisher(OrderNotificationPublisher notifications) {
+        this.notifications = notifications;
     }
 }
