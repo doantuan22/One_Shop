@@ -17,6 +17,8 @@ import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.PaymentRefundRepository;
 import com.oneshop.repository.PaymentRepository;
 import com.oneshop.repository.UserRepository;
+import com.oneshop.service.notification.OrderNotificationPublisher;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -62,6 +64,13 @@ public class ManualRefundService {
         this.ledger = ledger;
         this.users = users;
         this.writer = writer;
+    }
+
+    private OrderNotificationPublisher notifications;
+
+    @Autowired(required = false)
+    void setOrderNotificationPublisher(OrderNotificationPublisher notifications) {
+        this.notifications = notifications;
     }
 
     /** Refunds of this Order that still have to be paid out of the bank. Read only. */
@@ -128,6 +137,9 @@ public class ManualRefundService {
         rollUp(order, refund.getPayment(), refund, now);
         writer.audit(order, admin, "[REFUND_CONFIRMED] hoàn " + refund.getAmount().toPlainString() + " đ, mã giao dịch="
                 + evidence);
+        if (notifications != null) {
+            notifications.publishRefundConfirmed(order, refund.getId(), refund.getAmount());
+        }
         return Result.CONFIRMED;
     }
 

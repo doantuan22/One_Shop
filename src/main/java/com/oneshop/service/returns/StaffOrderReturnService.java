@@ -19,8 +19,10 @@ import com.oneshop.repository.UserRepository;
 import com.oneshop.service.InventoryService;
 import com.oneshop.service.StaffStoreScopeService;
 import com.oneshop.service.inventory.batch.BatchReturnService;
+import com.oneshop.service.notification.OrderNotificationPublisher;
 import com.oneshop.service.payment.PartialRefundService;
 import com.oneshop.service.query.Paging;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -63,6 +65,13 @@ public class StaffOrderReturnService {
         this.refunds = refunds;
     }
 
+    private OrderNotificationPublisher notifications;
+
+    @Autowired(required = false)
+    void setOrderNotificationPublisher(OrderNotificationPublisher notifications) {
+        this.notifications = notifications;
+    }
+
     /** @param disposition PENDING for lines waiting for a decision, another value for that outcome, null for all */
     public Page<StaffReturnItemResponse> list(ReturnDisposition disposition, int page) {
         return items.findForStores(scope.getAssignedStoreIds(), disposition, Paging.page(page, 20)).map(this::view);
@@ -85,6 +94,9 @@ public class StaffOrderReturnService {
         items.flush();
         if (!items.existsByOrderReturnIdAndReceivedAtIsNull(request.getId())) {
             request.setStatus(OrderReturnStatus.RECEIVED);
+            if (notifications != null) {
+                notifications.publishReturnStatus(request.getOrder(), request.getId(), OrderReturnStatus.RECEIVED);
+            }
         }
         return view(item);
     }
@@ -145,8 +157,14 @@ public class StaffOrderReturnService {
             if (reject) {
                 request.setReviewNote(cleanNote);
                 request.setStatus(OrderReturnStatus.REJECTED);
+                if (notifications != null) {
+                    notifications.publishReturnStatus(order, request.getId(), OrderReturnStatus.REJECTED);
+                }
             } else {
                 refunds.refundReturn(order, request, "Hoàn tiền hàng trả lại - yêu cầu trả hàng #" + request.getId());
+                if (notifications != null && request.getStatus() == OrderReturnStatus.INSPECTED) {
+                    notifications.publishReturnStatus(order, request.getId(), OrderReturnStatus.INSPECTED);
+                }
             }
         } else if (reject) {
             throw new BadRequestException("Chỉ từ chối sau khi kiểm tra đủ hàng.");

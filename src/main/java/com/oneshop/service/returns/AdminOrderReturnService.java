@@ -14,8 +14,10 @@ import com.oneshop.repository.OrderReturnImageRepository;
 import com.oneshop.repository.OrderReturnItemRepository;
 import com.oneshop.repository.OrderReturnRepository;
 import com.oneshop.repository.UserRepository;
+import com.oneshop.service.notification.OrderNotificationPublisher;
 import com.oneshop.service.payment.OrderStatusWriter;
 import com.oneshop.service.query.Paging;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -64,6 +66,13 @@ public class AdminOrderReturnService {
         this.clock = clock;
     }
 
+    private OrderNotificationPublisher notifications;
+
+    @Autowired(required = false)
+    void setOrderNotificationPublisher(OrderNotificationPublisher notifications) {
+        this.notifications = notifications;
+    }
+
     public Page<OrderReturnResponse> list(OrderReturnStatus status, int page) {
         return returns.search(status, Paging.page(page, 20)).map(this::view);
     }
@@ -101,6 +110,9 @@ public class AdminOrderReturnService {
         request.setReviewedAt(LocalDateTime.now(clock).withNano(0));
         returns.saveAndFlush(request);
         writer.audit(order, actor, "[RETURN_APPROVED] Duyệt yêu cầu trả hàng #" + returnId);
+        if (notifications != null) {
+            notifications.publishReturnStatus(order, request.getId(), OrderReturnStatus.APPROVED);
+        }
         return request;
     }
 
@@ -129,6 +141,9 @@ public class AdminOrderReturnService {
         request.setReviewNote(clean);
         returns.saveAndFlush(request);
         writer.audit(order, actor, "[RETURN_REJECTED] Từ chối yêu cầu trả hàng #" + returnId + ": " + clean);
+        if (notifications != null) {
+            notifications.publishReturnStatus(order, request.getId(), OrderReturnStatus.REJECTED);
+        }
         return request;
     }
 

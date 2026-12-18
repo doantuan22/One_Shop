@@ -10,6 +10,7 @@ import com.oneshop.entity.OrderReturn;
 import com.oneshop.entity.OrderReturnImage;
 import com.oneshop.entity.OrderReturnItem;
 import com.oneshop.entity.OrderReturnReason;
+import com.oneshop.entity.OrderReturnStatus;
 import com.oneshop.entity.OrderStatus;
 import com.oneshop.entity.Payment;
 import com.oneshop.entity.PaymentStatus;
@@ -29,6 +30,8 @@ import com.oneshop.repository.PaymentRepository;
 import com.oneshop.repository.PromotionRepository;
 import com.oneshop.repository.UserRepository;
 import com.oneshop.service.image.ImageTransactionCoordinator;
+import com.oneshop.service.notification.OrderNotificationPublisher;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -108,6 +111,13 @@ public class CustomerOrderReturnService {
         this.imageCoordinator = imageCoordinator;
         this.clock = clock;
         this.maxReturnsPerMonth = maxReturnsPerMonth;
+    }
+
+    private OrderNotificationPublisher notifications;
+
+    @Autowired(required = false)
+    void setOrderNotificationPublisher(OrderNotificationPublisher notifications) {
+        this.notifications = notifications;
     }
 
     /** The Customer's own return of one Order, if any. Another Customer's Order is "not found". */
@@ -275,6 +285,9 @@ public class CustomerOrderReturnService {
             images.add(returnImages.save(image));
         }
         returnItems.flush();
+        if (notifications != null) {
+            notifications.publishReturnStatus(order, request.getId(), OrderReturnStatus.REQUESTED);
+        }
         return OrderReturnMapper.toResponse(request, items, images, false);
     }
 
