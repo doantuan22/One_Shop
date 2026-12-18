@@ -92,8 +92,8 @@ class StaffOperationsDatabaseIntegrationTest {
         boolean pickup = status.equals("READY_FOR_PICKUP");
         return MySqlFixtures.insert(jdbc, """
                 insert into orders(checkout_id,user_id,store_id,fulfillment_type,payment_method,payment_status,
-                  order_status,receiver_name,receiver_phone,shipping_address,pickup_code,ready_at,total_amount,created_at,updated_at)
-                select checkout_id,user_id,?,?,?,'UNPAID',?,'Phase10 read fixture','0912345678',?,?,?,total_amount,
+                  order_status,receiver_name,receiver_phone,shipping_address,pickup_code,ready_at,total_amount,goods_subtotal,created_at,updated_at)
+                select checkout_id,user_id,?,?,?,'UNPAID',?,'Phase10 read fixture','0912345678',?,?,?,total_amount,total_amount,
                   '2026-10-06T09:00:00','2026-10-06T09:00:00' from orders where order_id=1
                 """, store, pickup ? "STORE_PICKUP" : "DELIVERY", pickup ? "PAY_AT_STORE" : "ONLINE",
                 Set.of("PREPARING","PACKED","READY_FOR_PICKUP").contains(status)?"PROCESSING":status, pickup ? null : "Phase10 fixture address", pickup ? "TEST1234" : null,

@@ -188,6 +188,11 @@ public class RefundService {
         entry.setReason(row.getRefundReason() == null ? "Hoàn tiền" : row.getRefundReason());
         entry.setRefundedAt(row.getRefundStatus() == PaymentRefundStatus.SIMULATED_REFUNDED ? row.getRefundedAt() : null);
         ledger.saveAndFlush(entry);
+        // Collected payments track their committed refund total; excess/unmatched transfers stay separate.
+        if (row.getStatus() == PaymentStatus.SUCCESS) {
+            row.setCommittedRefundTotal(ledger.sumCommitted(row.getId()));
+            payments.saveAndFlush(row);
+        }
     }
 
     /** Collected ONLINE rows whose refund is not finished (for the Admin list and the retry). */

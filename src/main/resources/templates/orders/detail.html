@@ -1364,6 +1364,22 @@
         </aside>
     </div>
 
+    <div class="alert alert-info border-0 rounded-4 shadow-sm py-3 px-4 mb-4" id="cancel-request-sent"
+         th:if="${param.cancelRequested != null}">
+        Yêu cầu hủy đơn đã được gửi tới quản lý kho/cửa hàng để duyệt. Đơn hàng chưa bị hủy cho tới khi được duyệt.
+    </div>
+
+    <div class="alert alert-secondary border-0 rounded-4 shadow-sm py-3 px-4 mb-4"
+         id="cancel-request-status" th:if="${cancelRequest != null}"
+         th:attr="data-cancel-request-status=${cancelRequest.status.name()}">
+        <div class="small fw-semibold">Yêu cầu hủy đơn:
+            <span th:text="${ {'CANCEL_REQUESTED':'Đang chờ duyệt','APPROVED':'Đã được duyệt','REJECTED':'Đã bị từ chối'}[cancelRequest.status.name()] ?: cancelRequest.status.name() }">Đang chờ duyệt</span>
+        </div>
+        <div class="small text-secondary" th:text="${'Lý do: ' + cancelRequest.reason}">Lý do: ...</div>
+        <div class="small text-secondary" th:if="${cancelRequest.decisionNote != null}"
+             th:text="${'Ghi chú duyệt: ' + cancelRequest.decisionNote}">Ghi chú duyệt: ...</div>
+    </div>
+
     <div th:replace="~{fragments/returns :: customerPanel(${orderDetail.order.orderId}, ${orderReturn}, ${returnEligibility})}"></div>
 
     <form th:if="${canCancel == true}" th:action="@{/orders/{id}/cancel(id=${orderDetail.order.orderId})}" method="post" class="cancel-action-card">
@@ -1381,6 +1397,23 @@
                 <line x1="6" y1="6" x2="18" y2="18"/>
             </svg>
             <span>Hủy đơn hàng</span>
+        </button>
+    </form>
+
+    <form th:if="${canRequestCancel == true}" th:action="@{/orders/{id}/cancel-request(id=${orderDetail.order.orderId})}"
+          method="post" class="cancel-action-card" id="cancel-request-form">
+        <p class="cancel-action-info">
+            <span>Cửa hàng đã bắt đầu chuẩn bị hàng. Bạn có thể gửi yêu cầu hủy để quản lý kho/cửa hàng duyệt.</span>
+        </p>
+        <label class="visually-hidden" th:for="cancel-request-reason">Lý do gửi yêu cầu hủy</label>
+        <textarea id="cancel-request-reason" name="reason" rows="2" maxlength="500" class="form-control form-control-sm"
+                  placeholder="Lý do gửi yêu cầu hủy (tùy chọn)"></textarea>
+        <button class="btn-cancel-order" type="submit">
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"/>
+                <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+            <span>Gửi yêu cầu hủy đơn</span>
         </button>
     </form>
 

@@ -535,6 +535,7 @@ public class CheckoutServiceImpl implements CheckoutService {
         order.setCodes(codes);
         order.setFreeShippingThreshold(quote.threshold());
         order.setTotalAmount(total);
+        order.setGoodsSubtotal(total.subtract(quote.fee()).add(orderDiscount).setScale(2));
         order.setShippingFee(quote.fee());
         order.setDiscountAmount(orderDiscount.setScale(2));
         order.setPromotionCode(promotionCode);
@@ -545,6 +546,10 @@ public class CheckoutServiceImpl implements CheckoutService {
         List<BigDecimal> lineDiscounts = PromotionCalculator.allocate(orderDiscount, allLines.stream()
                 .map(line -> lineByProduct.get(line.productId()).getProduct().getPrice()
                         .multiply(BigDecimal.valueOf(line.quantity()))).toList());
+        if (lineDiscounts.stream().reduce(BigDecimal.ZERO, BigDecimal::add)
+                .compareTo(orderDiscount.setScale(2)) != 0) {
+            throw new IllegalStateException("Order discount allocation does not sum to orders.discount_amount.");
+        }
         int lineNo = 0;
 
         OrderFulfillment fulfillment = new OrderFulfillment();

@@ -281,31 +281,31 @@ INSERT INTO checkout_sessions (checkout_id, user_id, total_amount, status, creat
 /* ============================================================================
    14. orders
    ========================================================================== */
-INSERT INTO orders (order_id, checkout_id, user_id, store_id, fulfillment_type, payment_method, payment_status, order_status, receiver_name, receiver_phone, shipping_address, pickup_code, ready_at, picked_up_at, total_amount, shipping_fee, created_at, updated_at) VALUES
+INSERT INTO orders (order_id, checkout_id, user_id, store_id, fulfillment_type, payment_method, payment_status, order_status, receiver_name, receiver_phone, shipping_address, pickup_code, ready_at, picked_up_at, total_amount, goods_subtotal, shipping_fee, created_at, updated_at) VALUES
  (1, 1, 7,  1,    'DELIVERY',     'ONLINE',       'PAID',     'COMPLETED',
     'Phạm Thu Hà',     '0911111111', '12 Võ Văn Ngân, P. Linh Chiểu, TP. Thủ Đức, TP.HCM', NULL, NULL, NULL,
-    524000,  30000, CURRENT_TIMESTAMP(6) - INTERVAL 14 DAY, CURRENT_TIMESTAMP(6) - INTERVAL 13 DAY),
+    524000,  494000,  30000, CURRENT_TIMESTAMP(6) - INTERVAL 14 DAY, CURRENT_TIMESTAMP(6) - INTERVAL 13 DAY),
  (2, 2, 7,  NULL, 'DELIVERY',     'ONLINE',       'PAID',     'PARTIALLY_COMPLETED',
     'Phạm Thu Hà',     '0911111111', '88 Nguyễn Đình Chiểu, P. Đa Kao, Quận 1, TP.HCM',     NULL, NULL, NULL,
-    1076000, 30000, CURRENT_TIMESTAMP(6) - INTERVAL 10 DAY, CURRENT_TIMESTAMP(6) - INTERVAL 9 DAY),
+    1076000, 1046000, 30000, CURRENT_TIMESTAMP(6) - INTERVAL 10 DAY, CURRENT_TIMESTAMP(6) - INTERVAL 9 DAY),
  (3, 3, 8,  NULL, 'DELIVERY',     'ONLINE',       'PAID',     'PROCESSING',
     'Đặng Quốc Khánh', '0922222222', '45 Quang Trung, P.10, Q. Gò Vấp, TP.HCM',            NULL, NULL, NULL,
-    1745000, 30000, CURRENT_TIMESTAMP(6) - INTERVAL 7 DAY,  CURRENT_TIMESTAMP(6) - INTERVAL 7 DAY),
+    1745000, 1715000, 30000, CURRENT_TIMESTAMP(6) - INTERVAL 7 DAY,  CURRENT_TIMESTAMP(6) - INTERVAL 7 DAY),
  (4, 4, 8,  1,    'STORE_PICKUP', 'ONLINE',       'PAID',     'PROCESSING',
     'Đặng Quốc Khánh', '0922222222', NULL, 'PK8391', CURRENT_TIMESTAMP(6) - INTERVAL 4 DAY, NULL,
-    340000,  0,     CURRENT_TIMESTAMP(6) - INTERVAL 5 DAY,  CURRENT_TIMESTAMP(6) - INTERVAL 4 DAY),
+    340000,  340000,  0,     CURRENT_TIMESTAMP(6) - INTERVAL 5 DAY,  CURRENT_TIMESTAMP(6) - INTERVAL 4 DAY),
  (5, 5, 9,  2,    'STORE_PICKUP', 'PAY_AT_STORE', 'PAID',     'COMPLETED',
     'Lê Hoàng Nam',    '0933333333', NULL, 'PK2746', CURRENT_TIMESTAMP(6) - INTERVAL 4 DAY, CURRENT_TIMESTAMP(6) - INTERVAL 3 DAY,
-    142000,  0,     CURRENT_TIMESTAMP(6) - INTERVAL 4 DAY,  CURRENT_TIMESTAMP(6) - INTERVAL 3 DAY),
+    142000,  142000,  0,     CURRENT_TIMESTAMP(6) - INTERVAL 4 DAY,  CURRENT_TIMESTAMP(6) - INTERVAL 3 DAY),
  (6, 6, 9,  1,    'DELIVERY',     'COD',          'UNPAID',   'CONFIRMED',
     'Lê Hoàng Nam',    '0933333333', '303 Nguyễn Thị Thập, P. Tân Phong, Quận 7, TP.HCM',   NULL, NULL, NULL,
-    306000,  30000, CURRENT_TIMESTAMP(6) - INTERVAL 2 DAY,  CURRENT_TIMESTAMP(6) - INTERVAL 2 DAY),
+    306000,  276000,  30000, CURRENT_TIMESTAMP(6) - INTERVAL 2 DAY,  CURRENT_TIMESTAMP(6) - INTERVAL 2 DAY),
  (7, 7, 10, NULL, 'DELIVERY',     'ONLINE',       'REFUNDED', 'CANCELLED',
     'Trần Thị Mai',    '0944444444', '15 Hàng Khay, P. Tràng Tiền, Q. Hoàn Kiếm, Hà Nội',  NULL, NULL, NULL,
-    388000,  30000, CURRENT_TIMESTAMP(6) - INTERVAL 1 DAY,  CURRENT_TIMESTAMP(6) - INTERVAL 20 HOUR),
+    388000,  358000,  30000, CURRENT_TIMESTAMP(6) - INTERVAL 1 DAY,  CURRENT_TIMESTAMP(6) - INTERVAL 20 HOUR),
  (8, 8, 10, 1,    'DELIVERY',     'ONLINE',       'UNPAID',   'PENDING_PAYMENT',
     'Trần Thị Mai',    '0944444444', '15 Hàng Khay, P. Tràng Tiền, Q. Hoàn Kiếm, Hà Nội',  NULL, NULL, NULL,
-    400000,  30000, CURRENT_TIMESTAMP(6) - INTERVAL 2 HOUR, CURRENT_TIMESTAMP(6) - INTERVAL 2 HOUR);
+    400000,  370000,  30000, CURRENT_TIMESTAMP(6) - INTERVAL 2 HOUR, CURRENT_TIMESTAMP(6) - INTERVAL 2 HOUR);
 
 /* ============================================================================
    15. order_fulfillments
@@ -419,15 +419,15 @@ INSERT INTO order_items (order_item_id, order_id, fulfillment_id, store_product_
 /* ============================================================================
    18. payments
    ========================================================================== */
-INSERT INTO payments (payment_id, order_id, method, amount, status, transaction_code, paid_at, refund_status, refund_amount, refund_requested_at, refunded_at, refund_reason, created_at) VALUES
- (1, 1, 'ONLINE',       524000,  'SUCCESS', 'MOCK-SEED-0001', CURRENT_TIMESTAMP(6) - INTERVAL 14 DAY, 'NONE', NULL, NULL, NULL, NULL, CURRENT_TIMESTAMP(6) - INTERVAL 14 DAY),
- (2, 2, 'ONLINE',       1076000, 'SUCCESS', 'MOCK-SEED-0002', CURRENT_TIMESTAMP(6) - INTERVAL 10 DAY, 'NONE', NULL, NULL, NULL, NULL, CURRENT_TIMESTAMP(6) - INTERVAL 10 DAY),
- (3, 3, 'ONLINE',       1745000, 'SUCCESS', 'MOCK-SEED-0003', CURRENT_TIMESTAMP(6) - INTERVAL 7 DAY,  'NONE', NULL, NULL, NULL, NULL, CURRENT_TIMESTAMP(6) - INTERVAL 7 DAY),
- (4, 4, 'ONLINE',       340000,  'SUCCESS', 'MOCK-SEED-0004', CURRENT_TIMESTAMP(6) - INTERVAL 5 DAY,  'NONE', NULL, NULL, NULL, NULL, CURRENT_TIMESTAMP(6) - INTERVAL 5 DAY),
- (5, 5, 'PAY_AT_STORE', 142000,  'SUCCESS', NULL,             CURRENT_TIMESTAMP(6) - INTERVAL 3 DAY,  'NONE', NULL, NULL, NULL, NULL, CURRENT_TIMESTAMP(6) - INTERVAL 4 DAY),
- (6, 6, 'COD',          306000,  'PENDING', NULL,             NULL,                                   'NONE', NULL, NULL, NULL, NULL, CURRENT_TIMESTAMP(6) - INTERVAL 2 DAY),
- (7, 7, 'ONLINE',       388000,  'SUCCESS', 'MOCK-SEED-0007', CURRENT_TIMESTAMP(6) - INTERVAL 1 DAY,  'SIMULATED_REFUNDED', 388000, CURRENT_TIMESTAMP(6) - INTERVAL 20 HOUR, CURRENT_TIMESTAMP(6) - INTERVAL 20 HOUR, 'Khách hàng hủy đơn hợp lệ trước chuẩn bị (hoàn tiền mô phỏng)', CURRENT_TIMESTAMP(6) - INTERVAL 1 DAY),
- (8, 8, 'ONLINE',       400000,  'PENDING', NULL,             NULL,                                   'NONE', NULL, NULL, NULL, NULL, CURRENT_TIMESTAMP(6) - INTERVAL 2 HOUR);
+INSERT INTO payments (payment_id, order_id, method, amount, status, transaction_code, paid_at, refund_status, refund_amount, refund_requested_at, refunded_at, refund_reason, collected_by_user_id, committed_refund_total, created_at) VALUES
+ (1, 1, 'ONLINE',       524000,  'SUCCESS', 'MOCK-SEED-0001', CURRENT_TIMESTAMP(6) - INTERVAL 14 DAY, 'NONE', NULL, NULL, NULL, NULL, NULL, 0, CURRENT_TIMESTAMP(6) - INTERVAL 14 DAY),
+ (2, 2, 'ONLINE',       1076000, 'SUCCESS', 'MOCK-SEED-0002', CURRENT_TIMESTAMP(6) - INTERVAL 10 DAY, 'NONE', NULL, NULL, NULL, NULL, NULL, 0, CURRENT_TIMESTAMP(6) - INTERVAL 10 DAY),
+ (3, 3, 'ONLINE',       1745000, 'SUCCESS', 'MOCK-SEED-0003', CURRENT_TIMESTAMP(6) - INTERVAL 7 DAY,  'NONE', NULL, NULL, NULL, NULL, NULL, 0, CURRENT_TIMESTAMP(6) - INTERVAL 7 DAY),
+ (4, 4, 'ONLINE',       340000,  'SUCCESS', 'MOCK-SEED-0004', CURRENT_TIMESTAMP(6) - INTERVAL 5 DAY,  'NONE', NULL, NULL, NULL, NULL, NULL, 0, CURRENT_TIMESTAMP(6) - INTERVAL 5 DAY),
+ (5, 5, 'PAY_AT_STORE', 142000,  'SUCCESS', NULL,             CURRENT_TIMESTAMP(6) - INTERVAL 3 DAY,  'NONE', NULL, NULL, NULL, NULL, 3,    0, CURRENT_TIMESTAMP(6) - INTERVAL 4 DAY),
+ (6, 6, 'COD',          306000,  'PENDING', NULL,             NULL,                                   'NONE', NULL, NULL, NULL, NULL, NULL, 0, CURRENT_TIMESTAMP(6) - INTERVAL 2 DAY),
+ (7, 7, 'ONLINE',       388000,  'SUCCESS', 'MOCK-SEED-0007', CURRENT_TIMESTAMP(6) - INTERVAL 1 DAY,  'SIMULATED_REFUNDED', 388000, CURRENT_TIMESTAMP(6) - INTERVAL 20 HOUR, CURRENT_TIMESTAMP(6) - INTERVAL 20 HOUR, 'Khách hàng hủy đơn hợp lệ trước chuẩn bị (hoàn tiền mô phỏng)', NULL, 388000, CURRENT_TIMESTAMP(6) - INTERVAL 1 DAY),
+ (8, 8, 'ONLINE',       400000,  'PENDING', NULL,             NULL,                                   'NONE', NULL, NULL, NULL, NULL, NULL, 0, CURRENT_TIMESTAMP(6) - INTERVAL 2 HOUR);
 
 UPDATE payments SET provider = 'MOCK', provider_order_code = payment_id
 WHERE payment_id BETWEEN 1 AND 8 AND method = 'ONLINE';
@@ -550,6 +550,11 @@ SELECT CASE
      AND NOT EXISTS (SELECT 1 FROM order_items WHERE subtotal <> unit_price * quantity)
      AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.total_amount <> (SELECT SUM(subtotal) FROM order_items WHERE order_id = o.order_id) - o.discount_amount + o.shipping_fee)
      AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.discount_amount <> (SELECT SUM(discount_amount) FROM order_items WHERE order_id = o.order_id))
+     AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.goods_subtotal <> (SELECT SUM(subtotal) FROM order_items WHERE order_id = o.order_id))
+     AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.total_amount <> o.goods_subtotal - o.discount_amount + o.shipping_fee)
+     AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.committed_refund_total <> (SELECT COALESCE(SUM(r.amount), 0) FROM payment_refunds r WHERE r.payment_id = p.payment_id AND r.status <> 'SIMULATION_FAILED'))
+     AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.committed_refund_total > p.amount)
+     AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.method = 'PAY_AT_STORE' AND p.status = 'SUCCESS' AND p.collected_by_user_id IS NULL)
      AND NOT EXISTS (SELECT 1 FROM orders WHERE fulfillment_type = 'DELIVERY' AND shipping_fee <> 30000)
      AND NOT EXISTS (SELECT 1 FROM orders WHERE fulfillment_type = 'STORE_PICKUP' AND shipping_fee <> 0)
      AND NOT EXISTS (SELECT 1 FROM payments p JOIN orders o ON o.order_id = p.order_id WHERE p.amount <> o.total_amount)

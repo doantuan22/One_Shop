@@ -131,6 +131,12 @@ abstract class AbstractIntegrationTest {
     @MockitoBean
     protected com.oneshop.service.transfer.StockTransferService stockTransferService;
 
+    @MockitoBean
+    protected com.oneshop.service.payment.OrderCancelRequestService orderCancelRequestService;
+
+    @MockitoBean
+    protected com.oneshop.service.StoreReconciliationService storeReconciliationService;
+
     @BeforeEach
     void staffReadModelsByDefault() {
         when(staffOperationsService.getDashboard()).thenAnswer(invocation -> new StaffDashboardResponse(
@@ -151,6 +157,13 @@ abstract class AbstractIntegrationTest {
         when(stockTransferService.listCounterpartStores(org.mockito.ArgumentMatchers.any())).thenReturn(java.util.List.of());
         when(stockTransferService.listProductOptions()).thenReturn(java.util.List.of());
         when(stockTransferService.listOwnStoreProducts()).thenReturn(java.util.List.of());
+        when(orderCancelRequestService.latestForCustomer(any(), any())).thenReturn(Optional.empty());
+        when(orderCancelRequestService.canRequest(any(), any())).thenReturn(false);
+        when(orderCancelRequestService.list(any(), any(Integer.class))).thenReturn(Page.empty());
+        when(orderCancelRequestService.pendingCount()).thenReturn(0L);
+        when(storeReconciliationService.forManager(any(), any(), any())).thenReturn(
+                new com.oneshop.dto.response.StoreReconciliationResponse(java.time.LocalDate.now(),
+                        java.util.List.of(), java.util.List.of(), 0, java.math.BigDecimal.ZERO));
     }
 
     /** Redirects are not followed so that tests can assert on them. */

@@ -244,6 +244,7 @@ public class PartialRefundService {
             row.setStatus(PaymentRefundStatus.MANUAL_REQUESTED);
             row.setRefundedAt(null);
             refunds.saveAndFlush(row);
+            refreshCommittedRefundTotal(row.getPayment());
             return true;
         }
         try {
@@ -251,14 +252,25 @@ public class PartialRefundService {
             row.setStatus(PaymentRefundStatus.SIMULATED_REFUNDED);
             row.setRefundedAt(LocalDateTime.now().withNano(0));
             refunds.saveAndFlush(row);
+            refreshCommittedRefundTotal(row.getPayment());
             return true;
         } catch (RuntimeException ex) {
             log.warn("Simulated refund {} of payment {} failed: {}", row.getId(), row.getPayment().getId(), ex.toString());
             row.setStatus(PaymentRefundStatus.SIMULATION_FAILED);
             row.setRefundedAt(null);
             refunds.saveAndFlush(row);
+            refreshCommittedRefundTotal(row.getPayment());
             return false;
         }
+    }
+
+    /** Keeps {@code payments.committed_refund_total} equal to what the ledger has committed; the DB CHECK bounds it. */
+    private void refreshCommittedRefundTotal(Payment payment) {
+        if (payment == null || payment.getId() == null) {
+            return;
+        }
+        payment.setCommittedRefundTotal(refunds.sumCommitted(payment.getId()));
+        payments.saveAndFlush(payment);
     }
 
     /** When the ledger gives back everything that was collected, the Payment and the Order say so. */

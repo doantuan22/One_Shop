@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Đối soát thu ngân cuối ngày</title>
+</head>
+<body>
+<div class="os-page-header mb-4">
+    <div>
+        <h1 class="h3 mb-1">Đối soát thu ngân cuối ngày</h1>
+        <p class="text-secondary mb-0">Tiền thu COD / PAY_AT_STORE theo từng nhân viên thu tiền tại chi nhánh được phân công.</p>
+    </div>
+</div>
+
+<div class="os-kpi-chips mb-4">
+    <div class="os-kpi-chip os-kpi-chip--coral">
+        <div class="os-kpi-chip__label">Tổng tiền đã thu trong ngày</div>
+        <strong class="os-kpi-chip__value" id="reconciliation-total">
+            <span th:replace="~{fragments/components :: price(${reconciliation.totalAmount})}"></span>
+        </strong>
+    </div>
+    <div class="os-kpi-chip">
+        <div class="os-kpi-chip__label">Số giao dịch</div>
+        <strong class="os-kpi-chip__value" id="reconciliation-count" th:text="${reconciliation.paymentCount}">0</strong>
+    </div>
+    <div class="os-kpi-chip">
+        <div class="os-kpi-chip__label">Chi nhánh</div>
+        <strong class="os-kpi-chip__value" id="reconciliation-stores"
+                th:text="${#strings.listJoin(reconciliation.storeNames, ', ')}">OneShop Thủ Đức</strong>
+    </div>
+</div>
+
+<form method="get" th:action="@{/store/reconciliation}" class="os-filter card mb-4" id="reconciliation-filter">
+    <div class="card-body">
+        <div class="os-filter-grid">
+            <div class="os-filter-field">
+                <label class="form-label" for="reconciliation-date">Ngày đối soát</label>
+                <input id="reconciliation-date" name="date" type="date" class="form-control form-control-sm"
+                       th:value="${date}">
+            </div>
+            <div class="os-filter-field d-flex align-items-end gap-2 pb-1">
+                <button type="submit" class="btn btn-primary btn-sm flex-shrink-0">Xem đối soát</button>
+                <a class="btn btn-outline-secondary btn-sm flex-shrink-0" th:href="@{/store/reconciliation}">Hôm nay</a>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div th:if="${reconciliation.staff.isEmpty()}" class="alert alert-secondary border-0 rounded-4 shadow-sm">
+    Chưa có khoản thu COD / PAY_AT_STORE nào của nhân viên trong ngày này.
+</div>
+
+<div th:each="row : ${reconciliation.staff}" class="card shadow-sm mb-4"
+     th:attr="data-reconciliation-staff-id=${row.userId}">
+    <div class="card-header bg-white d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <strong class="d-block" th:text="${row.fullName}">Nhân viên</strong>
+            <span class="small text-secondary" th:text="${row.email}">staff@example.com</span>
+        </div>
+        <div class="text-end">
+            <span class="small text-secondary d-block" th:text="${row.paymentCount + ' giao dịch'}">0 giao dịch</span>
+            <strong data-reconciliation-staff-total>
+                <span th:replace="~{fragments/components :: price(${row.totalAmount})}"></span>
+            </strong>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table align-middle os-table mb-0">
+            <thead class="table-light">
+            <tr>
+                <th scope="col">Mã thanh toán</th>
+                <th scope="col">Đơn hàng</th>
+                <th scope="col">Phương thức</th>
+                <th scope="col">Thời điểm thu</th>
+                <th scope="col" class="os-col-num">Số tiền</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="p : ${row.payments}" th:attr="data-payment-id=${p.paymentId},data-order-id=${p.orderId}">
+                <td class="os-col-code" th:text="${'#' + p.paymentId}">#12</td>
+                <td class="os-col-code" th:text="${'#' + p.orderId}">#10</td>
+                <td th:text="${p.method.name() == 'PAY_AT_STORE'} ? 'Thu tại cửa hàng' : 'COD'">Thu tại cửa hàng</td>
+                <td th:text="${#temporals.format(p.paidAt, 'dd/MM/yyyy HH:mm')}">01/01/2026 10:00</td>
+                <td class="os-col-num"><span th:replace="~{fragments/components :: price(${p.amount})}"></span></td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+</body>
+</html>

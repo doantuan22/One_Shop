@@ -12,7 +12,7 @@ class DatabaseV3RegressionIntegrationTest extends V3RegressionTestSupport {
 
     @Test void allTablesHaveEnforcedConstraintsAndHibernateOnlyValidates(){
         assertThat(ddl).isEqualTo("validate");
-        assertThat(count("select count(*) from information_schema.tables where table_schema=database() and table_type='BASE TABLE'")).isEqualTo(36);
+        assertThat(count("select count(*) from information_schema.tables where table_schema=database() and table_type='BASE TABLE'")).isEqualTo(37);
         assertThat(count("select @@foreign_key_checks")).isOne();
         for (String type : List.of("FOREIGN KEY", "CHECK")) {
             String constraints = " from information_schema.table_constraints where table_schema=database() and constraint_type=?";

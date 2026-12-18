@@ -103,16 +103,27 @@ public class OrderCancellationService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void cancelAndRestore(Order lockedOrder, String stockNote, String historyNote, User actor,
                                  OrderPaymentStatus paymentStatusAfter) {
-        cancel(lockedOrder, stockNote, historyNote, actor, paymentStatusAfter, false);
+        cancel(lockedOrder, stockNote, historyNote, actor, paymentStatusAfter, false, false);
+    }
+
+    /**
+     * D5: an approved cancel request may cancel an Order whose fulfillment already started (PREPARING / PACKED /
+     * READY_FOR_PICKUP, or a sibling part still CONFIRMED). Stock was already deducted, so it is restored; parts that
+     * already left the shelf (SHIPPING / COMPLETED / FAILED / RETURNING) are still refused.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void cancelApprovedAfterPreparation(Order lockedOrder, String stockNote, String historyNote, User actor,
+                                               OrderPaymentStatus paymentStatusAfter) {
+        cancel(lockedOrder, stockNote, historyNote, actor, paymentStatusAfter, false, true);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void cancelForTimeout(Order order, String stockNote, String historyNote, User actor) {
-        cancel(order, stockNote, historyNote, actor, OrderPaymentStatus.FAILED, true);
+        cancel(order, stockNote, historyNote, actor, OrderPaymentStatus.FAILED, true, false);
     }
 
     private void cancel(Order lockedOrder, String stockNote, String historyNote, User actor,
-                        OrderPaymentStatus paymentStatusAfter, boolean timeout) {
+                        OrderPaymentStatus paymentStatusAfter, boolean timeout, boolean allowPrepared) {
         OrderStatus status = lockedOrder.getOrderStatus();
         if (status == OrderStatus.CANCELLED) {
             throw new BadRequestException("Đơn hàng đã được hủy.");
@@ -120,10 +131,18 @@ public class OrderCancellationService {
         List<OrderFulfillment> parts = fulfillments.findByOrderIdForUpdate(lockedOrder.getId());
         for (OrderFulfillment part : parts) {
             OrderFulfillmentStatus partStatus = part.getStatus();
-            if (partStatus != OrderFulfillmentStatus.CONFIRMED && partStatus != OrderFulfillmentStatus.CANCELLED) {
+            boolean cancellable = allowPrepared
+                    ? partStatus == OrderFulfillmentStatus.CONFIRMED || partStatus == OrderFulfillmentStatus.PREPARING
+                        || partStatus == OrderFulfillmentStatus.PACKED
+                        || partStatus == OrderFulfillmentStatus.READY_FOR_PICKUP
+                        || partStatus == OrderFulfillmentStatus.CANCELLED
+                    : partStatus == OrderFulfillmentStatus.CONFIRMED || partStatus == OrderFulfillmentStatus.CANCELLED;
+            if (!cancellable) {
                 // preparation began (or a part failed after it): never cancel half an Order, never restock a part
                 // that left the shelf
-                throw new FulfillmentConflictException(FulfillmentConflictException.ORDER_ALREADY_PREPARING,
+                throw new FulfillmentConflictException(allowPrepared
+                        ? FulfillmentConflictException.CANCEL_REQUEST_NOT_ALLOWED
+                        : FulfillmentConflictException.ORDER_ALREADY_PREPARING,
                         "Cửa hàng đã bắt đầu xử lý đơn hàng nên không thể hủy.");
             }
         }
@@ -132,7 +151,8 @@ public class OrderCancellationService {
                     "Tồn kho của đơn hàng đã được hoàn trước đó.");
         }
 
-        boolean expired = timeout || (paymentStatusAfter == OrderPaymentStatus.PAID && status != OrderStatus.CONFIRMED);
+        boolean expired = timeout || (paymentStatusAfter == OrderPaymentStatus.PAID && status != OrderStatus.CONFIRMED
+                && !allowPrepared);
         if (!reservations.release(lockedOrder, expired)) {
             inventory.restoreForCancelledOrder(lockedOrder, stockNote);
         }
@@ -170,6 +190,10 @@ public class OrderCancellationService {
         payments.flush();
 
         lockedOrder.setPaymentStatus(paymentStatusAfter);
-        statusWriter.write(lockedOrder, OrderStatus.CANCELLED, actor, historyNote);
+        if (allowPrepared) {
+            statusWriter.writeApprovedCancellation(lockedOrder, actor, historyNote);
+        } else {
+            statusWriter.write(lockedOrder, OrderStatus.CANCELLED, actor, historyNote);
+        }
     }
 }

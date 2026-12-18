@@ -115,6 +115,9 @@
                     <li th:replace="~{fragments/components :: navItem(${base + '/transfers'}, 'Điều chuyển kho', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/inventory-history'}, 'Nhật ký biến động tồn', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/returns'}, 'Hàng khách trả', ${currentPath}, true)}"></li>
+                    <th:block sec:authorize="hasRole('WAREHOUSE_MANAGER')">
+                        <li th:replace="~{fragments/components :: navItem(${base + '/cancel-requests'}, 'Yêu cầu hủy đơn', ${currentPath}, true)}"></li>
+                    </th:block>
                 </ul>
             </nav>
 
@@ -124,6 +127,9 @@
                     <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments/pickup'}, 'Nhận tại cửa hàng', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/stock'}, 'Tồn kho chi nhánh', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/transfers'}, 'Điều chuyển kho', ${currentPath}, true)}"></li>
+                    <th:block sec:authorize="hasRole('STORE_MANAGER')">
+                        <li th:replace="~{fragments/components :: navItem(${base + '/reconciliation'}, 'Đối soát thu ngân', ${currentPath}, true)}"></li>
+                    </th:block>
                     <li th:replace="~{fragments/components :: navItem(${base + '/orders'}, 'Đơn cũ (chỉ xem)', ${currentPath}, true)}"></li>
                 </ul>
             </nav>

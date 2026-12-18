@@ -22,6 +22,10 @@ public class FulfillmentConflictException extends BadRequestException {
     public static final String RETURN_ALREADY_HANDLED = "RETURN_ALREADY_HANDLED";
     /** delivery attempts reached max_delivery_attempts; redelivery is no longer allowed */
     public static final String MAX_DELIVERY_ATTEMPTS_EXCEEDED = "MAX_DELIVERY_ATTEMPTS_EXCEEDED";
+    /** D5: the Order is not in a state where a cancel request may be filed or approved */
+    public static final String CANCEL_REQUEST_NOT_ALLOWED = "CANCEL_REQUEST_NOT_ALLOWED";
+    /** D5: a cancel request was already decided */
+    public static final String CANCEL_REQUEST_ALREADY_DECIDED = "CANCEL_REQUEST_ALREADY_DECIDED";
 
     private final String code;
 

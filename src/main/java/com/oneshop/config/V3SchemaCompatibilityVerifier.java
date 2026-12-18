@@ -21,12 +21,12 @@ public class V3SchemaCompatibilityVerifier implements SmartInitializingSingleton
     public void afterSingletonsInstantiated() {
         requireCompatible(uniqueKeys("reviews"));
         requireTables("order_returns", "order_return_images", "order_return_items",
-                "promotions", "promotion_usages", "payment_provider_events");
-        requireColumns("orders", "discount_amount", "promotion_code");
+                "promotions", "promotion_usages", "payment_provider_events", "order_cancel_requests");
+        requireColumns("orders", "discount_amount", "promotion_code", "goods_subtotal");
         requireColumns("order_items", "discount_amount");
         requireColumns("payments", "provider", "provider_order_code", "provider_link_id", "checkout_url",
                 "provider_status", "provider_amount_paid", "provider_reference", "provider_paid_at",
-                "expires_at", "last_synced_at");
+                "expires_at", "last_synced_at", "collected_by_user_id", "committed_refund_total");
         requireColumns("payment_refunds", "evidence_reference", "processed_by_user_id", "processed_at", "processed_note");
 
         var payments = uniqueKeys("payments");
@@ -42,6 +42,9 @@ public class V3SchemaCompatibilityVerifier implements SmartInitializingSingleton
         requireConditionalKey(refunds, "UX_payment_refunds_shipping", "order_id", "component='SHIPPING'");
         requireConditionalKey(refunds, "UX_payment_refunds_whole", "payment_id", "component='WHOLE_ORDER'");
         requireConditionalKey(refunds, "UX_payment_refunds_return", "return_id", "component='RETURN'");
+        var cancelRequests = uniqueKeys("order_cancel_requests");
+        requireConditionalKey(cancelRequests, "UX_order_cancel_requests_pending", "order_id",
+                "status='CANCEL_REQUESTED'");
     }
 
     private void requireTables(String... names) {
