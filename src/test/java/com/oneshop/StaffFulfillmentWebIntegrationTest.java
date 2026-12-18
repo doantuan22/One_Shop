@@ -9,6 +9,7 @@ import com.oneshop.entity.ActiveStatus;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.OrderFulfillmentStatus;
 import com.oneshop.entity.OrderPaymentStatus;
+import com.oneshop.entity.OrderReturnCondition;
 import com.oneshop.entity.OrderStatus;
 import com.oneshop.entity.PaymentMethod;
 import com.oneshop.entity.Role;
@@ -178,8 +179,11 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
         } else {
             assertThat(page.body()).doesNotContain("name=\"pickupCode\"");
         }
-        if (action.isFailure()) {
+        if (action.requiresReason()) {
             assertThat(page.body()).contains("name=\"reason\"");
+        }
+        if (offered.contains(FulfillmentAction.COMPLETE_RTS)) {
+            assertThat(page.body()).contains("name=\"condition\"", "name=\"reason\"");
         }
     }
 
@@ -233,11 +237,33 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("fixed POSTs use the principal; only tracking code, pickup code and reason are read")
+    @DisplayName("queue and detail display delivery attempt counts for DELIVERY fulfillments")
+    void queueAndDetailDisplayAttemptCounts() throws Exception {
+        String staff = cookie(RoleName.STAFF);
+        FulfillmentQueueItemResponse row = new FulfillmentQueueItemResponse(10L, 77L, 1L, "OneShop Thủ Đức",
+                FulfillmentType.DELIVERY, OrderFulfillmentStatus.FAILED, OrderStatus.NEEDS_ATTENTION,
+                PaymentMethod.COD, OrderPaymentStatus.UNPAID, "Nguyễn Khách", "Người nhận", 1, 2,
+                LocalDateTime.now(), List.of(FulfillmentAction.REDELIVER, FulfillmentAction.START_RTS),
+                null, 2, 3);
+        when(staffFulfillmentService.getQueue(any(), anyInt())).thenReturn(new PageImpl<>(List.of(row)));
+
+        HttpResponse<String> queue = get(ROOT, "Cookie", staff);
+        assertThat(queue.statusCode()).isEqualTo(200);
+        assertThat(queue.body()).contains("Lần giao 2/3");
+
+        when(staffFulfillmentService.getFulfillment(10L)).thenReturn(detail(row, false));
+        HttpResponse<String> page = get(ROOT + "/10", "Cookie", staff);
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).contains("id=\"delivery-attempts\"", "2 / 3",
+                ROOT + "/10/redeliver", ROOT + "/10/start-rts");
+    }
+
+    @Test
+    @DisplayName("fixed POSTs use the principal; only tracking code, pickup code, condition and reason are read")
     void fixedPostsBindOnlyThreeInputs() throws Exception {
         String staff = cookie(RoleName.STAFF);
-        String body = FORGED + "&trackingCode=TRK-1&pickupCode=ABCD2345&reason=" + java.net.URLEncoder.encode(
-                "Khách không nghe máy", java.nio.charset.StandardCharsets.UTF_8);
+        String body = FORGED + "&trackingCode=TRK-1&pickupCode=ABCD2345&condition=SEALED&reason="
+                + java.net.URLEncoder.encode("Khách không nghe máy", java.nio.charset.StandardCharsets.UTF_8);
         for (FulfillmentAction action : FulfillmentAction.values()) {
             assertThat(postAs(staff, ROOT + "/10/" + action.getPath(), body).statusCode())
                     .as(action.name()).isEqualTo(302);
@@ -251,6 +277,9 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
         verify(staffFulfillmentService).perform(10L, FulfillmentAction.COMPLETE_PICKUP, "ABCD2345");
         verify(staffFulfillmentService).perform(10L, FulfillmentAction.FAIL_DELIVERY, "Khách không nghe máy");
         verify(staffFulfillmentService).perform(10L, FulfillmentAction.FAIL_PICKUP, "Khách không nghe máy");
+        verify(staffFulfillmentService).perform(10L, FulfillmentAction.REDELIVER, "Khách không nghe máy");
+        verify(staffFulfillmentService).perform(10L, FulfillmentAction.START_RTS, "Khách không nghe máy");
+        verify(staffFulfillmentService).confirmRtsReturn(10L, OrderReturnCondition.SEALED, "Khách không nghe máy");
     }
 
     @Test

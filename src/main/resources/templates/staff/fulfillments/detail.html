@@ -41,6 +41,9 @@
         </dd>
         <dt class="col-sm-4">Hình thức nhận</dt>
         <dd class="col-sm-8" th:text="${s.fulfillmentType.name() == 'STORE_PICKUP'} ? 'Nhận tại cửa hàng' : 'Giao tận nơi'"></dd>
+        <dt class="col-sm-4" th:if="${s.fulfillmentType.name() == 'DELIVERY'}">Số lần giao hàng</dt>
+        <dd class="col-sm-8" th:if="${s.fulfillmentType.name() == 'DELIVERY'}" id="delivery-attempts"
+            th:text="${s.deliveryAttempts} + ' / ' + ${s.maxDeliveryAttempts}"></dd>
         <dt class="col-sm-4">Khách hàng</dt><dd class="col-sm-8" id="order-customer" th:text="${s.customerName}"></dd>
         <dt class="col-sm-4">Người nhận</dt><dd class="col-sm-8" th:text="${s.receiverName}"></dd>
         <dt class="col-sm-4">Điện thoại</dt><dd class="col-sm-8" th:text="${detail.receiverPhone}"></dd>
@@ -88,14 +91,34 @@
 
     <div class="card card-body mt-3 os-fulfillment-card" id="fulfillment-action">
         <form method="post" th:each="a : ${s.actions}"
-              th:attrappend="data-confirm=${a.failure} ? 'Đánh dấu phần giao này là không thành công? Hệ thống không tự hoàn kho hay hoàn tiền.'"
+              th:attrappend="data-confirm=${a.failure} ? 'Đánh dấu phần giao này là không thành công? Nếu vượt quá số lần giao tối đa, kiện hàng sẽ chuyển sang hoàn kho (RTS).' : (${a.name() == 'START_RTS'} ? 'Chuyển phần giao này sang hoàn kho (RTS)?' : null)"
               th:action="@{/staff/fulfillments/{id}/{path}(id=${s.fulfillmentId},path=${a.path})}"
               th:attr="data-action=${a.path}">
             <!--/* only the risky action asks to confirm; routine steps stay one click (and scriptable) */-->
             <div th:if="${a.name() == 'SHIP'}" class="mb-2">
-                <label class="form-label" for="trackingCode">Mã vận đơn (nếu có)</label>
-                <input id="trackingCode" name="trackingCode" type="text" class="form-control" maxlength="50"
-                       autocomplete="off">
+                <label class="form-label" for="trackingCode">Mã vận đơn (bắt buộc)</label>
+                <input id="trackingCode" name="trackingCode" type="text" class="form-control" minlength="3" maxlength="50"
+                       required autocomplete="off">
+            </div>
+            <div th:if="${a.name() == 'REDELIVER'}" class="mb-2">
+                <label class="form-label" for="redeliverReason">Ghi chú giao lại (tùy chọn)</label>
+                <textarea id="redeliverReason" name="reason" class="form-control" rows="2" maxlength="500"></textarea>
+                <p class="small text-secondary mb-0"
+                   th:text="'Đưa kiện hàng về trạng thái Đã đóng gói để giao lần ' + (${s.deliveryAttempts} + 1) + '/' + ${s.maxDeliveryAttempts} + '.'"></p>
+            </div>
+            <div th:if="${a.name() == 'COMPLETE_RTS'}" class="mb-2">
+                <label class="form-label" for="rtsCondition">Tình trạng hàng hoàn về kho (RTS)</label>
+                <select id="rtsCondition" name="condition" class="form-select mb-2" required>
+                    <option value="">-- Chọn tình trạng --</option>
+                    <option value="SEALED">Còn nguyên seal (nhập lại tồn bán được)</option>
+                    <option value="OPENED">Đã mở bao bì (không nhập lại tồn bán được)</option>
+                    <option value="DAMAGED">Hư hỏng (không nhập lại tồn bán được)</option>
+                </select>
+                <label class="form-label" for="rtsNote">Ghi chú kiểm hàng (tùy chọn, tối đa 400 ký tự)</label>
+                <textarea id="rtsNote" name="reason" class="form-control" rows="2" maxlength="400"></textarea>
+                <p class="small text-secondary mb-0">
+                    Đơn hàng sẽ chuyển sang Đã hủy; đơn ONLINE đã thanh toán sẽ tạo yêu cầu hoàn tiền (COD không hoàn tiền).
+                </p>
             </div>
             <div th:if="${a.name() == 'COMPLETE_PICKUP'}" class="mb-2">
                 <label class="form-label" for="pickupCode">Mã nhận hàng khách cung cấp</label>
@@ -108,13 +131,15 @@
             <p class="small text-secondary" th:if="${a.name() == 'COMPLETE_DELIVERY' and s.paymentMethod.name() == 'COD'}">
                 Chỉ xác nhận sau khi đã giao hàng và thu đủ tiền COD.
             </p>
-            <div th:if="${a.failure}" class="mb-2">
-                <label class="form-label" for="reason">Lý do (5-500 ký tự)</label>
-                <textarea id="reason" name="reason" class="form-control" rows="2" minlength="5" maxlength="500"
+            <div th:if="${a.requiresReason()}" class="mb-2">
+                <label class="form-label" th:for="'reason-' + ${a.path}">Lý do (5-500 ký tự)</label>
+                <textarea th:id="'reason-' + ${a.path}" name="reason" class="form-control" rows="2" minlength="5" maxlength="500"
                           required></textarea>
-                <p class="small text-secondary mb-0">Đơn sẽ chuyển sang trạng thái cần xử lý; hệ thống không tự hoàn kho hay hoàn tiền.</p>
+                <p class="small text-secondary mb-0" th:if="${a.failure}">Đơn sẽ chuyển sang trạng thái cần xử lý; hệ thống không tự hoàn kho hay hoàn tiền.</p>
+                <p class="small text-secondary mb-0" th:if="${a.name() == 'START_RTS'}">Kiện hàng sẽ chuyển sang Đang hoàn kho (RTS) để chờ kho xác nhận nhận lại và kiểm hàng.</p>
             </div>
-            <button type="submit" class="btn mb-2" th:classappend="${a.failure} ? 'btn-outline-danger' : 'btn-primary'"
+            <button type="submit" class="btn mb-2"
+                    th:classappend="${a.requiresReason()} ? 'btn-outline-danger' : (${a.name() == 'COMPLETE_RTS'} ? 'btn-warning' : 'btn-primary')"
                     th:text="${a.label}"></button>
         </form>
         <p class="text-secondary mb-0" th:if="${s.actions.isEmpty() and s.blockedReason == null}">

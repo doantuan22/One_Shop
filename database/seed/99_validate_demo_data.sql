@@ -281,7 +281,10 @@ SELECT CASE
             (h.old_status = 'CONFIRMED' AND h.new_status IN ('PREPARING', 'CANCELLED')) OR
             (h.old_status = 'PREPARING' AND ((f.fulfillment_type = 'DELIVERY' AND h.new_status = 'PACKED') OR (f.fulfillment_type = 'STORE_PICKUP' AND h.new_status = 'READY_FOR_PICKUP'))) OR
             (h.old_status = 'PACKED' AND h.new_status = 'SHIPPING') OR
-            (h.old_status IN ('SHIPPING', 'READY_FOR_PICKUP') AND h.new_status IN ('COMPLETED', 'FAILED'))
+            (h.old_status = 'SHIPPING' AND h.new_status IN ('COMPLETED', 'FAILED', 'RETURNING')) OR
+            (h.old_status = 'READY_FOR_PICKUP' AND h.new_status IN ('COMPLETED', 'FAILED')) OR
+            (h.old_status = 'FAILED' AND h.new_status IN ('PACKED', 'READY_FOR_PICKUP', 'CANCELLED', 'RETURNING', 'FAILED')) OR
+            (h.old_status = 'RETURNING' AND h.new_status = 'CANCELLED')
         )
     )
     THEN 'PASS'

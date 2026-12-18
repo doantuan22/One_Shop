@@ -161,7 +161,7 @@ class FulfillmentExceptionDatabaseIntegrationTest {
     private void completeDelivery(String staffEmail, long fulfillment) {
         for (FulfillmentAction step : List.of(FulfillmentAction.PREPARE, FulfillmentAction.PACK, FulfillmentAction.SHIP,
                 FulfillmentAction.COMPLETE_DELIVERY)) {
-            act(staffEmail, fulfillment, step);
+            act(staffEmail, fulfillment, step, step == FulfillmentAction.SHIP ? "TRK-" + fulfillment : null);
         }
     }
 

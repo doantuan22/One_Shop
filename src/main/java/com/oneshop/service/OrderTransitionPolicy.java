@@ -1,6 +1,7 @@
 package com.oneshop.service;
 
 import com.oneshop.entity.FulfillmentType;
+import com.oneshop.entity.OrderFulfillmentStatus;
 import com.oneshop.entity.OrderStatus;
 import com.oneshop.entity.PaymentMethod;
 import com.oneshop.entity.OrderPaymentStatus;
@@ -56,5 +57,14 @@ public class OrderTransitionPolicy {
                 ? (target == CONFIRMED ? Cause.PAYMENT_SUCCESS : Cause.PAYMENT_FAILURE)
                 : Cause.FULFILLMENT;
         return cause == required;
+    }
+
+    /** Whether a failed DELIVERY fulfillment may be returned to {@code PACKED} for another delivery attempt. */
+    public boolean canFulfillmentRedeliver(OrderFulfillmentStatus status, FulfillmentType type,
+                                           int deliveryAttempts, int maxDeliveryAttempts) {
+        return type == FulfillmentType.DELIVERY
+                && status == OrderFulfillmentStatus.FAILED
+                && maxDeliveryAttempts > 0
+                && deliveryAttempts < maxDeliveryAttempts;
     }
 }

@@ -25,6 +25,7 @@ import static com.oneshop.entity.OrderFulfillmentStatus.FAILED;
 import static com.oneshop.entity.OrderFulfillmentStatus.PACKED;
 import static com.oneshop.entity.OrderFulfillmentStatus.PREPARING;
 import static com.oneshop.entity.OrderFulfillmentStatus.READY_FOR_PICKUP;
+import static com.oneshop.entity.OrderFulfillmentStatus.RETURNING;
 import static com.oneshop.entity.OrderFulfillmentStatus.SHIPPING;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -53,7 +54,11 @@ class OrderStatusAggregatorTest {
                 Arguments.of(List.of(COMPLETED), true, OrderStatus.COMPLETED),
                 Arguments.of(List.of(COMPLETED), false, OrderStatus.NEEDS_ATTENTION),
                 Arguments.of(List.of(CONFIRMED), false, OrderStatus.CONFIRMED),
-                Arguments.of(List.of(CANCELLED, COMPLETED), true, OrderStatus.COMPLETED));
+                Arguments.of(List.of(CANCELLED, COMPLETED), true, OrderStatus.COMPLETED),
+                Arguments.of(List.of(RETURNING), true, OrderStatus.NEEDS_ATTENTION),
+                Arguments.of(List.of(RETURNING), false, OrderStatus.NEEDS_ATTENTION),
+                Arguments.of(List.of(RETURNING, COMPLETED), true, OrderStatus.NEEDS_ATTENTION),
+                Arguments.of(List.of(RETURNING, CANCELLED), true, OrderStatus.NEEDS_ATTENTION));
     }
 
     @ParameterizedTest(name = "{0}, paid={1} -> {2}")

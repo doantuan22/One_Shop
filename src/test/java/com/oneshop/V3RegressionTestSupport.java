@@ -118,7 +118,7 @@ public abstract class V3RegressionTestSupport extends ReviewV3TestSupport {
         if(stage==OrderFulfillmentStatus.PREPARING)return;
         boolean pickup=jdbc.queryForObject("select fulfillment_type from orders where order_id=?",String.class,id).equals("STORE_PICKUP");
         if(pickup){act(id,FulfillmentAction.MARK_READY);if(stage==OrderFulfillmentStatus.COMPLETED)act(id,FulfillmentAction.COMPLETE_PICKUP,data.pickupCode(part(id)));}
-        else {act(id,FulfillmentAction.PACK);if(stage==OrderFulfillmentStatus.PACKED)return;act(id,FulfillmentAction.SHIP);
+        else {act(id,FulfillmentAction.PACK);if(stage==OrderFulfillmentStatus.PACKED)return;act(id,FulfillmentAction.SHIP,"TRK-"+id);
             if(stage==OrderFulfillmentStatus.COMPLETED)act(id,FulfillmentAction.COMPLETE_DELIVERY);}
     }
     Map<String,List<Map<String,Object>>> state(long id){
@@ -135,8 +135,8 @@ public abstract class V3RegressionTestSupport extends ReviewV3TestSupport {
         if(rename)jdbc.update("update products set name='Đổi tên sau mua',price=price+12345,original_price=null where product_id=?",data.productId(SERUM));
         List<FulfillmentAction> actions=type==FulfillmentType.DELIVERY?List.of(FulfillmentAction.PREPARE,FulfillmentAction.PACK,FulfillmentAction.SHIP,FulfillmentAction.COMPLETE_DELIVERY)
                 :List.of(FulfillmentAction.PREPARE,FulfillmentAction.MARK_READY,FulfillmentAction.COMPLETE_PICKUP);
-        for(var a:actions){String input=a==FulfillmentAction.COMPLETE_PICKUP?data.pickupCode(part(id)):null;
-            if(overHttp)assertThat(postAs(actor,"/staff/fulfillments/"+part(id)+"/"+a.getPath(),"pickupCode="+enc(input)+"&orderStatus=CANCELLED&paymentStatus=PAID&storeId=2",true).statusCode()).isEqualTo(302);
+        for(var a:actions){String input=a==FulfillmentAction.COMPLETE_PICKUP?data.pickupCode(part(id)):(a==FulfillmentAction.SHIP?"TRK-"+id:null);
+            if(overHttp)assertThat(postAs(actor,"/staff/fulfillments/"+part(id)+"/"+a.getPath(),"trackingCode="+enc("TRK-"+id)+"&pickupCode="+enc(input)+"&orderStatus=CANCELLED&paymentStatus=PAID&storeId=2",true).statusCode()).isEqualTo(302);
             else act(id,a,input);
             assertThat(data.fulfillmentStatus(part(id))).isEqualTo(a.getTo().name());
             assertThat(state(id).get("stock")).isEqualTo(before.get("stock"));assertThat(state(id).get("movements")).isEqualTo(before.get("movements"));
@@ -189,7 +189,7 @@ public abstract class V3RegressionTestSupport extends ReviewV3TestSupport {
     }
     void transitionRace(FulfillmentType type,PaymentMethod method,FulfillmentAction action)throws Exception{
         long id=single(type,method,true);toStage(id,action.getFrom());int history=data.fulfillmentHistory(part(id));var before=state(id);
-        String code=action==FulfillmentAction.COMPLETE_PICKUP?data.pickupCode(part(id)):null;
+        String code=action==FulfillmentAction.COMPLETE_PICKUP?data.pickupCode(part(id)):(action==FulfillmentAction.SHIP?"TRK-"+id:null);
         var outcomes=race(()->{act(id,action,code);return null;},()->{act(id,action,code);return null;});
         assertThat(outcomes.stream().filter("ok"::equals).count()).isEqualTo(1);assertThat(data.fulfillmentHistory(part(id))).isEqualTo(history+1);
         assertThat(state(id).get("stock")).isEqualTo(before.get("stock"));assertThat(state(id).get("movements")).isEqualTo(before.get("movements"));

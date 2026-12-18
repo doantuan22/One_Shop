@@ -323,8 +323,14 @@ public class AdminFulfillmentExceptionService {
         if (part.getStore().getStatus() != ActiveStatus.ACTIVE) {
             return "Chi nhánh đang ngừng hoạt động nên không thể giao lại.";
         }
-        if (part.getFulfillmentType() == FulfillmentType.DELIVERY && !part.getStore().isDeliveryEnabled()) {
-            return "Chi nhánh hiện không hỗ trợ giao hàng tận nơi.";
+        if (part.getFulfillmentType() == FulfillmentType.DELIVERY) {
+            if (!part.getStore().isDeliveryEnabled()) {
+                return "Chi nhánh hiện không hỗ trợ giao hàng tận nơi.";
+            }
+            if (!part.canRedeliver()) {
+                return "Đã đạt số lần giao tối đa (" + part.getDeliveryAttempts() + "/"
+                        + part.getMaxDeliveryAttempts() + "); cần chuyển hoàn kho (RTS).";
+            }
         }
         if (part.getFulfillmentType() == FulfillmentType.STORE_PICKUP) {
             if (!part.getStore().isPickupEnabled()) {
@@ -354,7 +360,9 @@ public class AdminFulfillmentExceptionService {
             return null;
         }
         boolean othersSettled = parts.stream().filter(p -> !p.getId().equals(part.getId()))
-                .allMatch(p -> p.getStatus() == OrderFulfillmentStatus.CANCELLED || p.getStatus() == OrderFulfillmentStatus.FAILED);
+                .allMatch(p -> p.getStatus() == OrderFulfillmentStatus.CANCELLED
+                        || p.getStatus() == OrderFulfillmentStatus.FAILED
+                        || p.getStatus() == OrderFulfillmentStatus.RETURNING);
         if (!othersSettled) {
             return "Đơn thu tiền khi nhận hàng còn phần giao khác đang thực hiện; điều chỉnh số tiền phải thu chưa được đặc tả. "
                     + "Có thể giao lại phần này.";
@@ -410,8 +418,9 @@ public class AdminFulfillmentExceptionService {
      * part is still FAILED the Order stays NEEDS_ATTENTION (the hold stays) and only an audit row is written.
      */
     private OrderStatus settle(Order order, List<OrderFulfillment> parts, User admin, String note) {
-        if (failedLeft(parts) > 0) {
-            writer.audit(order, admin, note + "; còn phần giao thất bại chờ xử lý");
+        if (parts.stream().anyMatch(p -> p.getStatus() == OrderFulfillmentStatus.FAILED
+                || p.getStatus() == OrderFulfillmentStatus.RETURNING)) {
+            writer.audit(order, admin, note + "; còn phần giao thất bại/hoàn kho chờ xử lý");
             return order.getOrderStatus();
         }
         OrderStatus target = OrderStatusAggregator.derive(parts.stream().map(OrderFulfillment::getStatus).toList(),
@@ -437,7 +446,7 @@ public class AdminFulfillmentExceptionService {
             BigDecimal value = sum(lines.getOrDefault(part.getId(), List.of()));
             switch (part.getStatus()) {
                 case COMPLETED -> delivered = delivered.add(value);
-                case FAILED -> undelivered = undelivered.add(value);
+                case FAILED, RETURNING -> undelivered = undelivered.add(value);
                 case CANCELLED -> { /* neither delivered nor owed */ }
                 default -> inProgress = inProgress.add(value);
             }

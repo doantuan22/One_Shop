@@ -9,6 +9,7 @@ public enum OrderFulfillmentStatus {
     READY_FOR_PICKUP,
     COMPLETED,
     CANCELLED,
-    FAILED
+    FAILED,
+    RETURNING
 }
 

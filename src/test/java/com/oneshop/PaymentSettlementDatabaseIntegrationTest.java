@@ -747,7 +747,7 @@ class PaymentSettlementDatabaseIntegrationTest {
         long part = data.fulfillmentOf(order, "OS-THUDUC");
         for (FulfillmentAction step : List.of(FulfillmentAction.PREPARE, FulfillmentAction.PACK,
                 FulfillmentAction.SHIP)) {
-            data.asStaff(STAFF_THUDUC, () -> staff.perform(part, step, null));
+            data.asStaff(STAFF_THUDUC, () -> staff.perform(part, step, step == FulfillmentAction.SHIP ? "TRK-" + part : null));
         }
         data.asStaff(STAFF_THUDUC, () -> staff.perform(part, FulfillmentAction.FAIL_DELIVERY, "Khách không nhận hàng"));
         Map<Long, List<Integer>> stock = data.stockSnapshot();

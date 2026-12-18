@@ -85,6 +85,12 @@ public class OrderFulfillment extends TimestampedEntity {
     @Column(length = 500)
     private String note;
 
+    @Column(name = "delivery_attempts", nullable = false)
+    private int deliveryAttempts = 0;
+
+    @Column(name = "max_delivery_attempts", nullable = false)
+    private int maxDeliveryAttempts = 3;
+
     @OneToMany(mappedBy = "fulfillment")
     private List<OrderItem> items = new ArrayList<>();
 
@@ -221,6 +227,29 @@ public class OrderFulfillment extends TimestampedEntity {
 
     public void setNote(String note) {
         this.note = note;
+    }
+
+    public int getDeliveryAttempts() {
+        return deliveryAttempts;
+    }
+
+    public void setDeliveryAttempts(int deliveryAttempts) {
+        this.deliveryAttempts = deliveryAttempts;
+    }
+
+    public int getMaxDeliveryAttempts() {
+        return maxDeliveryAttempts;
+    }
+
+    public void setMaxDeliveryAttempts(int maxDeliveryAttempts) {
+        this.maxDeliveryAttempts = maxDeliveryAttempts;
+    }
+
+    /** True when a DELIVERY fulfillment may still be retried without exceeding {@code maxDeliveryAttempts}. */
+    public boolean canRedeliver() {
+        return fulfillmentType == FulfillmentType.DELIVERY
+                && maxDeliveryAttempts > 0
+                && deliveryAttempts < maxDeliveryAttempts;
     }
 
     public List<OrderItem> getItems() {

@@ -24,7 +24,19 @@ public record FulfillmentQueueItemResponse(Long fulfillmentId, Long orderId, Lon
                                            OrderPaymentStatus paymentStatus, String customerName,
                                            String receiverName, int itemCount, int totalQuantity,
                                            LocalDateTime assignedAt, List<FulfillmentAction> actions,
-                                           String blockedReason) {
+                                           String blockedReason, int deliveryAttempts, int maxDeliveryAttempts) {
+
+    public FulfillmentQueueItemResponse(Long fulfillmentId, Long orderId, Long storeId, String storeName,
+                                        FulfillmentType fulfillmentType, OrderFulfillmentStatus status,
+                                        OrderStatus orderStatus, PaymentMethod paymentMethod,
+                                        OrderPaymentStatus paymentStatus, String customerName,
+                                        String receiverName, int itemCount, int totalQuantity,
+                                        LocalDateTime assignedAt, List<FulfillmentAction> actions,
+                                        String blockedReason) {
+        this(fulfillmentId, orderId, storeId, storeName, fulfillmentType, status, orderStatus, paymentMethod,
+                paymentStatus, customerName, receiverName, itemCount, totalQuantity, assignedAt, actions,
+                blockedReason, 0, 3);
+    }
 
     public FulfillmentAction nextAction() {
         return actions.isEmpty() ? null : actions.get(0);

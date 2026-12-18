@@ -20,6 +20,8 @@ public class FulfillmentConflictException extends BadRequestException {
     public static final String RETURN_ALREADY_DECIDED = "RETURN_ALREADY_DECIDED";
     /** a returned line was already restocked or disposed of */
     public static final String RETURN_ALREADY_HANDLED = "RETURN_ALREADY_HANDLED";
+    /** delivery attempts reached max_delivery_attempts; redelivery is no longer allowed */
+    public static final String MAX_DELIVERY_ATTEMPTS_EXCEEDED = "MAX_DELIVERY_ATTEMPTS_EXCEEDED";
 
     private final String code;
 

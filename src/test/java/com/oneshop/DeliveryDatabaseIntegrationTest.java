@@ -52,7 +52,7 @@ class DeliveryDatabaseIntegrationTest extends V3RegressionTestSupport {
     void codPaidBeforeCompletionCannotBeFulfilledOrCollectedAgain(DeliveryAction action) throws Exception {
         long id=cod();toStage(id,deliveryAction(action).getFrom());jdbc.update("update orders set payment_status='PAID' where order_id=?",id);
         if(action==DeliveryAction.COMPLETE)unchanged(id,()->act(id,FulfillmentAction.COMPLETE_DELIVERY),RuntimeException.class);
-        else {var before=state(id);act(id,deliveryAction(action));assertThat(state(id).get("stock")).isEqualTo(before.get("stock"));}
+        else {var before=state(id);act(id,deliveryAction(action),action==DeliveryAction.SHIP?"TRK-"+id:null);assertThat(state(id).get("stock")).isEqualTo(before.get("stock"));}
         assertThat(data.successfulPayments(id)).isZero();
     }
 

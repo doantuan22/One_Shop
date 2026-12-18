@@ -274,10 +274,14 @@ class FulfillmentHttpDatabaseIntegrationTest {
     void be04_67_handover() throws Exception {
         long deliveryOrder = data.codDelivery(WH_HCM, SERUM, 1);
         long delivery = data.onlyFulfillment(deliveryOrder);
-        for (String step : new String[]{"prepare", "pack", "ship"}) {
+        for (String step : new String[]{"prepare", "pack"}) {
             assertThat(postAs(STAFF_WH, "/staff/fulfillments/" + delivery + "/" + step, "").statusCode())
                     .isEqualTo(302);
         }
+        assertThat(postAs(STAFF_WH, "/staff/fulfillments/" + delivery + "/ship", "").statusCode())
+                .isEqualTo(400);
+        assertThat(postAs(STAFF_WH, "/staff/fulfillments/" + delivery + "/ship", "trackingCode=TRK-" + delivery)
+                .statusCode()).isEqualTo(302);
         assertThat(postAs(STAFF_WH, "/staff/fulfillments/" + delivery + "/handover", "").statusCode())
                 .isEqualTo(302);
         assertThat(data.orderStatus(deliveryOrder)).isEqualTo("COMPLETED");

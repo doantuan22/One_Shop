@@ -7,7 +7,8 @@ import com.oneshop.entity.OrderFulfillmentStatus;
  * The only operations Staff may apply to one Fulfillment (V3-BE-04). Each one names the Fulfillment type it is for, the
  * status it expects and the status it produces; nothing else moves a Fulfillment, and no operation touches stock.
  *
- * <p>DELIVERY: {@code CONFIRMED → PREPARING → PACKED → SHIPPING → COMPLETED | FAILED}.
+ * <p>DELIVERY: {@code CONFIRMED → PREPARING → PACKED → SHIPPING → COMPLETED | FAILED | RETURNING};
+ * {@code FAILED → PACKED | RETURNING}; {@code RETURNING → CANCELLED}.
  * STORE_PICKUP: {@code CONFIRMED → PREPARING → READY_FOR_PICKUP → COMPLETED | FAILED}.
  */
 public enum FulfillmentAction {
@@ -23,7 +24,13 @@ public enum FulfillmentAction {
     FAIL_DELIVERY("fail-delivery", FulfillmentType.DELIVERY, OrderFulfillmentStatus.SHIPPING, OrderFulfillmentStatus.FAILED,
             "Giao hàng không thành công"),
     FAIL_PICKUP("fail-pickup", FulfillmentType.STORE_PICKUP, OrderFulfillmentStatus.READY_FOR_PICKUP, OrderFulfillmentStatus.FAILED,
-            "Khách không nhận hàng");
+            "Khách không nhận hàng"),
+    REDELIVER("redeliver", FulfillmentType.DELIVERY, OrderFulfillmentStatus.FAILED, OrderFulfillmentStatus.PACKED,
+            "Chuẩn bị giao lại"),
+    START_RTS("start-rts", FulfillmentType.DELIVERY, OrderFulfillmentStatus.FAILED, OrderFulfillmentStatus.RETURNING,
+            "Chuyển hoàn kho (RTS)"),
+    COMPLETE_RTS("complete-rts", FulfillmentType.DELIVERY, OrderFulfillmentStatus.RETURNING, OrderFulfillmentStatus.CANCELLED,
+            "Xác nhận hoàn kho và kiểm tra");
 
     private final String path;
     private final FulfillmentType type;
@@ -76,12 +83,20 @@ public enum FulfillmentAction {
         return type == null || type == fulfillmentType;
     }
 
-    /** A failure needs a written reason; it never cancels, restocks or refunds. */
+    /** A failure or RTS start needs a written reason; it never cancels, restocks or refunds directly. */
     public boolean isFailure() {
         return to == OrderFulfillmentStatus.FAILED;
     }
 
+    public boolean requiresReason() {
+        return to == OrderFulfillmentStatus.FAILED || this == START_RTS;
+    }
+
     public boolean isCompletion() {
         return to == OrderFulfillmentStatus.COMPLETED;
+    }
+
+    public boolean isRecoveryOrRts() {
+        return this == REDELIVER || this == START_RTS || this == COMPLETE_RTS;
     }
 }

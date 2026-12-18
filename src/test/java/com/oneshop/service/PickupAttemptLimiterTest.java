@@ -103,7 +103,8 @@ class PickupAttemptLimiterTest {
             }
         }
         assertThat(delivery).containsExactlyInAnyOrder("CONFIRMED>PREPARING", "PREPARING>PACKED",
-                "PACKED>SHIPPING", "SHIPPING>COMPLETED", "SHIPPING>FAILED");
+                "PACKED>SHIPPING", "SHIPPING>COMPLETED", "SHIPPING>FAILED",
+                "FAILED>PACKED", "FAILED>RETURNING", "RETURNING>CANCELLED");
 
         Set<String> pickup = new java.util.HashSet<>();
         for (FulfillmentAction action : FulfillmentAction.values()) {
@@ -116,13 +117,15 @@ class PickupAttemptLimiterTest {
     }
 
     @Test
-    @DisplayName("no action leaves a terminal status or ends in CANCELLED; paths are unique")
+    @DisplayName("no action leaves a terminal status; paths are unique")
     void actionInvariants() {
         Set<OrderFulfillmentStatus> terminal = EnumSet.of(OrderFulfillmentStatus.COMPLETED,
-                OrderFulfillmentStatus.CANCELLED, OrderFulfillmentStatus.FAILED);
+                OrderFulfillmentStatus.CANCELLED);
         for (FulfillmentAction action : FulfillmentAction.values()) {
             assertThat(terminal).doesNotContain(action.getFrom());
-            assertThat(action.getTo()).isNotEqualTo(OrderFulfillmentStatus.CANCELLED);
+            if (action.getTo() == OrderFulfillmentStatus.CANCELLED) {
+                assertThat(action).isEqualTo(FulfillmentAction.COMPLETE_RTS);
+            }
             assertThat(FulfillmentAction.fromPath(action.getPath())).isEqualTo(action);
         }
         assertThat(Arrays.stream(FulfillmentAction.values()).map(FulfillmentAction::getPath).distinct().count())

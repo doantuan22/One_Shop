@@ -54,7 +54,7 @@ class OrderStateDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void packedVersusShippingCannotSkipFromStalePreparingIntent() throws Exception {
-        long id=cod();act(id,FulfillmentAction.PREPARE);unchanged(id,()->act(id,FulfillmentAction.SHIP),FulfillmentConflictException.class);act(id,FulfillmentAction.PACK);act(id,FulfillmentAction.SHIP);assertThat(data.orderStatus(id)).isEqualTo("SHIPPING");
+        long id=cod();act(id,FulfillmentAction.PREPARE);unchanged(id,()->act(id,FulfillmentAction.SHIP,"TRK-"+id),FulfillmentConflictException.class);act(id,FulfillmentAction.PACK);act(id,FulfillmentAction.SHIP,"TRK-"+id);assertThat(data.orderStatus(id)).isEqualTo("SHIPPING");
     }
 
     @ParameterizedTest

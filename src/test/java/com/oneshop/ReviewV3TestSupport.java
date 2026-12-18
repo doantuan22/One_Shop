@@ -120,8 +120,9 @@ abstract class ReviewV3TestSupport {
     }
 
     void ship(long order, String store) {
+        long part = data.fulfillmentOf(order, store);
         for (var action : List.of(FulfillmentAction.PREPARE, FulfillmentAction.PACK, FulfillmentAction.SHIP)) {
-            data.asStaff(staffFor(store), () -> staff.perform(data.fulfillmentOf(order, store), action, null));
+            data.asStaff(staffFor(store), () -> staff.perform(part, action, action == FulfillmentAction.SHIP ? "TRK-" + part : null));
         }
     }
 

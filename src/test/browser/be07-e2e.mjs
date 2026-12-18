@@ -81,7 +81,7 @@ try{
   if(['PICKUP','ONLINE','REVIEW'].includes(config.mode)){
     const staff=await login(config.staffEmail||'staff.thuduc@example.com');const f=fulfillmentIds[0];await nav(staff,`/staff/fulfillments/${f}`);
     const actions=config.mode==='PICKUP'?['prepare','ready-for-pickup']:['prepare','pack','ship','complete-delivery'];
-    for(const a of actions){await submit(staff,`form[data-action="${a}"] button`);await until(()=>evaluate(staff,'document.readyState==="complete"'),'staff transition');}
+    for(const a of actions){if(a==='ship'){await field(staff,'#trackingCode','BE07-TRK-001');}await submit(staff,`form[data-action="${a}"] button`);await until(()=>evaluate(staff,'document.readyState==="complete"'),'staff transition');}
     if(config.mode==='PICKUP'){
       await nav(customer,`/orders/${id}`);const code=await evaluate(customer,`document.querySelector('.os-fulfillment-pickup-code, #pickup-code').textContent.trim()`);
       if((await evaluate(staff,'document.body.innerText')).includes(code))throw new Error('Pickup code leaked to Staff');
