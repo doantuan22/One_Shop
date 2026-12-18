@@ -15,7 +15,9 @@ import com.oneshop.entity.OrderPaymentStatus;
 import com.oneshop.entity.OrderReturnCondition;
 import com.oneshop.entity.OrderStatus;
 import com.oneshop.entity.PaymentMethod;
-import com.oneshop.entity.RoleName;
+import com.oneshop.entity.Shipment;
+import com.oneshop.entity.ShipmentStatus;
+import com.oneshop.entity.ShippingCarrier;
 import com.oneshop.entity.User;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.exception.FulfillmentConflictException;
@@ -24,6 +26,7 @@ import com.oneshop.repository.OrderFulfillmentRepository;
 import com.oneshop.repository.OrderFulfillmentStatusHistoryRepository;
 import com.oneshop.repository.OrderItemRepository;
 import com.oneshop.repository.OrderRepository;
+import com.oneshop.repository.ShipmentRepository;
 import com.oneshop.repository.UserRepository;
 import com.oneshop.service.InventoryService;
 import com.oneshop.service.OrderTransitionPolicy;
@@ -33,8 +36,8 @@ import com.oneshop.service.PickupCodeService;
 import com.oneshop.service.StaffStoreScopeService;
 import com.oneshop.service.payment.OrderStatusWriter;
 import com.oneshop.service.payment.PartialRefundService;
+import com.oneshop.service.shipping.ShippingGatewayRegistry;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -52,6 +55,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+
+import static com.oneshop.service.fulfillment.DeliveryTransitionService.MAX_REASON;
+import static com.oneshop.service.fulfillment.DeliveryTransitionService.blockedMessage;
+import static com.oneshop.service.fulfillment.DeliveryTransitionService.reason;
+import static com.oneshop.service.fulfillment.DeliveryTransitionService.requireMethodMatchesType;
 
 /**
  * Staff operations on Fulfillments (V3-BE-04). The unit of work is one {@code order_fulfillments} row; its Store, not
@@ -77,8 +85,6 @@ public class StaffFulfillmentService {
     private static final Pattern TRACKING = Pattern.compile("[A-Za-z0-9._\\-]{3,50}");
     private static final LocalDateTime MIN_TIME = LocalDateTime.of(1900, 1, 1, 0, 0);
     private static final LocalDateTime MAX_TIME = LocalDateTime.of(9000, 1, 1, 0, 0);
-    private static final int MIN_REASON = 5;
-    private static final int MAX_REASON = 500;
     private static final int MAX_RTS_NOTE = 400;
     private static final int CODE_ATTEMPTS = 8;
 
@@ -91,21 +97,22 @@ public class StaffFulfillmentService {
     private final PaymentService payments;
     private final PickupCodeService codes;
     private final PickupAttemptLimiter limiter;
-    private final OrderStatusAggregator aggregator;
     private final PaymentDeadlinePolicy gate;
     private final OrderTransitionPolicy policy;
     private final InventoryService inventory;
     private final PartialRefundService refunds;
-    private final OrderStatusWriter statusWriter;
+    private final DeliveryTransitionService transitions;
+    private final ShippingGatewayRegistry gateways;
+    private final ShipmentRepository shipments;
 
     public StaffFulfillmentService(StaffStoreScopeService scope, OrderRepository orders,
                                    OrderFulfillmentRepository fulfillments,
                                    OrderFulfillmentStatusHistoryRepository histories, OrderItemRepository items,
                                    UserRepository users, PaymentService payments, PickupCodeService codes,
-                                   PickupAttemptLimiter limiter, OrderStatusAggregator aggregator,
+                                   PickupAttemptLimiter limiter, DeliveryTransitionService transitions,
                                    PaymentDeadlinePolicy gate, OrderTransitionPolicy policy,
                                    InventoryService inventory, PartialRefundService refunds,
-                                   OrderStatusWriter statusWriter) {
+                                   ShippingGatewayRegistry gateways, ShipmentRepository shipments) {
         this.scope = scope;
         this.orders = orders;
         this.fulfillments = fulfillments;
@@ -115,12 +122,13 @@ public class StaffFulfillmentService {
         this.payments = payments;
         this.codes = codes;
         this.limiter = limiter;
-        this.aggregator = aggregator;
+        this.transitions = transitions;
+        this.gateways = gateways;
+        this.shipments = shipments;
         this.gate = gate;
         this.policy = policy;
         this.inventory = inventory;
         this.refunds = refunds;
-        this.statusWriter = statusWriter;
     }
 
     // ------------------------------------------------------------------------------------------------ reads
@@ -228,6 +236,13 @@ public class StaffFulfillmentService {
      */
     @Transactional
     public void perform(Long fulfillmentId, FulfillmentAction action, String input) {
+        ShippingCarrier carrier = action == FulfillmentAction.SHIP && gateways.available(ShippingCarrier.MOCK)
+                ? ShippingCarrier.MOCK : null;
+        perform(fulfillmentId, action, input, carrier);
+    }
+
+    @Transactional
+    public void perform(Long fulfillmentId, FulfillmentAction action, String input, ShippingCarrier carrier) {
         if (action == null) {
             throw new BadRequestException("Thiếu thao tác xử lý.");
         }
@@ -254,17 +269,12 @@ public class StaffFulfillmentService {
         scope.requireAssignedStore(f.getStore().getId()); // the locked row's actual Store, before any write
         User actor = currentStaff();
 
-        requireWorkableForAction(order, action);
-        if (!action.appliesTo(f.getFulfillmentType()) || f.getStatus() != action.getFrom()) {
-            throw new FulfillmentConflictException(FulfillmentConflictException.STATUS_CHANGED,
-                    "Trạng thái phần giao đã thay đổi hoặc không phù hợp với thao tác. Vui lòng tải lại trang.");
+        if (action == FulfillmentAction.COMPLETE_DELIVERY || action == FulfillmentAction.FAIL_DELIVERY) {
+            transitions.applyLocked(order, f, action, input, actor);
+            return;
         }
-        requireMethodMatchesType(order, f);
-        if (action.isRecoveryOrRts()) {
-            requirePaymentReadyForRecovery(order);
-        }
+        transitions.requireAllowed(order, f, action);
 
-        OrderFulfillmentStatus targetStatus = action.getTo();
         String historyNote = action.getLabel();
         LocalDateTime now = gate.now().withNano(0);
         switch (action) {
@@ -277,6 +287,7 @@ public class StaffFulfillmentService {
                                     + f.getMaxDeliveryAttempts() + ").");
                 }
                 String tracking = requiredTrackingCode(input);
+                registerShipment(order, f, carrier, tracking, now);
                 f.setDeliveryAttempts(f.getDeliveryAttempts() + 1);
                 f.setShippedAt(now);
                 f.setTrackingCode(tracking);
@@ -290,12 +301,6 @@ public class StaffFulfillmentService {
                 }
                 f.setPickupCode(newPickupCode(f.getStore().getId()));
                 f.setReadyAt(now);
-            }
-            case COMPLETE_DELIVERY -> {
-                if (order.getPaymentMethod() == PaymentMethod.COD) {
-                    payments.recordOfflineCollected(order, f); // before the status changes: it checks SHIPPING
-                }
-                f.setCompletedAt(now);
             }
             case COMPLETE_PICKUP -> {
                 limiter.requireNotLocked(f.getId());
@@ -315,17 +320,6 @@ public class StaffFulfillmentService {
                 f.setPickedUpAt(now);
                 f.setCompletedAt(now);
                 limiter.reset(f.getId());
-            }
-            case FAIL_DELIVERY -> {
-                String reason = reason(input);
-                if (f.getDeliveryAttempts() <= 0) {
-                    f.setDeliveryAttempts(1);
-                }
-                boolean rts = f.getDeliveryAttempts() >= f.getMaxDeliveryAttempts();
-                targetStatus = rts ? OrderFulfillmentStatus.RETURNING : OrderFulfillmentStatus.FAILED;
-                f.setNote(reason);
-                historyNote = historyNote + " · Lần " + f.getDeliveryAttempts() + "/" + f.getMaxDeliveryAttempts()
-                        + (rts ? " · Vượt giới hạn giao lại, chuyển hoàn kho (RTS)" : "") + " · " + reason;
             }
             case FAIL_PICKUP -> {
                 String reason = reason(input);
@@ -355,19 +349,36 @@ public class StaffFulfillmentService {
                 f.setNote(reason);
                 historyNote = historyNote + " · " + reason;
             }
-            case COMPLETE_RTS -> throw new IllegalStateException("Handled above");
+            case COMPLETE_RTS, COMPLETE_DELIVERY, FAIL_DELIVERY -> throw new IllegalStateException("Handled above");
         }
+        transitions.recordStep(order, f, action.getTo(), actor, historyNote);
+    }
 
-        OrderFulfillmentStatusHistory entry = new OrderFulfillmentStatusHistory();
-        entry.setFulfillment(f);
-        entry.setOldStatus(f.getStatus());
-        entry.setNewStatus(targetStatus);
-        entry.setChangedBy(actor);
-        entry.setNote(OrderStatusWriter.abbreviate(historyNote));
-        f.setStatus(targetStatus);
-        fulfillments.saveAndFlush(f);
-        histories.save(entry);
-        settleOrderAfterStep(order, actor, "Tổng hợp từ phần giao #" + f.getId() + ": " + historyNote);
+    public List<ShippingCarrier> availableCarriers() {
+        return Arrays.stream(ShippingCarrier.values()).filter(gateways::available).toList();
+    }
+
+    /** Register an already issued waybill locally. Never book with a carrier under the order lock. */
+    private void registerShipment(Order order, OrderFulfillment f, ShippingCarrier carrier, String tracking,
+                                  LocalDateTime now) {
+        if (carrier == null) {
+            return;
+        }
+        if (!gateways.available(carrier)) {
+            throw new BadRequestException("carrier", "Đơn vị vận chuyển chưa được kích hoạt.");
+        }
+        if (shipments.findByCarrierAndTrackingCode(carrier, tracking).isPresent()) {
+            throw new BadRequestException("trackingCode", "Mã vận đơn đã được sử dụng. Vui lòng nhập mã mới.");
+        }
+        Shipment shipment = new Shipment();
+        shipment.setOrder(order);
+        shipment.setFulfillment(f);
+        shipment.setCarrier(carrier);
+        shipment.setTrackingCode(tracking);
+        shipment.setCodAmount(order.getPaymentMethod() == PaymentMethod.COD ? order.getTotalAmount() : BigDecimal.ZERO);
+        shipment.setStatus(ShipmentStatus.IN_TRANSIT);
+        shipment.setShippedAt(now);
+        shipments.save(shipment);
     }
 
     /**
@@ -397,13 +408,13 @@ public class StaffFulfillmentService {
         scope.requireAssignedStore(f.getStore().getId());
         User actor = currentStaff();
 
-        requireWorkableForAction(order, FulfillmentAction.COMPLETE_RTS);
+        transitions.requireWorkableForAction(order, FulfillmentAction.COMPLETE_RTS);
         if (f.getFulfillmentType() != FulfillmentType.DELIVERY || f.getStatus() != OrderFulfillmentStatus.RETURNING) {
             throw new FulfillmentConflictException(FulfillmentConflictException.STATUS_CHANGED,
                     "Phần giao không ở trạng thái đang hoàn kho (RETURNING). Vui lòng tải lại trang.");
         }
         requireMethodMatchesType(order, f);
-        requirePaymentReadyForRecovery(order);
+        transitions.requirePaymentReadyForRecovery(order);
 
         if (condition == OrderReturnCondition.SEALED) {
             inventory.restoreForUndeliverableFulfillment(order, f, OrderStatusWriter.abbreviate(
@@ -436,7 +447,7 @@ public class StaffFulfillmentService {
         String orderNote = "[RTS_COMPLETED] Phần giao #" + f.getId() + " hoàn về kho (" + condition.name() + "): "
                 + cleanNote + (refund == null || refund.status() == PartialRefundService.Status.NOT_APPLICABLE ? ""
                 : " · hoàn tiền " + refund.total().toPlainString());
-        settleOrderAfterStep(order, actor, orderNote);
+        transitions.settleOrderAfterStep(order, actor, orderNote);
     }
 
     /**
@@ -479,90 +490,6 @@ public class StaffFulfillmentService {
                 .orElseThrow(() -> new AccessDeniedException("Tài khoản nhân viên không hợp lệ."));
     }
 
-    /** The payment gate: the Order decides whether any of its Fulfillments may move (DEC-15, DEC-17, DEC-21). */
-    private void requireWorkableForAction(Order order, FulfillmentAction action) {
-        if (action.isRecoveryOrRts()) {
-            OrderStatus status = order.getOrderStatus();
-            if (status == OrderStatus.CANCELLED) {
-                throw new FulfillmentConflictException(FulfillmentConflictException.ORDER_CANCELLED,
-                        blockedMessage(FulfillmentConflictException.ORDER_CANCELLED));
-            }
-            if (status == OrderStatus.PENDING_PAYMENT) {
-                throw new FulfillmentConflictException(FulfillmentConflictException.PAYMENT_PENDING,
-                        blockedMessage(FulfillmentConflictException.PAYMENT_PENDING));
-            }
-            return;
-        }
-        String blocked = blockedCode(order);
-        if (blocked != null) {
-            throw new FulfillmentConflictException(blocked, blockedMessage(blocked));
-        }
-    }
-
-    private void requirePaymentReadyForRecovery(Order order) {
-        boolean ok = order.getPaymentMethod() == PaymentMethod.ONLINE
-                ? order.getPaymentStatus() == OrderPaymentStatus.PAID
-                : order.getPaymentStatus() == OrderPaymentStatus.UNPAID;
-        if (!ok) {
-            throw new FulfillmentConflictException(FulfillmentConflictException.PAYMENT_NOT_VERIFIED,
-                    "Trạng thái thanh toán của đơn không phù hợp để giao lại hoặc hoàn kho.");
-        }
-    }
-
-    private void settleOrderAfterStep(Order order, User actor, String note) {
-        if (order.getOrderStatus() == OrderStatus.NEEDS_ATTENTION) {
-            OrderStatus target = OrderStatusAggregator.derive(
-                    fulfillments.findStatusesByOrderId(order.getId()),
-                    order.getPaymentStatus() == OrderPaymentStatus.PAID);
-            if (target == null || target == OrderStatus.NEEDS_ATTENTION) {
-                statusWriter.audit(order, actor, note);
-            } else {
-                statusWriter.writeResolved(order, target, actor, note);
-            }
-            return;
-        }
-        aggregator.recompute(order, actor, note);
-    }
-
-    private String blockedCode(Order order) {
-        OrderStatus status = order.getOrderStatus();
-        if (status == OrderStatus.CANCELLED) {
-            return FulfillmentConflictException.ORDER_CANCELLED;
-        }
-        if (status == OrderStatus.NEEDS_ATTENTION) {
-            return FulfillmentConflictException.ORDER_NEEDS_ATTENTION;
-        }
-        if (status == OrderStatus.PENDING_PAYMENT) {
-            return FulfillmentConflictException.PAYMENT_PENDING;
-        }
-        if (!gate.allowsFulfillmentWork(order)) {
-            return FulfillmentConflictException.PAYMENT_NOT_VERIFIED;
-        }
-        return null;
-    }
-
-    private static String blockedMessage(String code) {
-        return switch (code) {
-            case FulfillmentConflictException.ORDER_CANCELLED -> "Đơn hàng đã bị hủy; không thể xử lý phần giao.";
-            case FulfillmentConflictException.ORDER_NEEDS_ATTENTION ->
-                    "Đơn hàng đang chờ quản trị viên xử lý ngoại lệ; chưa thể thao tác.";
-            case FulfillmentConflictException.PAYMENT_PENDING ->
-                    "Đơn hàng đang chờ thanh toán; chưa thể chuẩn bị hàng.";
-            default -> "Thanh toán của đơn hàng chưa được xác nhận; chưa thể xử lý phần giao.";
-        };
-    }
-
-    private static void requireMethodMatchesType(Order order, OrderFulfillment f) {
-        PaymentMethod method = order.getPaymentMethod();
-        boolean valid = f.getFulfillmentType() == FulfillmentType.DELIVERY
-                ? method == PaymentMethod.COD || method == PaymentMethod.ONLINE
-                : method == PaymentMethod.PAY_AT_STORE || method == PaymentMethod.ONLINE;
-        if (!valid || order.getFulfillmentType() != f.getFulfillmentType()) {
-            throw new FulfillmentConflictException(FulfillmentConflictException.INCONSISTENT_FULFILLMENT,
-                    "Phương thức thanh toán không phù hợp với hình thức nhận hàng của phần giao.");
-        }
-    }
-
     private String newPickupCode(Long storeId) {
         for (int i = 0; i < CODE_ATTEMPTS; i++) {
             String candidate = codes.generate();
@@ -581,14 +508,6 @@ public class StaffFulfillmentService {
         String value = input.strip();
         if (!TRACKING.matcher(value).matches()) {
             throw new BadRequestException("trackingCode", "Mã vận đơn chỉ gồm 3-50 ký tự chữ, số, '.', '_' hoặc '-'.");
-        }
-        return value;
-    }
-
-    private static String reason(String input) {
-        String value = input == null ? "" : input.strip();
-        if (value.length() < MIN_REASON || value.length() > MAX_REASON) {
-            throw new BadRequestException("reason", "Vui lòng nhập lý do từ " + MIN_REASON + " đến " + MAX_REASON + " ký tự.");
         }
         return value;
     }
@@ -645,7 +564,7 @@ public class StaffFulfillmentService {
     private FulfillmentQueueItemResponse toItem(OrderFulfillment f, List<OrderItem> lines) {
         Order order = f.getOrder();
         boolean normalOpen = OPEN_STATUSES.contains(f.getStatus());
-        String blockedCode = normalOpen ? blockedCode(order) : null;
+        String blockedCode = normalOpen ? transitions.blockedCode(order) : null;
         List<FulfillmentAction> actions;
         if (normalOpen) {
             actions = blockedCode != null ? List.of()

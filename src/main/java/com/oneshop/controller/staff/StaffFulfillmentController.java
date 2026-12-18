@@ -3,6 +3,7 @@ package com.oneshop.controller.staff;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.OrderFulfillmentStatus;
 import com.oneshop.entity.OrderReturnCondition;
+import com.oneshop.entity.ShippingCarrier;
 import com.oneshop.exception.ResourceNotFoundException;
 import com.oneshop.service.fulfillment.FulfillmentAction;
 import com.oneshop.service.fulfillment.FulfillmentQueueFilter;
@@ -98,20 +99,21 @@ public class StaffFulfillmentController {
         model.addAttribute("detailBase", area + "/fulfillments");
         model.addAttribute("queuePath", queuePathFor(area, detail.summary().fulfillmentType()));
         model.addAttribute("detail", detail);
+        model.addAttribute("carriers", fulfillments.availableCarriers());
         return "staff/fulfillments/detail";
     }
 
     /**
      * One POST per step: the URL segment names the action ({@code prepare}, {@code pack}, {@code ship},
      * {@code ready-for-pickup}, {@code complete-delivery}, {@code complete-pickup}, {@code fail-delivery},
-     * {@code fail-pickup}) or {@code handover}, which completes either type. Only the three optional inputs below
-     * are read from the request.
+     * {@code fail-pickup}) or {@code handover}, which completes either type.
      */
     @PostMapping({"/staff/fulfillments/{fulfillmentId:\\d+}/{actionPath}",
             "/warehouse/fulfillments/{fulfillmentId:\\d+}/{actionPath}",
             "/store/fulfillments/{fulfillmentId:\\d+}/{actionPath}"})
     public String act(@PathVariable Long fulfillmentId, @PathVariable String actionPath,
                       @RequestParam(required = false) String trackingCode,
+                      @RequestParam(required = false) ShippingCarrier carrier,
                       @RequestParam(required = false) String pickupCode,
                       @RequestParam(required = false) String reason,
                       @RequestParam(required = false) OrderReturnCondition condition, HttpServletRequest request) {
@@ -142,7 +144,12 @@ public class StaffFulfillmentController {
             case FAIL_DELIVERY, FAIL_PICKUP, REDELIVER, START_RTS -> reason;
             default -> null;
         };
-        fulfillments.perform(fulfillmentId, action, input);
+        if (action == FulfillmentAction.SHIP && request.getParameterMap().containsKey("carrier")) {
+            // Blank selection means manual tracking; older clients omit the field and use the service default.
+            fulfillments.perform(fulfillmentId, action, input, carrier);
+        } else {
+            fulfillments.perform(fulfillmentId, action, input);
+        }
         return "redirect:" + area + "/fulfillments/" + fulfillmentId;
     }
 
