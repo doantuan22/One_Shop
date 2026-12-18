@@ -84,6 +84,10 @@ public class AdminCodBlacklistController {
                          @RequestParam(required = false) String q,
                          @RequestParam(defaultValue = "0") int page) {
         blacklistService.remove(id);
+        if (page > 0) {
+            int lastPage = blacklistService.list(q, 0).getTotalPages() - 1;
+            page = Math.min(page, Math.max(0, lastPage));
+        }
         return "redirect:/admin/cod-blacklist?success=deleted" + backQuery(q, page);
     }
 
@@ -104,7 +108,7 @@ public class AdminCodBlacklistController {
     private static String backQuery(String q, int page) {
         StringBuilder sb = new StringBuilder();
         if (q != null && !q.isBlank()) {
-            sb.append("&q=").append(UriUtils.encodeQueryParam(q.trim(), StandardCharsets.UTF_8));
+            sb.append("&q=").append(UriUtils.encode(q.trim(), StandardCharsets.UTF_8));
         }
         if (page > 0) {
             sb.append("&page=").append(page);

@@ -119,6 +119,25 @@ class AdminCodBlacklistServiceTest {
     }
 
     @Test
+    void invalidPhoneCannotCreateAnUnmatchableOrAddressOnlyEntry() {
+        assertThatThrownBy(() -> service.create("abc", null, "Bom hàng"))
+                .isInstanceOfSatisfying(BadRequestException.class, ex -> assertThat(ex.getField()).isEqualTo("phone"))
+                .hasMessageContaining("Số điện thoại không hợp lệ");
+        assertThatThrownBy(() -> service.create("+84", "12 Võ Văn Ngân", "Bom hàng"))
+                .isInstanceOfSatisfying(BadRequestException.class, ex -> assertThat(ex.getField()).isEqualTo("phone"))
+                .hasMessageContaining("Số điện thoại không hợp lệ");
+        verify(blacklistRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void blankPhoneAllowsAddressOnlyEntry() {
+        when(blacklistRepository.saveAndFlush(any(CodBlacklist.class))).thenAnswer(inv -> inv.getArgument(0));
+        AdminCodBlacklistService.Entry entry = service.create("   ", "12 Võ Văn Ngân", "Bom hàng");
+        assertThat(entry.phone()).isNull();
+        assertThat(entry.addressHash()).isEqualTo(codPolicyService.addressHash("12 Võ Văn Ngân"));
+    }
+
+    @Test
     void createValidatesPresenceAndReasonLength() {
         assertThatThrownBy(() -> service.create("   ", "   ", "Bom hàng"))
                 .isInstanceOf(BadRequestException.class);

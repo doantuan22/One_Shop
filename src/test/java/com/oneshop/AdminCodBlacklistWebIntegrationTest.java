@@ -19,6 +19,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.net.http.HttpResponse;
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -27,6 +28,7 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -131,6 +133,26 @@ class AdminCodBlacklistWebIntegrationTest extends AbstractIntegrationTest {
         assertThat(html).contains("href=\"/admin/cod-blacklist\"", "Chặn COD");
         assertThat(html).contains("Danh sách chặn COD", "0988777666", "Bom hàng", "admin@oneshop.test");
         assertThat(html).contains("id=\"cod-blacklist-manual-form\"", "id=\"cod-blacklist-order-form\"");
+    }
+
+    @Test
+    void deletingOnlyRowOnSecondPageRedirectsToFirstPageWithFilter() throws Exception {
+        Entry row = new Entry(21L, "0912345678", null, "COD+test", ADMIN, "Admin", LocalDateTime.now());
+        when(adminCodBlacklistService.list("COD+test", 1))
+                .thenReturn(new PageImpl<>(List.of(row), PageRequest.of(1, 20), 21));
+        Entry remaining = new Entry(1L, "0988777666", null, "COD+test", ADMIN, "Admin", LocalDateTime.now());
+        when(adminCodBlacklistService.list("COD+test", 0))
+                .thenReturn(new PageImpl<>(Collections.nCopies(20, remaining), PageRequest.of(0, 20), 20));
+
+        HttpResponse<String> before = get("/admin/cod-blacklist?q=COD%2Btest&page=1", "Cookie", cookie(ADMIN));
+        assertThat(before.body()).contains("/admin/cod-blacklist/21/delete", "name=\"page\" value=\"1\"");
+        HttpResponse<String> deleted = postWithCsrf(ADMIN, "/admin/cod-blacklist/21/delete", "q=COD%2Btest&page=1");
+        assertThat(deleted.statusCode()).isEqualTo(302);
+        assertThat(deleted.headers().firstValue("Location").orElseThrow())
+                .endsWith("/admin/cod-blacklist?success=deleted&q=COD%2Btest");
+        var calls = inOrder(adminCodBlacklistService);
+        calls.verify(adminCodBlacklistService).remove(21L);
+        calls.verify(adminCodBlacklistService).list("COD+test", 0);
     }
 
     @Test
