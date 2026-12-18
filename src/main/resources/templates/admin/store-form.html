@@ -65,11 +65,13 @@
                 <div class="col-12 col-md-6">
                     <div class="form-check form-switch">
                         <input type="checkbox" class="form-check-input" th:field="*{deliveryEnabled}">
-                        <label class="form-check-label" for="deliveryEnabled1">Hỗ trợ giao hàng tận nơi</label>
+                        <label class="form-check-label" for="deliveryEnabled1"
+                               th:text="${form.storeType != null and form.storeType.name() == 'WAREHOUSE'} ? 'Hỗ trợ giao hàng tận nơi' : 'Giao hàng tận nơi (không áp dụng cho cửa hàng bán lẻ)'">Hỗ trợ giao hàng tận nơi</label>
                     </div>
                     <div class="form-check form-switch">
                         <input type="checkbox" class="form-check-input" th:field="*{pickupEnabled}">
-                        <label class="form-check-label" for="pickupEnabled1">Hỗ trợ nhận tại cửa hàng</label>
+                        <label class="form-check-label" for="pickupEnabled1"
+                               th:text="${form.storeType != null and form.storeType.name() == 'WAREHOUSE'} ? 'Nhận tại cửa hàng (không áp dụng cho Kho tổng)' : 'Hỗ trợ nhận tại cửa hàng'">Hỗ trợ nhận tại cửa hàng</label>
                     </div>
                 </div>
                 <div class="col-12 col-md-6">

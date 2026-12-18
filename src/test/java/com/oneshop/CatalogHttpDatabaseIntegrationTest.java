@@ -437,8 +437,9 @@ class CatalogHttpDatabaseIntegrationTest {
     void storeFinderShowsMetadataAndFiltersByProvinceAndArea() throws Exception {
         String all = get("/stores").body();
         assertThat(all).contains("OneShop Thủ Đức", "OneShop Gò Vấp", "OneShop Quận 7", "OneShop Quận 10",
-                "101 Võ Văn Ngân", "02811110001", "08:00 - 22:00 hằng ngày", "Giao hàng tận nơi", "Nhận tại cửa hàng",
-                "Không giao hàng", "Đang hoạt động");
+                "101 Võ Văn Ngân", "02811110001", "08:00 - 22:00 hằng ngày", "Nhận tại cửa hàng",
+                "Không nhận tại cửa hàng", "Đang hoạt động");
+        assertThat(all).doesNotContain("Giao hàng tận nơi", "Không giao hàng");
         // no map, no geolocation
         assertThat(all.toLowerCase()).doesNotContain("maps.google", "geolocation", "latitude", "leaflet", "<iframe");
 

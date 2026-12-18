@@ -498,11 +498,6 @@
             </div>
 
             <ul class="store-services">
-                <li class="store-service" th:classappend="${store.deliveryEnabled} ? '' : 'is-disabled'">
-                    <svg th:if="${store.deliveryEnabled}" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-                    <svg th:unless="${store.deliveryEnabled}" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                    <span th:text="${store.deliveryEnabled} ? 'Giao hàng tận nơi' : 'Không giao hàng'">Giao hàng tận nơi</span>
-                </li>
                 <li class="store-service" th:classappend="${store.pickupEnabled} ? '' : 'is-disabled'">
                     <svg th:if="${store.pickupEnabled}" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
                     <svg th:unless="${store.pickupEnabled}" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>

@@ -138,7 +138,6 @@
                     <p class="home-store__meta" th:text="${store.address}">101 Võ Văn Ngân</p>
                     <p class="home-store__meta" th:if="${store.openingHours}" th:text="'Giờ mở cửa: ' + ${store.openingHours}">Giờ mở cửa: 08:00 - 22:00</p>
                     <ul class="home-store__tags">
-                        <li th:if="${store.deliveryEnabled}">Giao tận nơi</li>
                         <li th:if="${store.pickupEnabled}">Nhận tại cửa hàng</li>
                     </ul>
                 </article>

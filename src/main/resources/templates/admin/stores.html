@@ -88,7 +88,7 @@
             <span class="os-cell-sub" th:text="${store.phone} + ' · ' + ${store.openingHours}">028... · 08:00 - 22:00</span>
         </td>
         <td>
-            <span class="badge text-bg-light border" th:if="${store.deliveryEnabled}">Giao hàng</span>
+            <span class="badge text-bg-light border" th:if="${store.storeType.name() == 'WAREHOUSE'}">Giao hàng tận nơi</span>
             <span class="badge text-bg-light border" th:if="${store.pickupEnabled}">Nhận tại cửa hàng</span>
         </td>
         <td><span th:replace="~{fragments/components :: statusBadge(${store.status})}"></span></td>

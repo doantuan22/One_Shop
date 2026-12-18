@@ -309,7 +309,8 @@ class HomePageWebIntegrationTest extends AbstractIntegrationTest {
     void storesSectionIsALookupWithoutAnyStorePicker() throws Exception {
         String html = get("/").body();
 
-        assertThat(html).contains("OneShop Thủ Đức", "Giao tận nơi", "Nhận tại cửa hàng", "Xem tất cả cửa hàng");
+        assertThat(html).contains("OneShop Thủ Đức", "Nhận tại cửa hàng", "Xem tất cả cửa hàng")
+                .doesNotContain("Giao tận nơi");
         assertThat(html).doesNotContain("action=\"/stores/select\"", "Chọn chi nhánh", "Đang chọn chi nhánh này");
     }
 
