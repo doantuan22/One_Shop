@@ -108,71 +108,71 @@ END AS check_empty_users_stores;
 START TRANSACTION;
 
 INSERT INTO users (user_id, role_id, email, user_name, password_hash, full_name, phone, status)
-SELECT * FROM (
-    SELECT 1,  3, 'admin@example.com',           'admin',           @SeedPasswordHash, 'Nguyễn Hoàng Minh', NULL, 'ACTIVE'
-    UNION ALL SELECT 2,  2, 'staff.thuduc@example.com',    'staff_thuduc',    @SeedPasswordHash, 'Trần Quốc Bảo',     NULL, 'ACTIVE'
-    UNION ALL SELECT 3,  2, 'staff.govap@example.com',     'staff_govap',     @SeedPasswordHash, 'Lê Thị Thu Hằng',   NULL, 'ACTIVE'
-    UNION ALL SELECT 4,  2, 'staff.quan7@example.com',     'staff_quan7',     @SeedPasswordHash, 'Phạm Đức Khoa',     NULL, 'ACTIVE'
-    UNION ALL SELECT 5,  2, 'staff.quan10@example.com',    'staff_quan10',    @SeedPasswordHash, 'Võ Ngọc Anh',       NULL, 'ACTIVE'
-    UNION ALL SELECT 6,  2, 'staff.binhthanh@example.com', 'staff_binhthanh', @SeedPasswordHash, 'Đặng Văn Long',     NULL, 'ACTIVE'
-    UNION ALL SELECT 7,  1, 'khachhang1@example.com',      'khachhang1',      @SeedPasswordHash, 'Nguyễn Thị Lan Anh',NULL, 'ACTIVE'
-    UNION ALL SELECT 8,  1, 'khachhang2@example.com',      'khachhang2',      @SeedPasswordHash, 'Trần Minh Khôi',    NULL, 'ACTIVE'
-    UNION ALL SELECT 9,  1, 'khachhang3@example.com',      'khachhang3',      @SeedPasswordHash, 'Lê Phương Thảo',    NULL, 'ACTIVE'
-    UNION ALL SELECT 10, 1, 'khachhang4@example.com',      'khachhang4',      @SeedPasswordHash, 'Phạm Gia Huy',      NULL, 'ACTIVE'
-    UNION ALL SELECT 11, 1, 'khachhang5@example.com',      'khachhang5',      @SeedPasswordHash, 'Hoàng Thu Trang',   NULL, 'ACTIVE'
-    UNION ALL SELECT 12, 1, 'khachhang6@example.com',      'khachhang6',      @SeedPasswordHash, 'Vũ Quang Đạt',      NULL, 'ACTIVE'
+SELECT * FROM (VALUES
+    ROW(1,  3, 'admin@example.com',           'admin',           @SeedPasswordHash, 'Nguyễn Hoàng Minh', NULL, 'ACTIVE'),
+    ROW(2,  2, 'staff.thuduc@example.com',    'staff_thuduc',    @SeedPasswordHash, 'Trần Quốc Bảo',     NULL, 'ACTIVE'),
+    ROW(3,  2, 'staff.govap@example.com',     'staff_govap',     @SeedPasswordHash, 'Lê Thị Thu Hằng',   NULL, 'ACTIVE'),
+    ROW(4,  2, 'staff.quan7@example.com',     'staff_quan7',     @SeedPasswordHash, 'Phạm Đức Khoa',     NULL, 'ACTIVE'),
+    ROW(5,  2, 'staff.quan10@example.com',    'staff_quan10',    @SeedPasswordHash, 'Võ Ngọc Anh',       NULL, 'ACTIVE'),
+    ROW(6,  2, 'staff.binhthanh@example.com', 'staff_binhthanh', @SeedPasswordHash, 'Đặng Văn Long',     NULL, 'ACTIVE'),
+    ROW(7,  1, 'khachhang1@example.com',      'khachhang1',      @SeedPasswordHash, 'Nguyễn Thị Lan Anh',NULL, 'ACTIVE'),
+    ROW(8,  1, 'khachhang2@example.com',      'khachhang2',      @SeedPasswordHash, 'Trần Minh Khôi',    NULL, 'ACTIVE'),
+    ROW(9,  1, 'khachhang3@example.com',      'khachhang3',      @SeedPasswordHash, 'Lê Phương Thảo',    NULL, 'ACTIVE'),
+    ROW(10, 1, 'khachhang4@example.com',      'khachhang4',      @SeedPasswordHash, 'Phạm Gia Huy',      NULL, 'ACTIVE'),
+    ROW(11, 1, 'khachhang5@example.com',      'khachhang5',      @SeedPasswordHash, 'Hoàng Thu Trang',   NULL, 'ACTIVE'),
+    ROW(12, 1, 'khachhang6@example.com',      'khachhang6',      @SeedPasswordHash, 'Vũ Quang Đạt',      NULL, 'ACTIVE')
 ) AS src
 WHERE @already_loaded = 0;
 
 INSERT INTO stores (store_id, code, name, address, province_city, area, phone, opening_hours, delivery_enabled, pickup_enabled, status)
-SELECT * FROM (
-    SELECT 1, 'OS-THUDUC',    'OneShop Thủ Đức',    'Điểm mô phỏng OneShop Thủ Đức — địa chỉ kiểm thử, không tiếp khách thực tế',    'TP. Hồ Chí Minh', 'Thủ Đức',    NULL, '08:00 - 22:00 (mô phỏng)', 1, 1, 'ACTIVE'
-    UNION ALL SELECT 2, 'OS-GOVAP',     'OneShop Gò Vấp',     'Điểm mô phỏng OneShop Gò Vấp — địa chỉ kiểm thử, không tiếp khách thực tế',     'TP. Hồ Chí Minh', 'Gò Vấp',     NULL, '08:00 - 22:00 (mô phỏng)', 1, 1, 'ACTIVE'
-    UNION ALL SELECT 3, 'OS-QUAN7',     'OneShop Quận 7',     'Điểm mô phỏng OneShop Quận 7 — địa chỉ kiểm thử, không tiếp khách thực tế',     'TP. Hồ Chí Minh', 'Quận 7',     NULL, '08:00 - 22:00 (mô phỏng)', 1, 1, 'ACTIVE'
-    UNION ALL SELECT 4, 'OS-QUAN10',    'OneShop Quận 10',    'Điểm mô phỏng OneShop Quận 10 — địa chỉ kiểm thử, không tiếp khách thực tế',    'TP. Hồ Chí Minh', 'Quận 10',    NULL, '08:00 - 22:00 (mô phỏng)', 0, 1, 'ACTIVE'
-    UNION ALL SELECT 5, 'OS-BINHTHANH', 'OneShop Bình Thạnh', 'Điểm mô phỏng OneShop Bình Thạnh — địa chỉ kiểm thử, không tiếp khách thực tế', 'TP. Hồ Chí Minh', 'Bình Thạnh', NULL, '08:00 - 22:00 (mô phỏng)', 1, 0, 'INACTIVE'
+SELECT * FROM (VALUES
+    ROW(1, 'OS-THUDUC',    'OneShop Thủ Đức',    'Điểm mô phỏng OneShop Thủ Đức — địa chỉ kiểm thử, không tiếp khách thực tế',    'TP. Hồ Chí Minh', 'Thủ Đức',    NULL, '08:00 - 22:00 (mô phỏng)', 1, 1, 'ACTIVE'),
+    ROW(2, 'OS-GOVAP',     'OneShop Gò Vấp',     'Điểm mô phỏng OneShop Gò Vấp — địa chỉ kiểm thử, không tiếp khách thực tế',     'TP. Hồ Chí Minh', 'Gò Vấp',     NULL, '08:00 - 22:00 (mô phỏng)', 1, 1, 'ACTIVE'),
+    ROW(3, 'OS-QUAN7',     'OneShop Quận 7',     'Điểm mô phỏng OneShop Quận 7 — địa chỉ kiểm thử, không tiếp khách thực tế',     'TP. Hồ Chí Minh', 'Quận 7',     NULL, '08:00 - 22:00 (mô phỏng)', 1, 1, 'ACTIVE'),
+    ROW(4, 'OS-QUAN10',    'OneShop Quận 10',    'Điểm mô phỏng OneShop Quận 10 — địa chỉ kiểm thử, không tiếp khách thực tế',    'TP. Hồ Chí Minh', 'Quận 10',    NULL, '08:00 - 22:00 (mô phỏng)', 0, 1, 'ACTIVE'),
+    ROW(5, 'OS-BINHTHANH', 'OneShop Bình Thạnh', 'Điểm mô phỏng OneShop Bình Thạnh — địa chỉ kiểm thử, không tiếp khách thực tế', 'TP. Hồ Chí Minh', 'Bình Thạnh', NULL, '08:00 - 22:00 (mô phỏng)', 1, 0, 'INACTIVE')
 ) AS src
 WHERE @already_loaded = 0;
 
 INSERT INTO staff_store_assignments (assignment_id, user_id, store_id, status)
-SELECT * FROM (
-    SELECT 1, 2, 1, 'ACTIVE'
-    UNION ALL SELECT 2, 3, 2, 'ACTIVE'
-    UNION ALL SELECT 3, 4, 3, 'ACTIVE'
-    UNION ALL SELECT 4, 5, 4, 'ACTIVE'
-    UNION ALL SELECT 5, 6, 5, 'INACTIVE'
+SELECT * FROM (VALUES
+    ROW(1, 2, 1, 'ACTIVE'),
+    ROW(2, 3, 2, 'ACTIVE'),
+    ROW(3, 4, 3, 'ACTIVE'),
+    ROW(4, 5, 4, 'ACTIVE'),
+    ROW(5, 6, 5, 'INACTIVE')
 ) AS src
 WHERE @already_loaded = 0;
 
 INSERT INTO categories (category_id, name, description, image_url, image_public_id, status)
-SELECT * FROM (
-    SELECT 1,  'Kem dưỡng da',               'Danh mục kem dưỡng da',               'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866338/oneshop/seed/products/cerave-cream-340-0f8c8feb0afa.jpg',        NULL, 'ACTIVE'
-    UNION ALL SELECT 2,  'Son môi',                    'Danh mục son môi',                    'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866367/oneshop/seed/products/mayb-lifter-003-8bfb4c5d478f.jpg',         NULL, 'ACTIVE'
-    UNION ALL SELECT 3,  'Chăm sóc cơ thể',            'Danh mục chăm sóc cơ thể',            'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866350/oneshop/seed/products/bioderma-atoderm-500-fa0eb2e00eaa.jpg',    NULL, 'ACTIVE'
-    UNION ALL SELECT 4,  'Sữa rửa mặt',                'Danh mục sữa rửa mặt',                'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866341/oneshop/seed/products/cerave-foam-88-bbf62028b091.jpg',          NULL, 'ACTIVE'
-    UNION ALL SELECT 5,  'Tẩy trang',                  'Danh mục tẩy trang',                  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866354/oneshop/seed/products/bioderma-sensibio-250-b2f51c4f12d9.jpg',   NULL, 'ACTIVE'
-    UNION ALL SELECT 6,  'Serum & tinh chất',          'Danh mục serum & tinh chất',          'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866409/oneshop/seed/products/os-cosrx-peptide-150-338e3018d36b.jpg',    NULL, 'ACTIVE'
-    UNION ALL SELECT 7,  'Kem chống nắng',             'Danh mục kem chống nắng',             'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866412/oneshop/seed/products/os-cosrx-aloe-spf50-50-c5261d821b0d.jpg',  NULL, 'ACTIVE'
-    UNION ALL SELECT 8,  'Toner & tẩy tế bào chết',    'Danh mục toner & tẩy tế bào chết',    'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866404/oneshop/seed/products/os-cosrx-bha-100-42916f840f68.jpg',        NULL, 'ACTIVE'
-    UNION ALL SELECT 9,  'Kem nền & che khuyết điểm',  'Danh mục kem nền & che khuyết điểm',  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866366/oneshop/seed/products/mayb-concealer-15-35c51e331498.jpg',       NULL, 'ACTIVE'
-    UNION ALL SELECT 10, 'Dưỡng môi',                  'Danh mục dưỡng môi',                  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866382/oneshop/seed/products/vaseline-lip-orig-48-b7ba522fa74c.jpg',    NULL, 'ACTIVE'
+SELECT * FROM (VALUES
+    ROW(1,  'Kem dưỡng da',               'Danh mục kem dưỡng da',               'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866338/oneshop/seed/products/cerave-cream-340-0f8c8feb0afa.jpg',        NULL, 'ACTIVE'),
+    ROW(2,  'Son môi',                    'Danh mục son môi',                    'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866367/oneshop/seed/products/mayb-lifter-003-8bfb4c5d478f.jpg',         NULL, 'ACTIVE'),
+    ROW(3,  'Chăm sóc cơ thể',            'Danh mục chăm sóc cơ thể',            'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866350/oneshop/seed/products/bioderma-atoderm-500-fa0eb2e00eaa.jpg',    NULL, 'ACTIVE'),
+    ROW(4,  'Sữa rửa mặt',                'Danh mục sữa rửa mặt',                'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866341/oneshop/seed/products/cerave-foam-88-bbf62028b091.jpg',          NULL, 'ACTIVE'),
+    ROW(5,  'Tẩy trang',                  'Danh mục tẩy trang',                  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866354/oneshop/seed/products/bioderma-sensibio-250-b2f51c4f12d9.jpg',   NULL, 'ACTIVE'),
+    ROW(6,  'Serum & tinh chất',          'Danh mục serum & tinh chất',          'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866409/oneshop/seed/products/os-cosrx-peptide-150-338e3018d36b.jpg',    NULL, 'ACTIVE'),
+    ROW(7,  'Kem chống nắng',             'Danh mục kem chống nắng',             'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866412/oneshop/seed/products/os-cosrx-aloe-spf50-50-c5261d821b0d.jpg',  NULL, 'ACTIVE'),
+    ROW(8,  'Toner & tẩy tế bào chết',    'Danh mục toner & tẩy tế bào chết',    'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866404/oneshop/seed/products/os-cosrx-bha-100-42916f840f68.jpg',        NULL, 'ACTIVE'),
+    ROW(9,  'Kem nền & che khuyết điểm',  'Danh mục kem nền & che khuyết điểm',  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866366/oneshop/seed/products/mayb-concealer-15-35c51e331498.jpg',       NULL, 'ACTIVE'),
+    ROW(10, 'Dưỡng môi',                  'Danh mục dưỡng môi',                  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866382/oneshop/seed/products/vaseline-lip-orig-48-b7ba522fa74c.jpg',    NULL, 'ACTIVE')
 ) AS src
 WHERE @already_loaded = 0;
 
 INSERT INTO brands (brand_id, name, description, logo_url, logo_public_id, status)
-SELECT * FROM (
-    SELECT 1,  'CeraVe',              'Thương hiệu mỹ phẩm CeraVe',              NULL, NULL, 'ACTIVE'
-    UNION ALL SELECT 2,  'Cetaphil',            'Thương hiệu mỹ phẩm Cetaphil',            NULL, NULL, 'ACTIVE'
-    UNION ALL SELECT 3,  'Bioderma',            'Thương hiệu mỹ phẩm Bioderma',            NULL, NULL, 'ACTIVE'
-    UNION ALL SELECT 4,  'La Roche-Posay',      'Thương hiệu mỹ phẩm La Roche-Posay',      NULL, NULL, 'ACTIVE'
-    UNION ALL SELECT 5,  'Simple',              'Thương hiệu mỹ phẩm Simple',              NULL, NULL, 'ACTIVE'
-    UNION ALL SELECT 6,  'Maybelline New York', 'Thương hiệu mỹ phẩm Maybelline New York', NULL, NULL, 'ACTIVE'
-    UNION ALL SELECT 7,  'Vaseline',            'Thương hiệu mỹ phẩm Vaseline',            NULL, NULL, 'ACTIVE'
-    UNION ALL SELECT 8,  'Nivea',               'Thương hiệu mỹ phẩm Nivea',               NULL, NULL, 'ACTIVE'
-    UNION ALL SELECT 9,  'COSRX',               'Thương hiệu mỹ phẩm COSRX',               NULL, NULL, 'ACTIVE'
-    UNION ALL SELECT 10, 'Vichy',               'Thương hiệu mỹ phẩm Vichy',               NULL, NULL, 'ACTIVE'
-    UNION ALL SELECT 11, 'Eucerin',             'Thương hiệu mỹ phẩm Eucerin',             NULL, NULL, 'ACTIVE'
-    UNION ALL SELECT 12, 'Garnier',             'Thương hiệu mỹ phẩm Garnier',             NULL, NULL, 'ACTIVE'
+SELECT * FROM (VALUES
+    ROW(1,  'CeraVe',              'Thương hiệu mỹ phẩm CeraVe',              NULL, NULL, 'ACTIVE'),
+    ROW(2,  'Cetaphil',            'Thương hiệu mỹ phẩm Cetaphil',            NULL, NULL, 'ACTIVE'),
+    ROW(3,  'Bioderma',            'Thương hiệu mỹ phẩm Bioderma',            NULL, NULL, 'ACTIVE'),
+    ROW(4,  'La Roche-Posay',      'Thương hiệu mỹ phẩm La Roche-Posay',      NULL, NULL, 'ACTIVE'),
+    ROW(5,  'Simple',              'Thương hiệu mỹ phẩm Simple',              NULL, NULL, 'ACTIVE'),
+    ROW(6,  'Maybelline New York', 'Thương hiệu mỹ phẩm Maybelline New York', NULL, NULL, 'ACTIVE'),
+    ROW(7,  'Vaseline',            'Thương hiệu mỹ phẩm Vaseline',            NULL, NULL, 'ACTIVE'),
+    ROW(8,  'Nivea',               'Thương hiệu mỹ phẩm Nivea',               NULL, NULL, 'ACTIVE'),
+    ROW(9,  'COSRX',               'Thương hiệu mỹ phẩm COSRX',               NULL, NULL, 'ACTIVE'),
+    ROW(10, 'Vichy',               'Thương hiệu mỹ phẩm Vichy',               NULL, NULL, 'ACTIVE'),
+    ROW(11, 'Eucerin',             'Thương hiệu mỹ phẩm Eucerin',             NULL, NULL, 'ACTIVE'),
+    ROW(12, 'Garnier',             'Thương hiệu mỹ phẩm Garnier',             NULL, NULL, 'ACTIVE')
 ) AS src
 WHERE @already_loaded = 0;
 
@@ -182,203 +182,203 @@ FROM tmp_expected_products
 WHERE @already_loaded = 0;
 
 INSERT INTO product_images (image_id, product_id, image_url, public_id, is_primary, sort_order)
-SELECT * FROM (
-    SELECT 1,  1,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866338/oneshop/seed/products/cerave-cream-340-0f8c8feb0afa.jpg',          'oneshop/seed/products/cerave-cream-340-0f8c8feb0afa',          1, 0
-    UNION ALL SELECT 2,  2,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866339/oneshop/seed/products/cerave-cream-177-e6ccabcbbf90.jpg',          'oneshop/seed/products/cerave-cream-177-e6ccabcbbf90',          1, 0
-    UNION ALL SELECT 3,  3,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866341/oneshop/seed/products/cerave-foam-88-bbf62028b091.jpg',            'oneshop/seed/products/cerave-foam-88-bbf62028b091',            1, 0
-    UNION ALL SELECT 4,  4,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866343/oneshop/seed/products/cerave-hydra-236-d5ba76a797e3.jpg',          'oneshop/seed/products/cerave-hydra-236-d5ba76a797e3',          1, 0
-    UNION ALL SELECT 5,  5,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866345/oneshop/seed/products/cetaphil-cream-453-c949a5dc3d11.jpg',        'oneshop/seed/products/cetaphil-cream-453-c949a5dc3d11',        1, 0
-    UNION ALL SELECT 6,  6,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866348/oneshop/seed/products/cetaphil-gentle-473-32551d961195.jpg',       'oneshop/seed/products/cetaphil-gentle-473-32551d961195',       1, 0
-    UNION ALL SELECT 7,  7,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866350/oneshop/seed/products/bioderma-atoderm-500-fa0eb2e00eaa.jpg',      'oneshop/seed/products/bioderma-atoderm-500-fa0eb2e00eaa',      1, 0
-    UNION ALL SELECT 8,  8,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866352/oneshop/seed/products/bioderma-sebium-pr-30-92af0ed74243.jpg',     'oneshop/seed/products/bioderma-sebium-pr-30-92af0ed74243',     1, 0
-    UNION ALL SELECT 9,  9,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866354/oneshop/seed/products/bioderma-sensibio-250-b2f51c4f12d9.jpg',     'oneshop/seed/products/bioderma-sensibio-250-b2f51c4f12d9',     1, 0
-    UNION ALL SELECT 10, 10, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866357/oneshop/seed/products/lrp-effaclar-mp-200-9f7c099c91d1.jpg',       'oneshop/seed/products/lrp-effaclar-mp-200-9f7c099c91d1',       1, 0
-    UNION ALL SELECT 11, 11, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866359/oneshop/seed/products/simple-purify-150-76a3ad27fd95.jpg',         'oneshop/seed/products/simple-purify-150-76a3ad27fd95',         1, 0
-    UNION ALL SELECT 12, 12, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866362/oneshop/seed/products/simple-refresh-150-c17de535cd18.jpg',        'oneshop/seed/products/simple-refresh-150-c17de535cd18',        1, 0
-    UNION ALL SELECT 13, 13, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866364/oneshop/seed/products/simple-micellar-150-8f202b5494ea.jpg',       'oneshop/seed/products/simple-micellar-150-8f202b5494ea',       1, 0
-    UNION ALL SELECT 14, 14, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866366/oneshop/seed/products/mayb-concealer-15-35c51e331498.jpg',         'oneshop/seed/products/mayb-concealer-15-35c51e331498',         1, 0
-    UNION ALL SELECT 15, 15, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866367/oneshop/seed/products/mayb-lifter-003-8bfb4c5d478f.jpg',          'oneshop/seed/products/mayb-lifter-003-8bfb4c5d478f',          1, 0
-    UNION ALL SELECT 16, 16, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866371/oneshop/seed/products/mayb-matteink-15-52346ab0c43d.jpg',         'oneshop/seed/products/mayb-matteink-15-52346ab0c43d',         1, 0
-    UNION ALL SELECT 17, 17, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866373/oneshop/seed/products/mayb-matteink-20-f2e139788b15.jpg',         'oneshop/seed/products/mayb-matteink-20-f2e139788b15',         1, 0
-    UNION ALL SELECT 18, 18, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866375/oneshop/seed/products/mayb-matteink-65-d32fb3080da5.jpg',         'oneshop/seed/products/mayb-matteink-65-d32fb3080da5',         1, 0
-    UNION ALL SELECT 19, 19, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866377/oneshop/seed/products/mayb-ss30h-110-44e562d1669b.jpg',           'oneshop/seed/products/mayb-ss30h-110-44e562d1669b',           1, 0
-    UNION ALL SELECT 20, 20, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866379/oneshop/seed/products/vaseline-lip-rosy-7-c2d1fd82d038.jpg',      'oneshop/seed/products/vaseline-lip-rosy-7-c2d1fd82d038',      1, 0
-    UNION ALL SELECT 21, 21, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866382/oneshop/seed/products/vaseline-lip-orig-48-b7ba522fa74c.jpg',     'oneshop/seed/products/vaseline-lip-orig-48-b7ba522fa74c',     1, 0
-    UNION ALL SELECT 22, 22, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866384/oneshop/seed/products/vaseline-lip-aloe-48-af4281876379.jpg',     'oneshop/seed/products/vaseline-lip-aloe-48-af4281876379',     1, 0
-    UNION ALL SELECT 23, 23, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866386/oneshop/seed/products/vaseline-lip-cocoa-48-610615414556.jpg',    'oneshop/seed/products/vaseline-lip-cocoa-48-610615414556',    1, 0
-    UNION ALL SELECT 24, 24, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866389/oneshop/seed/products/vaseline-lip-rosy-48-da20a0f42eac.jpg',     'oneshop/seed/products/vaseline-lip-rosy-48-da20a0f42eac',     1, 0
-    UNION ALL SELECT 25, 25, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866391/oneshop/seed/products/vaseline-jelly-cocoa-100-3b100652e812.jpg', 'oneshop/seed/products/vaseline-jelly-cocoa-100-3b100652e812', 1, 0
-    UNION ALL SELECT 26, 26, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866393/oneshop/seed/products/vaseline-jelly-orig-100-df696bfe2ddc.jpg',  'oneshop/seed/products/vaseline-jelly-orig-100-df696bfe2ddc',  1, 0
-    UNION ALL SELECT 27, 27, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866397/oneshop/seed/products/nivea-creme-150-18c9d8324ace.jpg',          'oneshop/seed/products/nivea-creme-150-18c9d8324ace',          1, 0
-    UNION ALL SELECT 28, 28, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866401/oneshop/seed/products/os-cosrx-lowph-150-76371a76a822.jpg',       'oneshop/seed/products/os-cosrx-lowph-150-76371a76a822',       1, 0
-    UNION ALL SELECT 29, 29, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866404/oneshop/seed/products/os-cosrx-bha-100-42916f840f68.jpg',         'oneshop/seed/products/os-cosrx-bha-100-42916f840f68',         1, 0
-    UNION ALL SELECT 30, 30, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866407/oneshop/seed/products/os-cosrx-toner-c-150-c5c5e74e35b8.jpg',     'oneshop/seed/products/os-cosrx-toner-c-150-c5c5e74e35b8',     1, 0
-    UNION ALL SELECT 31, 31, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866409/oneshop/seed/products/os-cosrx-peptide-150-338e3018d36b.jpg',     'oneshop/seed/products/os-cosrx-peptide-150-338e3018d36b',     1, 0
-    UNION ALL SELECT 32, 32, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866412/oneshop/seed/products/os-cosrx-aloe-spf50-50-c5261d821b0d.jpg',  'oneshop/seed/products/os-cosrx-aloe-spf50-50-c5261d821b0d',  1, 0
-    UNION ALL SELECT 33, 33, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866414/oneshop/seed/products/os-cosrx-ultralight-50-262b3aff6011.jpg',  'oneshop/seed/products/os-cosrx-ultralight-50-262b3aff6011',  1, 0
-    UNION ALL SELECT 34, 34, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866416/oneshop/seed/products/os-vichy-m89-50-fcb3095cf4c8.jpg',         'oneshop/seed/products/os-vichy-m89-50-fcb3095cf4c8',         1, 0
-    UNION ALL SELECT 35, 35, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866419/oneshop/seed/products/os-vichy-normaderm-200-03d83c996e83.jpg',  'oneshop/seed/products/os-vichy-normaderm-200-03d83c996e83',  1, 0
-    UNION ALL SELECT 36, 36, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866423/oneshop/seed/products/os-vichy-normaderm-400-90ae81e3e2f1.jpg',  'oneshop/seed/products/os-vichy-normaderm-400-90ae81e3e2f1',  1, 0
-    UNION ALL SELECT 37, 37, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866426/oneshop/seed/products/os-eucerin-oilcontrol-50-148a2ff7f7cb.jpg', 'oneshop/seed/products/os-eucerin-oilcontrol-50-148a2ff7f7cb', 1, 0
-    UNION ALL SELECT 38, 38, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866428/oneshop/seed/products/os-garnier-micellar-pink-400-0f8e71320c3c.jpg', 'oneshop/seed/products/os-garnier-micellar-pink-400-0f8e71320c3c', 1, 0
-    UNION ALL SELECT 39, 39, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866430/oneshop/seed/products/os-garnier-oilinfused-400-6ddf55775f22.jpg', 'oneshop/seed/products/os-garnier-oilinfused-400-6ddf55775f22', 1, 0
-    UNION ALL SELECT 40, 40, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866434/oneshop/seed/products/os-bioderma-sebium-500-ea96b99187ec.jpg', 'oneshop/seed/products/os-bioderma-sebium-500-ea96b99187ec', 1, 0
+SELECT * FROM (VALUES
+    ROW(1,  1,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866338/oneshop/seed/products/cerave-cream-340-0f8c8feb0afa.jpg',          'oneshop/seed/products/cerave-cream-340-0f8c8feb0afa',          1, 0),
+    ROW(2,  2,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866339/oneshop/seed/products/cerave-cream-177-e6ccabcbbf90.jpg',          'oneshop/seed/products/cerave-cream-177-e6ccabcbbf90',          1, 0),
+    ROW(3,  3,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866341/oneshop/seed/products/cerave-foam-88-bbf62028b091.jpg',            'oneshop/seed/products/cerave-foam-88-bbf62028b091',            1, 0),
+    ROW(4,  4,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866343/oneshop/seed/products/cerave-hydra-236-d5ba76a797e3.jpg',          'oneshop/seed/products/cerave-hydra-236-d5ba76a797e3',          1, 0),
+    ROW(5,  5,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866345/oneshop/seed/products/cetaphil-cream-453-c949a5dc3d11.jpg',        'oneshop/seed/products/cetaphil-cream-453-c949a5dc3d11',        1, 0),
+    ROW(6,  6,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866348/oneshop/seed/products/cetaphil-gentle-473-32551d961195.jpg',       'oneshop/seed/products/cetaphil-gentle-473-32551d961195',       1, 0),
+    ROW(7,  7,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866350/oneshop/seed/products/bioderma-atoderm-500-fa0eb2e00eaa.jpg',      'oneshop/seed/products/bioderma-atoderm-500-fa0eb2e00eaa',      1, 0),
+    ROW(8,  8,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866352/oneshop/seed/products/bioderma-sebium-pr-30-92af0ed74243.jpg',     'oneshop/seed/products/bioderma-sebium-pr-30-92af0ed74243',     1, 0),
+    ROW(9,  9,  'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866354/oneshop/seed/products/bioderma-sensibio-250-b2f51c4f12d9.jpg',     'oneshop/seed/products/bioderma-sensibio-250-b2f51c4f12d9',     1, 0),
+    ROW(10, 10, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866357/oneshop/seed/products/lrp-effaclar-mp-200-9f7c099c91d1.jpg',       'oneshop/seed/products/lrp-effaclar-mp-200-9f7c099c91d1',       1, 0),
+    ROW(11, 11, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866359/oneshop/seed/products/simple-purify-150-76a3ad27fd95.jpg',         'oneshop/seed/products/simple-purify-150-76a3ad27fd95',         1, 0),
+    ROW(12, 12, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866362/oneshop/seed/products/simple-refresh-150-c17de535cd18.jpg',        'oneshop/seed/products/simple-refresh-150-c17de535cd18',        1, 0),
+    ROW(13, 13, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866364/oneshop/seed/products/simple-micellar-150-8f202b5494ea.jpg',       'oneshop/seed/products/simple-micellar-150-8f202b5494ea',       1, 0),
+    ROW(14, 14, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866366/oneshop/seed/products/mayb-concealer-15-35c51e331498.jpg',         'oneshop/seed/products/mayb-concealer-15-35c51e331498',         1, 0),
+    ROW(15, 15, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866367/oneshop/seed/products/mayb-lifter-003-8bfb4c5d478f.jpg',          'oneshop/seed/products/mayb-lifter-003-8bfb4c5d478f',          1, 0),
+    ROW(16, 16, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866371/oneshop/seed/products/mayb-matteink-15-52346ab0c43d.jpg',         'oneshop/seed/products/mayb-matteink-15-52346ab0c43d',         1, 0),
+    ROW(17, 17, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866373/oneshop/seed/products/mayb-matteink-20-f2e139788b15.jpg',         'oneshop/seed/products/mayb-matteink-20-f2e139788b15',         1, 0),
+    ROW(18, 18, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866375/oneshop/seed/products/mayb-matteink-65-d32fb3080da5.jpg',         'oneshop/seed/products/mayb-matteink-65-d32fb3080da5',         1, 0),
+    ROW(19, 19, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866377/oneshop/seed/products/mayb-ss30h-110-44e562d1669b.jpg',           'oneshop/seed/products/mayb-ss30h-110-44e562d1669b',           1, 0),
+    ROW(20, 20, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866379/oneshop/seed/products/vaseline-lip-rosy-7-c2d1fd82d038.jpg',      'oneshop/seed/products/vaseline-lip-rosy-7-c2d1fd82d038',      1, 0),
+    ROW(21, 21, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866382/oneshop/seed/products/vaseline-lip-orig-48-b7ba522fa74c.jpg',     'oneshop/seed/products/vaseline-lip-orig-48-b7ba522fa74c',     1, 0),
+    ROW(22, 22, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866384/oneshop/seed/products/vaseline-lip-aloe-48-af4281876379.jpg',     'oneshop/seed/products/vaseline-lip-aloe-48-af4281876379',     1, 0),
+    ROW(23, 23, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866386/oneshop/seed/products/vaseline-lip-cocoa-48-610615414556.jpg',    'oneshop/seed/products/vaseline-lip-cocoa-48-610615414556',    1, 0),
+    ROW(24, 24, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866389/oneshop/seed/products/vaseline-lip-rosy-48-da20a0f42eac.jpg',     'oneshop/seed/products/vaseline-lip-rosy-48-da20a0f42eac',     1, 0),
+    ROW(25, 25, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866391/oneshop/seed/products/vaseline-jelly-cocoa-100-3b100652e812.jpg', 'oneshop/seed/products/vaseline-jelly-cocoa-100-3b100652e812', 1, 0),
+    ROW(26, 26, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866393/oneshop/seed/products/vaseline-jelly-orig-100-df696bfe2ddc.jpg',  'oneshop/seed/products/vaseline-jelly-orig-100-df696bfe2ddc',  1, 0),
+    ROW(27, 27, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866397/oneshop/seed/products/nivea-creme-150-18c9d8324ace.jpg',          'oneshop/seed/products/nivea-creme-150-18c9d8324ace',          1, 0),
+    ROW(28, 28, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866401/oneshop/seed/products/os-cosrx-lowph-150-76371a76a822.jpg',       'oneshop/seed/products/os-cosrx-lowph-150-76371a76a822',       1, 0),
+    ROW(29, 29, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866404/oneshop/seed/products/os-cosrx-bha-100-42916f840f68.jpg',         'oneshop/seed/products/os-cosrx-bha-100-42916f840f68',         1, 0),
+    ROW(30, 30, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866407/oneshop/seed/products/os-cosrx-toner-c-150-c5c5e74e35b8.jpg',     'oneshop/seed/products/os-cosrx-toner-c-150-c5c5e74e35b8',     1, 0),
+    ROW(31, 31, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866409/oneshop/seed/products/os-cosrx-peptide-150-338e3018d36b.jpg',     'oneshop/seed/products/os-cosrx-peptide-150-338e3018d36b',     1, 0),
+    ROW(32, 32, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866412/oneshop/seed/products/os-cosrx-aloe-spf50-50-c5261d821b0d.jpg',  'oneshop/seed/products/os-cosrx-aloe-spf50-50-c5261d821b0d',  1, 0),
+    ROW(33, 33, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866414/oneshop/seed/products/os-cosrx-ultralight-50-262b3aff6011.jpg',  'oneshop/seed/products/os-cosrx-ultralight-50-262b3aff6011',  1, 0),
+    ROW(34, 34, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866416/oneshop/seed/products/os-vichy-m89-50-fcb3095cf4c8.jpg',         'oneshop/seed/products/os-vichy-m89-50-fcb3095cf4c8',         1, 0),
+    ROW(35, 35, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866419/oneshop/seed/products/os-vichy-normaderm-200-03d83c996e83.jpg',  'oneshop/seed/products/os-vichy-normaderm-200-03d83c996e83',  1, 0),
+    ROW(36, 36, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866423/oneshop/seed/products/os-vichy-normaderm-400-90ae81e3e2f1.jpg',  'oneshop/seed/products/os-vichy-normaderm-400-90ae81e3e2f1',  1, 0),
+    ROW(37, 37, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866426/oneshop/seed/products/os-eucerin-oilcontrol-50-148a2ff7f7cb.jpg', 'oneshop/seed/products/os-eucerin-oilcontrol-50-148a2ff7f7cb', 1, 0),
+    ROW(38, 38, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866428/oneshop/seed/products/os-garnier-micellar-pink-400-0f8e71320c3c.jpg', 'oneshop/seed/products/os-garnier-micellar-pink-400-0f8e71320c3c', 1, 0),
+    ROW(39, 39, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866430/oneshop/seed/products/os-garnier-oilinfused-400-6ddf55775f22.jpg', 'oneshop/seed/products/os-garnier-oilinfused-400-6ddf55775f22', 1, 0),
+    ROW(40, 40, 'https://res.cloudinary.com/dfyfpuguj/image/upload/c_pad,w_800,h_800,b_white,f_auto,q_auto/v1792866434/oneshop/seed/products/os-bioderma-sebium-500-ea96b99187ec.jpg', 'oneshop/seed/products/os-bioderma-sebium-500-ea96b99187ec', 1, 0)
 ) AS src
 WHERE @already_loaded = 0;
 
 INSERT INTO store_products (store_product_id, store_id, product_id, price, quantity, reserved_quantity, status)
-SELECT * FROM (
-    SELECT 1, 1, 1, NULL, 26, 0, 'ACTIVE'
-    UNION ALL SELECT 2,   2, 1,  NULL, 37, 0, 'ACTIVE'
-    UNION ALL SELECT 3,   3, 1,  NULL, 48, 0, 'ACTIVE'
-    UNION ALL SELECT 4,   1, 2,  NULL, 33, 0, 'ACTIVE'
-    UNION ALL SELECT 5,   1, 3,  NULL, 40, 0, 'ACTIVE'
-    UNION ALL SELECT 6,   2, 3,  NULL, 51, 0, 'ACTIVE'
-    UNION ALL SELECT 7,   3, 3,  NULL, 9,  0, 'ACTIVE'
-    UNION ALL SELECT 8,   4, 3,  NULL, 20, 0, 'ACTIVE'
-    UNION ALL SELECT 9,   5, 3,  NULL, 31, 0, 'INACTIVE'
-    UNION ALL SELECT 10,  1, 4,  NULL, 47, 0, 'ACTIVE'
-    UNION ALL SELECT 11,  2, 4,  NULL, 58, 0, 'ACTIVE'
-    UNION ALL SELECT 12,  3, 4,  NULL, 16, 0, 'ACTIVE'
-    UNION ALL SELECT 13,  4, 4,  NULL, 27, 0, 'ACTIVE'
-    UNION ALL SELECT 14,  5, 4,  NULL, 38, 0, 'INACTIVE'
-    UNION ALL SELECT 15,  1, 5,  NULL, 54, 0, 'ACTIVE'
-    UNION ALL SELECT 16,  2, 5,  NULL, 12, 0, 'ACTIVE'
-    UNION ALL SELECT 17,  3, 5,  NULL, 23, 0, 'ACTIVE'
-    UNION ALL SELECT 18,  1, 6,  NULL, 8,  0, 'ACTIVE'
-    UNION ALL SELECT 19,  2, 6,  NULL, 19, 0, 'ACTIVE'
-    UNION ALL SELECT 20,  3, 6,  NULL, 30, 0, 'ACTIVE'
-    UNION ALL SELECT 21,  4, 6,  NULL, 41, 0, 'ACTIVE'
-    UNION ALL SELECT 22,  5, 6,  NULL, 52, 0, 'INACTIVE'
-    UNION ALL SELECT 23,  1, 7,  NULL, 15, 0, 'ACTIVE'
-    UNION ALL SELECT 24,  2, 7,  NULL, 26, 0, 'ACTIVE'
-    UNION ALL SELECT 25,  3, 7,  NULL, 2,  0, 'ACTIVE'
-    UNION ALL SELECT 26,  1, 8,  NULL, 22, 0, 'ACTIVE'
-    UNION ALL SELECT 27,  2, 8,  NULL, 33, 0, 'ACTIVE'
-    UNION ALL SELECT 28,  3, 8,  NULL, 44, 0, 'ACTIVE'
-    UNION ALL SELECT 29,  2, 9,  NULL, 40, 0, 'ACTIVE'
-    UNION ALL SELECT 30,  1, 10, NULL, 36, 0, 'ACTIVE'
-    UNION ALL SELECT 31,  2, 10, NULL, 47, 0, 'ACTIVE'
-    UNION ALL SELECT 32,  3, 10, NULL, 58, 0, 'ACTIVE'
-    UNION ALL SELECT 33,  4, 10, NULL, 16, 0, 'ACTIVE'
-    UNION ALL SELECT 34,  5, 10, NULL, 27, 0, 'INACTIVE'
-    UNION ALL SELECT 35,  1, 11, NULL, 43, 0, 'ACTIVE'
-    UNION ALL SELECT 36,  2, 11, NULL, 54, 0, 'ACTIVE'
-    UNION ALL SELECT 37,  3, 11, NULL, 12, 0, 'ACTIVE'
-    UNION ALL SELECT 38,  4, 11, NULL, 23, 0, 'ACTIVE'
-    UNION ALL SELECT 39,  5, 11, NULL, 34, 0, 'INACTIVE'
-    UNION ALL SELECT 40,  1, 12, NULL, 50, 0, 'ACTIVE'
-    UNION ALL SELECT 41,  2, 12, NULL, 8,  0, 'ACTIVE'
-    UNION ALL SELECT 42,  3, 12, NULL, 19, 0, 'ACTIVE'
-    UNION ALL SELECT 43,  4, 12, NULL, 30, 0, 'ACTIVE'
-    UNION ALL SELECT 44,  5, 12, NULL, 41, 0, 'INACTIVE'
-    UNION ALL SELECT 45,  1, 14, NULL, 11, 0, 'ACTIVE'
-    UNION ALL SELECT 46,  2, 14, NULL, 22, 0, 'ACTIVE'
-    UNION ALL SELECT 47,  3, 14, NULL, 2,  0, 'ACTIVE'
-    UNION ALL SELECT 48,  1, 15, NULL, 18, 0, 'ACTIVE'
-    UNION ALL SELECT 49,  2, 15, NULL, 29, 0, 'ACTIVE'
-    UNION ALL SELECT 50,  3, 15, NULL, 40, 0, 'ACTIVE'
-    UNION ALL SELECT 51,  4, 15, NULL, 51, 0, 'ACTIVE'
-    UNION ALL SELECT 52,  5, 15, NULL, 9,  0, 'INACTIVE'
-    UNION ALL SELECT 53,  1, 16, NULL, 25, 0, 'ACTIVE'
-    UNION ALL SELECT 54,  2, 16, NULL, 36, 0, 'ACTIVE'
-    UNION ALL SELECT 55,  3, 16, NULL, 47, 0, 'ACTIVE'
-    UNION ALL SELECT 56,  1, 17, NULL, 32, 0, 'ACTIVE'
-    UNION ALL SELECT 57,  2, 17, NULL, 43, 0, 'ACTIVE'
-    UNION ALL SELECT 58,  3, 17, NULL, 54, 0, 'ACTIVE'
-    UNION ALL SELECT 59,  1, 18, NULL, 39, 0, 'ACTIVE'
-    UNION ALL SELECT 60,  2, 18, NULL, 50, 0, 'ACTIVE'
-    UNION ALL SELECT 61,  3, 18, NULL, 8,  0, 'ACTIVE'
-    UNION ALL SELECT 62,  4, 18, NULL, 19, 0, 'ACTIVE'
-    UNION ALL SELECT 63,  5, 18, NULL, 30, 0, 'INACTIVE'
-    UNION ALL SELECT 64,  1, 19, NULL, 0,  0, 'ACTIVE'
-    UNION ALL SELECT 65,  2, 19, NULL, 0,  0, 'ACTIVE'
-    UNION ALL SELECT 66,  3, 19, NULL, 0,  0, 'ACTIVE'
-    UNION ALL SELECT 67,  1, 20, NULL, 0,  0, 'INACTIVE'
-    UNION ALL SELECT 68,  2, 20, NULL, 0,  0, 'INACTIVE'
-    UNION ALL SELECT 69,  3, 20, NULL, 0,  0, 'INACTIVE'
-    UNION ALL SELECT 70,  4, 20, NULL, 0,  0, 'INACTIVE'
-    UNION ALL SELECT 71,  5, 20, NULL, 0,  0, 'INACTIVE'
-    UNION ALL SELECT 72,  1, 21, NULL, 60, 0, 'ACTIVE'
-    UNION ALL SELECT 73,  2, 21, NULL, 18, 0, 'ACTIVE'
-    UNION ALL SELECT 74,  3, 21, NULL, 2,  0, 'ACTIVE'
-    UNION ALL SELECT 75,  4, 21, NULL, 40, 0, 'ACTIVE'
-    UNION ALL SELECT 76,  5, 21, NULL, 51, 0, 'INACTIVE'
-    UNION ALL SELECT 77,  1, 22, NULL, 14, 0, 'ACTIVE'
-    UNION ALL SELECT 78,  2, 22, NULL, 25, 0, 'ACTIVE'
-    UNION ALL SELECT 79,  3, 22, NULL, 36, 0, 'ACTIVE'
-    UNION ALL SELECT 80,  4, 22, NULL, 47, 0, 'ACTIVE'
-    UNION ALL SELECT 81,  5, 22, NULL, 58, 0, 'INACTIVE'
-    UNION ALL SELECT 82,  1, 23, NULL, 21, 0, 'ACTIVE'
-    UNION ALL SELECT 83,  2, 23, NULL, 32, 0, 'ACTIVE'
-    UNION ALL SELECT 84,  3, 23, NULL, 43, 0, 'ACTIVE'
-    UNION ALL SELECT 85,  4, 23, NULL, 54, 0, 'ACTIVE'
-    UNION ALL SELECT 86,  5, 23, NULL, 12, 0, 'INACTIVE'
-    UNION ALL SELECT 87,  1, 24, NULL, 28, 0, 'ACTIVE'
-    UNION ALL SELECT 88,  2, 24, NULL, 39, 0, 'ACTIVE'
-    UNION ALL SELECT 89,  3, 24, NULL, 50, 0, 'ACTIVE'
-    UNION ALL SELECT 90,  4, 24, NULL, 8,  0, 'ACTIVE'
-    UNION ALL SELECT 91,  5, 24, NULL, 19, 0, 'INACTIVE'
-    UNION ALL SELECT 92,  1, 25, NULL, 35, 0, 'ACTIVE'
-    UNION ALL SELECT 93,  2, 25, NULL, 46, 0, 'ACTIVE'
-    UNION ALL SELECT 94,  3, 25, NULL, 57, 0, 'ACTIVE'
-    UNION ALL SELECT 95,  1, 26, NULL, 42, 0, 'ACTIVE'
-    UNION ALL SELECT 96,  2, 26, NULL, 53, 0, 'ACTIVE'
-    UNION ALL SELECT 97,  3, 26, NULL, 11, 0, 'ACTIVE'
-    UNION ALL SELECT 98,  3, 27, NULL, 18, 0, 'ACTIVE'
-    UNION ALL SELECT 99,  1, 28, NULL, 56, 0, 'ACTIVE'
-    UNION ALL SELECT 100, 2, 28, NULL, 14, 0, 'ACTIVE'
-    UNION ALL SELECT 101, 3, 28, NULL, 2,  0, 'ACTIVE'
-    UNION ALL SELECT 102, 4, 28, NULL, 36, 0, 'ACTIVE'
-    UNION ALL SELECT 103, 5, 28, NULL, 47, 0, 'INACTIVE'
-    UNION ALL SELECT 104, 2, 29, NULL, 1,  0, 'ACTIVE'
-    UNION ALL SELECT 105, 1, 30, NULL, 17, 0, 'ACTIVE'
-    UNION ALL SELECT 106, 2, 30, NULL, 28, 0, 'ACTIVE'
-    UNION ALL SELECT 107, 3, 30, NULL, 39, 0, 'ACTIVE'
-    UNION ALL SELECT 108, 4, 30, NULL, 50, 0, 'ACTIVE'
-    UNION ALL SELECT 109, 5, 30, NULL, 8,  0, 'INACTIVE'
-    UNION ALL SELECT 110, 1, 31, NULL, 24, 0, 'ACTIVE'
-    UNION ALL SELECT 111, 2, 31, NULL, 35, 0, 'ACTIVE'
-    UNION ALL SELECT 112, 3, 31, NULL, 46, 0, 'ACTIVE'
-    UNION ALL SELECT 113, 1, 32, NULL, 31, 0, 'ACTIVE'
-    UNION ALL SELECT 114, 2, 32, NULL, 42, 0, 'ACTIVE'
-    UNION ALL SELECT 115, 3, 32, NULL, 53, 0, 'ACTIVE'
-    UNION ALL SELECT 116, 1, 33, NULL, 38, 0, 'ACTIVE'
-    UNION ALL SELECT 117, 2, 33, NULL, 49, 0, 'ACTIVE'
-    UNION ALL SELECT 118, 3, 33, NULL, 60, 0, 'ACTIVE'
-    UNION ALL SELECT 119, 4, 33, NULL, 18, 0, 'ACTIVE'
-    UNION ALL SELECT 120, 5, 33, NULL, 29, 0, 'INACTIVE'
-    UNION ALL SELECT 121, 1, 34, NULL, 45, 0, 'ACTIVE'
-    UNION ALL SELECT 122, 2, 34, NULL, 56, 0, 'ACTIVE'
-    UNION ALL SELECT 123, 3, 34, NULL, 14, 0, 'ACTIVE'
-    UNION ALL SELECT 124, 1, 35, NULL, 52, 0, 'ACTIVE'
-    UNION ALL SELECT 125, 2, 35, NULL, 10, 0, 'ACTIVE'
-    UNION ALL SELECT 126, 3, 35, NULL, 2,  0, 'ACTIVE'
-    UNION ALL SELECT 127, 4, 35, NULL, 32, 0, 'ACTIVE'
-    UNION ALL SELECT 128, 5, 35, NULL, 43, 0, 'INACTIVE'
-    UNION ALL SELECT 129, 1, 36, NULL, 59, 0, 'ACTIVE'
-    UNION ALL SELECT 130, 2, 36, NULL, 17, 0, 'ACTIVE'
-    UNION ALL SELECT 131, 3, 36, NULL, 28, 0, 'ACTIVE'
-    UNION ALL SELECT 132, 4, 36, NULL, 39, 0, 'ACTIVE'
-    UNION ALL SELECT 133, 5, 36, NULL, 50, 0, 'INACTIVE'
-    UNION ALL SELECT 134, 1, 37, NULL, 13, 0, 'ACTIVE'
-    UNION ALL SELECT 135, 2, 37, NULL, 24, 0, 'ACTIVE'
-    UNION ALL SELECT 136, 3, 37, NULL, 35, 0, 'ACTIVE'
-    UNION ALL SELECT 137, 1, 38, NULL, 20, 0, 'ACTIVE'
-    UNION ALL SELECT 138, 2, 38, NULL, 31, 0, 'ACTIVE'
-    UNION ALL SELECT 139, 3, 38, NULL, 42, 0, 'ACTIVE'
-    UNION ALL SELECT 140, 4, 38, NULL, 53, 0, 'ACTIVE'
-    UNION ALL SELECT 141, 5, 38, NULL, 11, 0, 'INACTIVE'
-    UNION ALL SELECT 142, 1, 39, NULL, 27, 0, 'ACTIVE'
-    UNION ALL SELECT 143, 2, 39, NULL, 38, 0, 'ACTIVE'
-    UNION ALL SELECT 144, 3, 39, NULL, 49, 0, 'ACTIVE'
-    UNION ALL SELECT 145, 4, 39, NULL, 60, 0, 'ACTIVE'
-    UNION ALL SELECT 146, 5, 39, NULL, 18, 0, 'INACTIVE'
-    UNION ALL SELECT 147, 1, 40, NULL, 34, 0, 'ACTIVE'
-    UNION ALL SELECT 148, 2, 40, NULL, 45, 0, 'ACTIVE'
-    UNION ALL SELECT 149, 3, 40, NULL, 56, 0, 'ACTIVE'
-    UNION ALL SELECT 150, 4, 40, NULL, 14, 0, 'ACTIVE'
-    UNION ALL SELECT 151, 5, 40, NULL, 25, 0, 'INACTIVE'
+SELECT * FROM (VALUES
+    ROW(1, 1, 1, NULL, 26, 0, 'ACTIVE'),
+    ROW(2,   2, 1,  NULL, 37, 0, 'ACTIVE'),
+    ROW(3,   3, 1,  NULL, 48, 0, 'ACTIVE'),
+    ROW(4,   1, 2,  NULL, 33, 0, 'ACTIVE'),
+    ROW(5,   1, 3,  NULL, 40, 0, 'ACTIVE'),
+    ROW(6,   2, 3,  NULL, 51, 0, 'ACTIVE'),
+    ROW(7,   3, 3,  NULL, 9,  0, 'ACTIVE'),
+    ROW(8,   4, 3,  NULL, 20, 0, 'ACTIVE'),
+    ROW(9,   5, 3,  NULL, 31, 0, 'INACTIVE'),
+    ROW(10,  1, 4,  NULL, 47, 0, 'ACTIVE'),
+    ROW(11,  2, 4,  NULL, 58, 0, 'ACTIVE'),
+    ROW(12,  3, 4,  NULL, 16, 0, 'ACTIVE'),
+    ROW(13,  4, 4,  NULL, 27, 0, 'ACTIVE'),
+    ROW(14,  5, 4,  NULL, 38, 0, 'INACTIVE'),
+    ROW(15,  1, 5,  NULL, 54, 0, 'ACTIVE'),
+    ROW(16,  2, 5,  NULL, 12, 0, 'ACTIVE'),
+    ROW(17,  3, 5,  NULL, 23, 0, 'ACTIVE'),
+    ROW(18,  1, 6,  NULL, 8,  0, 'ACTIVE'),
+    ROW(19,  2, 6,  NULL, 19, 0, 'ACTIVE'),
+    ROW(20,  3, 6,  NULL, 30, 0, 'ACTIVE'),
+    ROW(21,  4, 6,  NULL, 41, 0, 'ACTIVE'),
+    ROW(22,  5, 6,  NULL, 52, 0, 'INACTIVE'),
+    ROW(23,  1, 7,  NULL, 15, 0, 'ACTIVE'),
+    ROW(24,  2, 7,  NULL, 26, 0, 'ACTIVE'),
+    ROW(25,  3, 7,  NULL, 2,  0, 'ACTIVE'),
+    ROW(26,  1, 8,  NULL, 22, 0, 'ACTIVE'),
+    ROW(27,  2, 8,  NULL, 33, 0, 'ACTIVE'),
+    ROW(28,  3, 8,  NULL, 44, 0, 'ACTIVE'),
+    ROW(29,  2, 9,  NULL, 40, 0, 'ACTIVE'),
+    ROW(30,  1, 10, NULL, 36, 0, 'ACTIVE'),
+    ROW(31,  2, 10, NULL, 47, 0, 'ACTIVE'),
+    ROW(32,  3, 10, NULL, 58, 0, 'ACTIVE'),
+    ROW(33,  4, 10, NULL, 16, 0, 'ACTIVE'),
+    ROW(34,  5, 10, NULL, 27, 0, 'INACTIVE'),
+    ROW(35,  1, 11, NULL, 43, 0, 'ACTIVE'),
+    ROW(36,  2, 11, NULL, 54, 0, 'ACTIVE'),
+    ROW(37,  3, 11, NULL, 12, 0, 'ACTIVE'),
+    ROW(38,  4, 11, NULL, 23, 0, 'ACTIVE'),
+    ROW(39,  5, 11, NULL, 34, 0, 'INACTIVE'),
+    ROW(40,  1, 12, NULL, 50, 0, 'ACTIVE'),
+    ROW(41,  2, 12, NULL, 8,  0, 'ACTIVE'),
+    ROW(42,  3, 12, NULL, 19, 0, 'ACTIVE'),
+    ROW(43,  4, 12, NULL, 30, 0, 'ACTIVE'),
+    ROW(44,  5, 12, NULL, 41, 0, 'INACTIVE'),
+    ROW(45,  1, 14, NULL, 11, 0, 'ACTIVE'),
+    ROW(46,  2, 14, NULL, 22, 0, 'ACTIVE'),
+    ROW(47,  3, 14, NULL, 2,  0, 'ACTIVE'),
+    ROW(48,  1, 15, NULL, 18, 0, 'ACTIVE'),
+    ROW(49,  2, 15, NULL, 29, 0, 'ACTIVE'),
+    ROW(50,  3, 15, NULL, 40, 0, 'ACTIVE'),
+    ROW(51,  4, 15, NULL, 51, 0, 'ACTIVE'),
+    ROW(52,  5, 15, NULL, 9,  0, 'INACTIVE'),
+    ROW(53,  1, 16, NULL, 25, 0, 'ACTIVE'),
+    ROW(54,  2, 16, NULL, 36, 0, 'ACTIVE'),
+    ROW(55,  3, 16, NULL, 47, 0, 'ACTIVE'),
+    ROW(56,  1, 17, NULL, 32, 0, 'ACTIVE'),
+    ROW(57,  2, 17, NULL, 43, 0, 'ACTIVE'),
+    ROW(58,  3, 17, NULL, 54, 0, 'ACTIVE'),
+    ROW(59,  1, 18, NULL, 39, 0, 'ACTIVE'),
+    ROW(60,  2, 18, NULL, 50, 0, 'ACTIVE'),
+    ROW(61,  3, 18, NULL, 8,  0, 'ACTIVE'),
+    ROW(62,  4, 18, NULL, 19, 0, 'ACTIVE'),
+    ROW(63,  5, 18, NULL, 30, 0, 'INACTIVE'),
+    ROW(64,  1, 19, NULL, 0,  0, 'ACTIVE'),
+    ROW(65,  2, 19, NULL, 0,  0, 'ACTIVE'),
+    ROW(66,  3, 19, NULL, 0,  0, 'ACTIVE'),
+    ROW(67,  1, 20, NULL, 0,  0, 'INACTIVE'),
+    ROW(68,  2, 20, NULL, 0,  0, 'INACTIVE'),
+    ROW(69,  3, 20, NULL, 0,  0, 'INACTIVE'),
+    ROW(70,  4, 20, NULL, 0,  0, 'INACTIVE'),
+    ROW(71,  5, 20, NULL, 0,  0, 'INACTIVE'),
+    ROW(72,  1, 21, NULL, 60, 0, 'ACTIVE'),
+    ROW(73,  2, 21, NULL, 18, 0, 'ACTIVE'),
+    ROW(74,  3, 21, NULL, 2,  0, 'ACTIVE'),
+    ROW(75,  4, 21, NULL, 40, 0, 'ACTIVE'),
+    ROW(76,  5, 21, NULL, 51, 0, 'INACTIVE'),
+    ROW(77,  1, 22, NULL, 14, 0, 'ACTIVE'),
+    ROW(78,  2, 22, NULL, 25, 0, 'ACTIVE'),
+    ROW(79,  3, 22, NULL, 36, 0, 'ACTIVE'),
+    ROW(80,  4, 22, NULL, 47, 0, 'ACTIVE'),
+    ROW(81,  5, 22, NULL, 58, 0, 'INACTIVE'),
+    ROW(82,  1, 23, NULL, 21, 0, 'ACTIVE'),
+    ROW(83,  2, 23, NULL, 32, 0, 'ACTIVE'),
+    ROW(84,  3, 23, NULL, 43, 0, 'ACTIVE'),
+    ROW(85,  4, 23, NULL, 54, 0, 'ACTIVE'),
+    ROW(86,  5, 23, NULL, 12, 0, 'INACTIVE'),
+    ROW(87,  1, 24, NULL, 28, 0, 'ACTIVE'),
+    ROW(88,  2, 24, NULL, 39, 0, 'ACTIVE'),
+    ROW(89,  3, 24, NULL, 50, 0, 'ACTIVE'),
+    ROW(90,  4, 24, NULL, 8,  0, 'ACTIVE'),
+    ROW(91,  5, 24, NULL, 19, 0, 'INACTIVE'),
+    ROW(92,  1, 25, NULL, 35, 0, 'ACTIVE'),
+    ROW(93,  2, 25, NULL, 46, 0, 'ACTIVE'),
+    ROW(94,  3, 25, NULL, 57, 0, 'ACTIVE'),
+    ROW(95,  1, 26, NULL, 42, 0, 'ACTIVE'),
+    ROW(96,  2, 26, NULL, 53, 0, 'ACTIVE'),
+    ROW(97,  3, 26, NULL, 11, 0, 'ACTIVE'),
+    ROW(98,  3, 27, NULL, 18, 0, 'ACTIVE'),
+    ROW(99,  1, 28, NULL, 56, 0, 'ACTIVE'),
+    ROW(100, 2, 28, NULL, 14, 0, 'ACTIVE'),
+    ROW(101, 3, 28, NULL, 2,  0, 'ACTIVE'),
+    ROW(102, 4, 28, NULL, 36, 0, 'ACTIVE'),
+    ROW(103, 5, 28, NULL, 47, 0, 'INACTIVE'),
+    ROW(104, 2, 29, NULL, 1,  0, 'ACTIVE'),
+    ROW(105, 1, 30, NULL, 17, 0, 'ACTIVE'),
+    ROW(106, 2, 30, NULL, 28, 0, 'ACTIVE'),
+    ROW(107, 3, 30, NULL, 39, 0, 'ACTIVE'),
+    ROW(108, 4, 30, NULL, 50, 0, 'ACTIVE'),
+    ROW(109, 5, 30, NULL, 8,  0, 'INACTIVE'),
+    ROW(110, 1, 31, NULL, 24, 0, 'ACTIVE'),
+    ROW(111, 2, 31, NULL, 35, 0, 'ACTIVE'),
+    ROW(112, 3, 31, NULL, 46, 0, 'ACTIVE'),
+    ROW(113, 1, 32, NULL, 31, 0, 'ACTIVE'),
+    ROW(114, 2, 32, NULL, 42, 0, 'ACTIVE'),
+    ROW(115, 3, 32, NULL, 53, 0, 'ACTIVE'),
+    ROW(116, 1, 33, NULL, 38, 0, 'ACTIVE'),
+    ROW(117, 2, 33, NULL, 49, 0, 'ACTIVE'),
+    ROW(118, 3, 33, NULL, 60, 0, 'ACTIVE'),
+    ROW(119, 4, 33, NULL, 18, 0, 'ACTIVE'),
+    ROW(120, 5, 33, NULL, 29, 0, 'INACTIVE'),
+    ROW(121, 1, 34, NULL, 45, 0, 'ACTIVE'),
+    ROW(122, 2, 34, NULL, 56, 0, 'ACTIVE'),
+    ROW(123, 3, 34, NULL, 14, 0, 'ACTIVE'),
+    ROW(124, 1, 35, NULL, 52, 0, 'ACTIVE'),
+    ROW(125, 2, 35, NULL, 10, 0, 'ACTIVE'),
+    ROW(126, 3, 35, NULL, 2,  0, 'ACTIVE'),
+    ROW(127, 4, 35, NULL, 32, 0, 'ACTIVE'),
+    ROW(128, 5, 35, NULL, 43, 0, 'INACTIVE'),
+    ROW(129, 1, 36, NULL, 59, 0, 'ACTIVE'),
+    ROW(130, 2, 36, NULL, 17, 0, 'ACTIVE'),
+    ROW(131, 3, 36, NULL, 28, 0, 'ACTIVE'),
+    ROW(132, 4, 36, NULL, 39, 0, 'ACTIVE'),
+    ROW(133, 5, 36, NULL, 50, 0, 'INACTIVE'),
+    ROW(134, 1, 37, NULL, 13, 0, 'ACTIVE'),
+    ROW(135, 2, 37, NULL, 24, 0, 'ACTIVE'),
+    ROW(136, 3, 37, NULL, 35, 0, 'ACTIVE'),
+    ROW(137, 1, 38, NULL, 20, 0, 'ACTIVE'),
+    ROW(138, 2, 38, NULL, 31, 0, 'ACTIVE'),
+    ROW(139, 3, 38, NULL, 42, 0, 'ACTIVE'),
+    ROW(140, 4, 38, NULL, 53, 0, 'ACTIVE'),
+    ROW(141, 5, 38, NULL, 11, 0, 'INACTIVE'),
+    ROW(142, 1, 39, NULL, 27, 0, 'ACTIVE'),
+    ROW(143, 2, 39, NULL, 38, 0, 'ACTIVE'),
+    ROW(144, 3, 39, NULL, 49, 0, 'ACTIVE'),
+    ROW(145, 4, 39, NULL, 60, 0, 'ACTIVE'),
+    ROW(146, 5, 39, NULL, 18, 0, 'INACTIVE'),
+    ROW(147, 1, 40, NULL, 34, 0, 'ACTIVE'),
+    ROW(148, 2, 40, NULL, 45, 0, 'ACTIVE'),
+    ROW(149, 3, 40, NULL, 56, 0, 'ACTIVE'),
+    ROW(150, 4, 40, NULL, 14, 0, 'ACTIVE'),
+    ROW(151, 5, 40, NULL, 25, 0, 'INACTIVE')
 ) AS src
 WHERE @already_loaded = 0;
 
@@ -388,13 +388,13 @@ FROM store_products
 WHERE quantity > 0 AND @already_loaded = 0;
 
 INSERT INTO customer_addresses (address_id, user_id, receiver_name, receiver_phone, address_line, is_default)
-SELECT * FROM (
-    SELECT 1,  7,  'Nguyễn Thị Lan Anh', '0900000001', 'Khu giao nhận mô phỏng OneShop, Phường Thủ Đức, TP. Hồ Chí Minh, Việt Nam', 1
-    UNION ALL SELECT 2,  8,  'Trần Minh Khôi',     '0900000002', 'Khu giao nhận mô phỏng OneShop, Phường Thủ Đức, TP. Hồ Chí Minh, Việt Nam', 1
-    UNION ALL SELECT 3,  9,  'Lê Phương Thảo',     '0900000003', 'Khu giao nhận mô phỏng OneShop, Phường Thủ Đức, TP. Hồ Chí Minh, Việt Nam', 1
-    UNION ALL SELECT 4,  10, 'Phạm Gia Huy',       '0900000004', 'Khu giao nhận mô phỏng OneShop, Phường Thủ Đức, TP. Hồ Chí Minh, Việt Nam', 1
-    UNION ALL SELECT 5,  11, 'Hoàng Thu Trang',    '0900000005', 'Khu giao nhận mô phỏng OneShop, Phường Thủ Đức, TP. Hồ Chí Minh, Việt Nam', 1
-    UNION ALL SELECT 6,  12, 'Vũ Quang Đạt',       '0900000006', 'Khu giao nhận mô phỏng OneShop, Phường Thủ Đức, TP. Hồ Chí Minh, Việt Nam', 1
+SELECT * FROM (VALUES
+    ROW(1,  7,  'Nguyễn Thị Lan Anh', '0900000001', 'Khu giao nhận mô phỏng OneShop, Phường Thủ Đức, TP. Hồ Chí Minh, Việt Nam', 1),
+    ROW(2,  8,  'Trần Minh Khôi',     '0900000002', 'Khu giao nhận mô phỏng OneShop, Phường Thủ Đức, TP. Hồ Chí Minh, Việt Nam', 1),
+    ROW(3,  9,  'Lê Phương Thảo',     '0900000003', 'Khu giao nhận mô phỏng OneShop, Phường Thủ Đức, TP. Hồ Chí Minh, Việt Nam', 1),
+    ROW(4,  10, 'Phạm Gia Huy',       '0900000004', 'Khu giao nhận mô phỏng OneShop, Phường Thủ Đức, TP. Hồ Chí Minh, Việt Nam', 1),
+    ROW(5,  11, 'Hoàng Thu Trang',    '0900000005', 'Khu giao nhận mô phỏng OneShop, Phường Thủ Đức, TP. Hồ Chí Minh, Việt Nam', 1),
+    ROW(6,  12, 'Vũ Quang Đạt',       '0900000006', 'Khu giao nhận mô phỏng OneShop, Phường Thủ Đức, TP. Hồ Chí Minh, Việt Nam', 1)
 ) AS src
 WHERE @already_loaded = 0;
 
