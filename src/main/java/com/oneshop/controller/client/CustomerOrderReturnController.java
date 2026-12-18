@@ -80,6 +80,9 @@ public class CustomerOrderReturnController {
             if (field == null) {
                 return back(orderId, "refused");
             }
+            if ("items".equals(field) && ex.getMessage() != null && ex.getMessage().contains("voucher")) {
+                return back(orderId, "voucher");
+            }
             return back(orderId, switch (field) {
                 case "reason", "images", "items" -> field;
                 case "refundBankName", "refundAccountNumber", "refundAccountHolder" -> "bank";

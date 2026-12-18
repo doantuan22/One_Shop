@@ -51,7 +51,8 @@ public class OrderViewService {
                 f.getStore().getName(), f.getStore().getAddress(), f.getFulfillmentType(), f.getStatus(),
                 byPart.getOrDefault(f.getId(), List.of()), f.getTrackingCode(),
                 showCustomerCode && f.getStatus() == OrderFulfillmentStatus.READY_FOR_PICKUP ? f.getPickupCode() : null,
-                f.getReadyAt(), f.getCompletedAt())).toList();
+                f.getReadyAt(), f.getCompletedAt(), f.getDeliveryMode(), f.getDeliveryAttempts(),
+                f.getMaxDeliveryAttempts())).toList();
     }
 
     public OrderDetailResponse detail(Order order, boolean showCustomerCode, PickupAction action) {

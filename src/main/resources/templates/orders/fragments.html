@@ -288,7 +288,10 @@
                 <span th:replace="~{fragments/components :: fulfillmentType(${order.fulfillmentType})}"></span>
                 <span th:if="${detail.fulfillments != null and detail.fulfillments.size() > 1}"
                       class="status-text status-text--warning"
-                      th:text="${detail.fulfillments.size()} + ' phần giao từ nhiều chi nhánh'"></span>
+                      th:text="${detail.fulfillments.size()} + ' phần giao (đơn cũ)'"></span>
+                <span th:if="${detail.fulfillments != null and detail.fulfillments.size() == 1
+                        and detail.fulfillments[0].deliveryMode != null and detail.fulfillments[0].deliveryMode.name() == 'EXPRESS_2H'}"
+                      class="badge os-soft os-soft-warning">Giao nhanh 2H</span>
             </p>
         </div>
         <div class="os-frag-total-pill">
@@ -334,7 +337,7 @@
                 </div>
 
                 <div class="os-frag-status-box" th:if="${order.storeName != null}">
-                    <div class="os-frag-eyebrow" th:text="${order.fulfillmentType.name() == 'STORE_PICKUP'} ? 'Cửa hàng nhận hàng' : 'Nơi cấp hàng'">Nơi cấp hàng</div>
+                    <div class="os-frag-eyebrow" th:text="${order.fulfillmentType.name() == 'STORE_PICKUP'} ? 'Cửa hàng nhận hàng' : 'Nơi xuất hàng'">Nơi xuất hàng</div>
                     <div class="fw-bold text-dark" th:text="${order.storeName}"></div>
                     <div class="small text-secondary mt-1" th:if="${order.storeAddress}" th:text="${order.storeAddress}"></div>
                 </div>
@@ -425,10 +428,10 @@
                         <circle cx="5.5" cy="18.5" r="2.5"/>
                         <circle cx="18.5" cy="18.5" r="2.5"/>
                     </svg>
-                    <span>Phần giao theo chi nhánh</span>
+                    <span>Điểm xuất hàng</span>
                 </h2>
                 <p class="small text-secondary mb-0 mt-1" th:if="${detail.fulfillments.size() > 1}">
-                    Đây vẫn là <strong>một đơn hàng</strong>. Mỗi chi nhánh chuẩn bị và giao phần hàng của mình nên các phần có thể hoàn tất vào những thời điểm khác nhau.
+                    Đây vẫn là <strong>một đơn hàng</strong>. Đơn cũ có nhiều điểm xuất; mỗi điểm xuất chuẩn bị phần hàng của mình nên các phần có thể hoàn tất vào những thời điểm khác nhau.
                 </p>
             </div>
         </div>
@@ -450,9 +453,20 @@
                 <div class="small text-secondary mb-2 d-flex flex-wrap align-items-center gap-2">
                     <span th:text="${part.storeAddress}"></span>
                     <span>&middot;</span>
-                    <span class="fw-semibold text-dark"><span th:replace="~{fragments/components :: fulfillmentType(${part.fulfillmentType})}"></span></span>
+                    <span class="fw-semibold text-dark"><span th:text="${part.fulfillmentType.name() == 'STORE_PICKUP' ? 'Nhận tại cửa hàng' : 'Giao hàng từ kho tổng'}">Giao hàng từ kho tổng</span></span>
+                    <span th:if="${part.deliveryMode != null and part.deliveryMode.name() == 'EXPRESS_2H'}" class="badge os-soft os-soft-warning">Giao nhanh 2H</span>
                     <span th:if="${part.trackingCode != null}">
                         &middot; Mã vận đơn: <strong class="font-monospace text-dark" th:text="${part.trackingCode}"></strong>
+                    </span>
+                </div>
+                <div class="small text-secondary mb-2 d-flex flex-wrap align-items-center gap-2"
+                     th:if="${part.fulfillmentType.name() == 'DELIVERY' and part.deliveryAttempts > 0}">
+                    <span class="fw-semibold text-dark" th:text="${'Lần giao: ' + part.deliveryAttempts + '/' + part.maxDeliveryAttempts}">Lần giao: 1/3</span>
+                    <span th:if="${part.status.name() == 'FAILED' and part.maxDeliveryAttempts > 0 and part.deliveryAttempts < part.maxDeliveryAttempts}">
+                        Giao thất bại — sẽ hẹn giao lại (tối đa <strong th:text="${part.maxDeliveryAttempts}">3</strong> lần).
+                    </span>
+                    <span th:if="${part.status.name() == 'RETURNING'}">
+                        Đã quá số lần giao — đang hoàn hàng về kho kiểm tra (RTS).
                     </span>
                 </div>
 
@@ -593,6 +607,9 @@
                 </tbody>
             </table>
         </div>
+        <p class="small text-secondary mt-3 mb-0" th:if="${!refund.lines.isEmpty()}">
+            Hoàn tiền chỉ được xử lý sau khi kho nhận và kiểm tra hàng trả; đơn COD/PAY_AT_STORE/payOS hoàn thủ công cần xác nhận giao dịch ngân hàng.
+        </p>
     </div>
 </section>
 </body>

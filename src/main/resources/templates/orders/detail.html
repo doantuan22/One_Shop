@@ -4,9 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Chi tiết đơn hàng</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
     <link rel="stylesheet" th:href="@{/css/bootstrap-coral.css}">
     <link rel="stylesheet" th:href="@{/css/home.css}">
+    <link rel="stylesheet" th:href="@{/css/area-customer.css}">
     <style>
         :root {
             --os-coral: #ff7f50;
@@ -1033,7 +1033,7 @@
             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
             <polyline points="22 4 12 14.01 9 11.01"/>
         </svg>
-        <div class="small fw-semibold">Đơn đã hủy. Tồn kho đã được hoàn về chi nhánh của đơn.</div>
+        <div class="small fw-semibold">Đơn đã hủy. Tồn kho đã được hoàn về điểm xuất của đơn. Nếu đơn đã thanh toán trực tuyến, khoản hoàn tiền sẽ được xử lý theo mục Hoàn tiền.</div>
     </div>
 
     <div class="alert alert-warning border-0 rounded-4 shadow-sm py-3 px-4 mb-4 small fw-semibold" id="cancel-refund-pending"
@@ -1059,10 +1059,15 @@
             <p class="od-meta">
                 <span>Đặt lúc <strong th:text="${#temporals.format(order.createdAt, 'dd/MM/yyyy HH:mm')}">01/01/2026 10:00</strong></span>
                 <span class="dot" aria-hidden="true">&middot;</span>
-                <span th:replace="~{fragments/components :: fulfillmentType(${order.fulfillmentType})}"></span>
+                <span th:text="${order.fulfillmentType.name() == 'STORE_PICKUP' ? 'Nhận tại cửa hàng' : 'Giao hàng từ kho tổng'}">Giao hàng từ kho tổng</span>
                 <th:block th:if="${orderDetail.fulfillments != null and orderDetail.fulfillments.size() > 1}">
                     <span class="dot" aria-hidden="true">&middot;</span>
-                    <span th:text="${orderDetail.fulfillments.size()} + ' phần giao từ nhiều chi nhánh'">2 phần giao từ nhiều chi nhánh</span>
+                    <span th:text="${orderDetail.fulfillments.size()} + ' phần giao (đơn cũ)'">2 phần giao (đơn cũ)</span>
+                </th:block>
+                <th:block th:if="${orderDetail.fulfillments != null and orderDetail.fulfillments.size() == 1
+                        and orderDetail.fulfillments[0].deliveryMode != null and orderDetail.fulfillments[0].deliveryMode.name() == 'EXPRESS_2H'}">
+                    <span class="dot" aria-hidden="true">&middot;</span>
+                    <span class="ac-inline-tag ac-inline-tag--warning">Giao nhanh 2H</span>
                 </th:block>
             </p>
         </div>
@@ -1119,7 +1124,7 @@
                     <span class="od-pay__time">
                         Còn lại <strong class="pay-timer" data-countdown-time>--:--</strong> để thanh toán
                         (hạn <span th:text="${#temporals.format(paymentInfo.paymentDeadline, 'dd/MM/yyyy HH:mm')}">01/01/2026 10:15</span>).
-                        Quá hạn đơn sẽ tự động hủy và hoàn lại tồn kho.
+                        Hệ thống đang giữ chỗ tồn kho cho đơn này; quá hạn đơn sẽ tự động hủy và nhả giữ chỗ.
                     </span>
                     <form th:action="@{/orders/{id}/payments/attempts(id=${orderDetail.order.orderId})}" method="post" class="m-0" data-pay-action
                           th:if="${paymentInfo.payable() and !paymentInfo.reconciling}">
@@ -1197,8 +1202,11 @@
             <section class="od-card" id="order-fulfillments" th:if="${orderDetail.fulfillments != null and !orderDetail.fulfillments.isEmpty()}">
                 <h2 class="od-card__title" th:text="${orderDetail.fulfillments.size() > 1} ? 'Phần giao theo chi nhánh' : 'Giao nhận'">Phần giao theo chi nhánh</h2>
                 <p class="small text-secondary" th:if="${orderDetail.fulfillments.size() > 1}">
-                    Đây vẫn là <strong>một đơn hàng</strong>. Mỗi chi nhánh chuẩn bị và giao phần hàng của mình nên các phần có thể
+                    Đây vẫn là <strong>một đơn hàng</strong>. Đơn cũ có nhiều điểm xuất; mỗi điểm xuất chuẩn bị phần hàng của mình nên các phần có thể
                     hoàn tất vào những thời điểm khác nhau.
+                </p>
+                <p class="small text-secondary" th:unless="${orderDetail.fulfillments.size() > 1}">
+                    Đơn được xuất trọn vẹn từ một điểm xuất duy nhất.
                 </p>
                 <div class="od-part os-order-fulfillment" th:each="part, row : ${orderDetail.fulfillments}"
                      th:attr="data-fulfillment-id=${part.fulfillmentId},data-status=${part.status}">
@@ -1213,8 +1221,23 @@
                        th:text="'Lý do: ' + ${refund.undeliverable.get(part.fulfillmentId)}"></p>
                     <p class="od-part__meta">
                         <span th:text="${part.storeAddress}">Địa chỉ</span><br>
-                        <strong><span th:replace="~{fragments/components :: fulfillmentType(${part.fulfillmentType})}"></span></strong>
+                        <strong><span th:text="${part.fulfillmentType.name() == 'STORE_PICKUP' ? 'Nhận tại cửa hàng' : 'Giao hàng từ kho tổng'}">Giao hàng từ kho tổng</span></strong>
+                        <span th:if="${part.deliveryMode != null and part.deliveryMode.name() == 'EXPRESS_2H'}" class="ac-inline-tag ac-inline-tag--warning ms-1">Giao nhanh 2H</span>
                         <span th:if="${part.trackingCode != null}"> &middot; Mã vận đơn: <strong class="od-mono" th:text="${part.trackingCode}"></strong></span>
+                    </p>
+                    <div class="ac-fulfillment-extra"
+                         th:if="${part.fulfillmentType.name() == 'DELIVERY' and part.deliveryAttempts > 0}">
+                        <span th:text="${'Lần giao: ' + part.deliveryAttempts + '/' + part.maxDeliveryAttempts}">Lần giao: 1/3</span>
+                        <span th:if="${part.status.name() == 'FAILED' and part.maxDeliveryAttempts > 0 and part.deliveryAttempts < part.maxDeliveryAttempts}">
+                            Giao thất bại — kho tổng sẽ liên hệ hẹn giao lại (tối đa <strong th:text="${part.maxDeliveryAttempts}">3</strong> lần).
+                        </span>
+                        <span th:if="${part.status.name() == 'RETURNING'}">
+                            Đã quá số lần giao cho phép — đơn đang được chuyển hoàn về kho kiểm tra (RTS).
+                        </span>
+                    </div>
+                    <p class="ac-rts-note ac-rts-note--danger"
+                       th:if="${part.status.name() == 'RETURNING'}">
+                        Giao không thành công sau tối đa <strong th:text="${part.maxDeliveryAttempts}">3</strong> lần. Hàng đang trên đường về kho; sau khi kho nhận và kiểm tra, đơn sẽ được hủy và hoàn tiền (nếu đơn đã thanh toán trực tuyến).
                     </p>
                     <ul class="od-part__items">
                         <li th:each="line : ${part.items}" th:text="${line.productName} + ' × ' + ${line.quantity}"></li>
@@ -1249,6 +1272,9 @@
                         <span class="sub text-end" th:if="${line.actor != null}" th:text="${line.actor}"></span>
                     </div>
                 </div>
+                <p class="ac-note-line mt-3" th:if="${!refund.lines.isEmpty()}">
+                    Hoàn tiền chỉ được xử lý sau khi kho nhận và kiểm tra hàng trả (RMA). Đơn COD, thanh toán tại cửa hàng hoặc payOS sẽ được chuyển khoản thủ công sau khi xác nhận.
+                </p>
             </section>
 
             <section class="od-card" id="order-timeline">
@@ -1259,8 +1285,8 @@
                             <th:block th:switch="${entry.newStatus.name()}">
                                 <span th:case="'PENDING_PAYMENT'">Đơn hàng đã được tạo, chờ thanh toán</span>
                                 <span th:case="'CONFIRMED'" th:text="${entry.oldStatus == null} ? 'Đơn hàng đã được tạo và xác nhận' : (${entry.oldStatus.name() == 'PENDING_PAYMENT'} ? 'Thanh toán đã được xác nhận' : 'Đơn hàng đã được xác nhận')">Đơn hàng đã được xác nhận</span>
-                                <span th:case="'PROCESSING'">Các chi nhánh bắt đầu xử lý đơn hàng</span>
-                                <span th:case="'PREPARING'">Cửa hàng đang chuẩn bị hàng</span>
+                                <span th:case="'PROCESSING'">Kho/cửa hàng bắt đầu xử lý đơn hàng</span>
+                                <span th:case="'PREPARING'">Điểm xuất hàng đang chuẩn bị hàng</span>
                                 <span th:case="'PACKED'">Đơn hàng đã được đóng gói</span>
                                 <span th:case="'READY_FOR_PICKUP'">Hàng đã sẵn sàng để nhận tại cửa hàng</span>
                                 <span th:case="'SHIPPING'">Đơn hàng đang được giao</span>
@@ -1374,13 +1400,132 @@
          th:attr="data-cancel-request-status=${cancelRequest.status.name()}">
         <div class="small fw-semibold">Yêu cầu hủy đơn:
             <span th:text="${ {'CANCEL_REQUESTED':'Đang chờ duyệt','APPROVED':'Đã được duyệt','REJECTED':'Đã bị từ chối'}[cancelRequest.status.name()] ?: cancelRequest.status.name() }">Đang chờ duyệt</span>
+            <span class="fw-normal text-secondary" th:if="${cancelRequest.requestedAt != null}"
+                  th:text="${' · gửi lúc ' + #temporals.format(cancelRequest.requestedAt, 'dd/MM/yyyy HH:mm') + (cancelRequest.requestedBy != null ? ' bởi ' + cancelRequest.requestedBy : '')}"></span>
         </div>
-        <div class="small text-secondary" th:text="${'Lý do: ' + cancelRequest.reason}">Lý do: ...</div>
+        <div class="small text-secondary" th:if="${cancelRequest.reason != null and !#strings.isEmpty(cancelRequest.reason)}" th:text="${'Lý do: ' + cancelRequest.reason}">Lý do: ...</div>
         <div class="small text-secondary" th:if="${cancelRequest.decisionNote != null}"
              th:text="${'Ghi chú duyệt: ' + cancelRequest.decisionNote}">Ghi chú duyệt: ...</div>
+        <div class="small text-secondary" th:if="${cancelRequest.decidedAt != null}"
+             th:text="${(cancelRequest.decidedBy != null ? 'Người duyệt: ' + cancelRequest.decidedBy + ' · ' : '') + 'lúc ' + #temporals.format(cancelRequest.decidedAt, 'dd/MM/yyyy HH:mm')}"></div>
     </div>
 
-    <div th:replace="~{fragments/returns :: customerPanel(${orderDetail.order.orderId}, ${orderReturn}, ${returnEligibility})}"></div>
+    <!--/* RMA (D6): request or the 7-day eligibility window. Only one return request per Order. */-->
+    <section id="order-return" class="ac-return-panel"
+             th:if="${orderReturn != null or (returnEligibility != null and (returnEligibility.allowed or returnEligibility.receivedAt != null))}">
+        <div class="ac-return-panel__head">
+            <h2 class="ac-return-panel__title">Đổi trả hàng (RMA)</h2>
+            <span class="ac-note-line mt-0" th:if="${orderReturn == null}">Trong 7 ngày kể từ khi nhận hàng</span>
+        </div>
+
+        <div th:if="${orderReturn != null}" th:attr="data-return-status=${orderReturn.status}"
+             th:with="rt=${ {'REQUESTED':1,'APPROVED':2,'RECEIVED':3,'INSPECTED':4,'REFUNDED':5}[orderReturn.status.name()] ?: 1 }">
+            <ol class="ac-return-steps" aria-label="Tiến trình trả hàng">
+                <li class="ac-return-step" th:each="i : ${#numbers.sequence(1, 5)}"
+                    th:classappend="${orderReturn.status.name() == 'REJECTED'
+                        ? (i == 1 ? 'is-done' : (i == 2 ? 'is-rejected' : ''))
+                        : (orderReturn.status.name() == 'REFUNDED' ? 'is-done' : (i < rt ? 'is-done' : (i == rt ? 'is-current' : '')))}">
+                    <span class="ac-return-step__dot" th:if="${i <= rt and orderReturn.status.name() != 'REJECTED'}" aria-hidden="true">✓</span>
+                    <span class="ac-return-step__dot" th:if="${i > rt or orderReturn.status.name() == 'REJECTED'}" aria-hidden="true"></span>
+                    <span th:text="${i == 1 ? 'Gửi yêu cầu' : (i == 2 ? 'Được duyệt' : (i == 3 ? 'Kho nhận hàng' : (i == 4 ? 'Kiểm hàng' : 'Hoàn tiền')))}">Gửi yêu cầu</span>
+                </li>
+            </ol>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <span th:replace="~{fragments/returns :: status(${orderReturn.status})}"></span>
+                <span class="small text-secondary" th:text="${'Gửi lúc ' + #temporals.format(orderReturn.requestedAt, 'dd/MM/yyyy HH:mm') + (orderReturn.reviewedAt != null ? ' · duyệt lúc ' + #temporals.format(orderReturn.reviewedAt, 'dd/MM/yyyy HH:mm') : '') + (orderReturn.completedAt != null ? ' · hoàn tất ' + #temporals.format(orderReturn.completedAt, 'dd/MM/yyyy HH:mm') : '')}"></span>
+            </div>
+
+            <dl class="ac-return-meta">
+                <div>
+                    <dt>Nhóm lý do</dt>
+                    <dd th:text="${orderReturn.reasonCode != null ? orderReturn.reasonCode.label : '—'}">Đổi ý</dd>
+                </div>
+                <div>
+                    <dt>Số tiền yêu cầu</dt>
+                    <dd><span th:replace="~{fragments/components :: price(${orderReturn.refundAmount})}"></span></dd>
+                </div>
+                <div th:if="${orderReturn.refundBankName != null}">
+                    <dt>Tài khoản nhận hoàn</dt>
+                    <dd>
+                        <span th:text="${orderReturn.refundAccountHolder}"></span> ·
+                        <span th:text="${orderReturn.refundBankName}"></span> ·
+                        <span class="font-monospace" th:text="${orderReturn.maskedAccountNumber()}"></span>
+                    </dd>
+                </div>
+            </dl>
+
+            <p class="ac-return-reason"><span class="fw-semibold text-dark">Lý do của bạn:</span> <span th:text="${orderReturn.reason}"></span></p>
+            <div th:replace="~{fragments/returns :: photos(${orderReturn.imageUrls})}"></div>
+
+            <div class="table-responsive" th:if="${orderReturn.items != null and !orderReturn.items.isEmpty()}">
+                <table class="table align-middle ac-return-table">
+                    <thead>
+                    <tr>
+                        <th scope="col">Sản phẩm</th>
+                        <th scope="col">Điểm xuất</th>
+                        <th scope="col" class="text-end">SL</th>
+                        <th scope="col" class="text-end">Giảm giá</th>
+                        <th scope="col" class="text-end">Hoàn phí giao</th>
+                        <th scope="col" class="text-end">Tổng hoàn dự kiến</th>
+                        <th scope="col">Xử lý hàng hoàn</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="line : ${orderReturn.items}" th:attr="data-return-item=${line.returnItemId}">
+                        <td class="fw-semibold" th:text="${line.productName}">Sản phẩm</td>
+                        <td class="text-secondary" th:text="${line.storeName}">Điểm xuất</td>
+                        <td class="text-end" th:text="${line.quantity}">1</td>
+                        <td class="text-end"><span th:replace="~{fragments/components :: price(${line.discountAmount})}"></span></td>
+                        <td class="text-end"><span th:replace="~{fragments/components :: price(${line.shippingRefund})}"></span></td>
+                        <td class="text-end fw-bold"><span th:replace="~{fragments/components :: price(${line.netRefundAmount})}"></span></td>
+                        <td>
+                            <span th:replace="~{fragments/returns :: disposition(${line.disposition})}"></span>
+                            <span class="small text-secondary" th:if="${line.condition != null}" th:text="${line.condition}"></span>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="ac-note-line mt-0 mb-2">
+                Tiền hoàn được tính theo giá đã giảm. Nếu bạn đổi ý và trả một phần làm giá trị hàng giữ lại dưới ngưỡng mã khuyến mãi, phần chênh lệch voucher sẽ được khấu trừ vào tiền hoàn.
+            </p>
+
+            <p class="ac-return-guidance ac-return-guidance--info" th:if="${orderReturn.status.name() == 'REQUESTED'}">
+                Yêu cầu đang chờ duyệt. Vui lòng chưa gửi hàng cho tới khi yêu cầu được duyệt.
+            </p>
+            <p class="ac-return-guidance ac-return-guidance--info" th:if="${orderReturn.status.name() == 'APPROVED'}">
+                Yêu cầu đã được duyệt. Vui lòng gửi hàng về điểm xuất đã giao; kho sẽ nhận và kiểm tra hàng trước khi hoàn tiền.
+            </p>
+            <p class="ac-return-guidance ac-return-guidance--info" th:if="${orderReturn.status.name() == 'RECEIVED'}">
+                Kho đã nhận hàng hoàn. Hàng đang chờ kiểm tra tình trạng (còn nguyên seal / đã mở / hư hỏng).
+            </p>
+            <p class="ac-return-guidance ac-return-guidance--info" th:if="${orderReturn.status.name() == 'INSPECTED'}">
+                Kho đã kiểm tra hàng trả. Yêu cầu đang chờ xác nhận hoàn tiền thủ công.
+            </p>
+            <p class="ac-return-guidance ac-return-guidance--success" th:if="${orderReturn.status.name() == 'REFUNDED'}">
+                Yêu cầu trả hàng đã hoàn tất và khoản hoàn tiền đã được ghi nhận.
+            </p>
+            <p class="ac-return-guidance ac-return-guidance--danger" th:if="${orderReturn.status.name() == 'REJECTED'}">
+                Yêu cầu bị từ chối<span th:if="${orderReturn.reviewNote != null}">. Lý do: <span th:text="${orderReturn.reviewNote}"></span></span>.
+            </p>
+        </div>
+
+        <div th:if="${orderReturn == null and returnEligibility != null}">
+            <div th:if="${returnEligibility.allowed}">
+                <p class="mb-2">Bạn có thể trả lẻ từng sản phẩm hoặc toàn bộ đơn hàng đến hết
+                    <strong id="return-deadline" th:text="${#temporals.format(returnEligibility.deadline, 'dd/MM/yyyy HH:mm')}"></strong>
+                    (7 ngày kể từ khi nhận hàng). Tiền hàng tối đa:
+                    <strong><span th:replace="~{fragments/components :: price(${returnEligibility.refundAmount})}"></span></strong>
+                    (không gồm phí giao hàng).</p>
+                <div class="ac-return-start-row">
+                    <a class="btn btn-outline-danger" id="return-start" th:href="@{/orders/{id}/return(id=${orderDetail.order.orderId})}">Yêu cầu trả hàng</a>
+                    <span class="ac-return-deadline">Kho kiểm hàng trước khi hoàn tiền; phí giao hàng chỉ hoàn khi trả toàn bộ do lỗi shop/vận chuyển.</span>
+                </div>
+            </div>
+            <p class="text-secondary mb-0" id="return-blocked" th:unless="${returnEligibility.allowed}" th:text="${returnEligibility.message}"></p>
+        </div>
+    </section>
 
     <form th:if="${canCancel == true}" th:action="@{/orders/{id}/cancel(id=${orderDetail.order.orderId})}" method="post" class="cancel-action-card">
         <p class="cancel-action-info">
@@ -1389,7 +1534,7 @@
                 <line x1="12" y1="8" x2="12" y2="12"/>
                 <line x1="12" y1="16" x2="12.01" y2="16"/>
             </svg>
-            <span>Có thể hủy đơn chưa thanh toán trước khi cửa hàng bắt đầu chuẩn bị hàng.</span>
+            <span>Bạn có thể tự hủy đơn trước khi kho/cửa hàng bắt đầu chuẩn bị hàng. Đơn đã thanh toán trực tuyến sẽ được hoàn tiền tự động; đơn chưa thanh toán chỉ giải phóng giữ chỗ tồn kho và voucher.</span>
         </p>
         <button class="btn-cancel-order" type="submit">
             <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -1403,7 +1548,7 @@
     <form th:if="${canRequestCancel == true}" th:action="@{/orders/{id}/cancel-request(id=${orderDetail.order.orderId})}"
           method="post" class="cancel-action-card" id="cancel-request-form">
         <p class="cancel-action-info">
-            <span>Cửa hàng đã bắt đầu chuẩn bị hàng. Bạn có thể gửi yêu cầu hủy để quản lý kho/cửa hàng duyệt.</span>
+            <span>Đơn đã bắt đầu chuẩn bị/đóng gói nên không thể tự hủy. Bạn có thể gửi yêu cầu hủy để quản lý kho hoặc quản lý cửa hàng duyệt (người duyệt phải khác người xử lý).</span>
         </p>
         <label class="visually-hidden" th:for="cancel-request-reason">Lý do gửi yêu cầu hủy</label>
         <textarea id="cancel-request-reason" name="reason" rows="2" maxlength="500" class="form-control form-control-sm"
