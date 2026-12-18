@@ -53,7 +53,7 @@
 </div>
 
 <!--/* Customer order page: the request or its eligibility window. */-->
-<section th:fragment="customerPanel(orderId, orderReturn, eligibility)" id="order-return" class="card shadow-sm mt-4"
+<section th:fragment="customerPanel(orderId, orderReturn, eligibility)" id="order-return" class="card shadow-sm mt-4 mb-4"
          th:if="${orderReturn != null or (eligibility != null and (eligibility.allowed or eligibility.receivedAt != null))}">
     <div class="card-header bg-white fw-semibold">Trả hàng</div>
     <div class="card-body">

@@ -21,6 +21,10 @@ public record ReturnEligibilityResponse(boolean allowed, String message, LocalDa
     public record Line(Long id, String productName, int quantity, BigDecimal netSubtotal) {}
 
     public static ReturnEligibilityResponse blocked(String message) {
-        return new ReturnEligibilityResponse(false, message, null, null, null, List.of(), false);
+        return blocked(message, null, null);
+    }
+
+    public static ReturnEligibilityResponse blocked(String message, LocalDateTime receivedAt, LocalDateTime deadline) {
+        return new ReturnEligibilityResponse(false, message, receivedAt, deadline, null, List.of(), false);
     }
 }

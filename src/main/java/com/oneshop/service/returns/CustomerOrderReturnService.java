@@ -33,6 +33,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -134,14 +135,14 @@ public class CustomerOrderReturnService {
      *
      * @throws BadRequestException when the reason or the photos are invalid, or the Order cannot be returned now
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @PreAuthorize("hasRole('CUSTOMER') and #email == authentication.name")
     public OrderReturnResponse request(String email, Long orderId, String reason, List<MultipartFile> files) {
         return request(email, orderId, reason, files, OrderReturnReason.CHANGED_MIND, null, null, null, null);
     }
 
     /** A null selection means all delivered units. The web form always supplies explicit quantities. */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @PreAuthorize("hasRole('CUSTOMER') and #email == authentication.name")
     public OrderReturnResponse request(String email, Long orderId, String reason, List<MultipartFile> files,
                                        OrderReturnReason reasonCode, Map<Long, Integer> quantities) {
@@ -152,7 +153,7 @@ public class CustomerOrderReturnService {
      * D7/D8: the full request. A manual refund (COD or payOS) must carry the bank account the customer wants to be
      * refunded to; a simulated refund ignores the bank arguments.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @PreAuthorize("hasRole('CUSTOMER') and #email == authentication.name")
     public OrderReturnResponse request(String email, Long orderId, String reason, List<MultipartFile> files,
                                        OrderReturnReason reasonCode, Map<Long, Integer> quantities,
@@ -164,8 +165,13 @@ public class CustomerOrderReturnService {
             throw new BadRequestException("reason", "Vui lòng chọn lý do trả hàng.");
         }
 
+        // Lock the customer row before counting monthly returns and before locking the Order so concurrent requests
+        // for different orders of the same customer serialize; READ_COMMITTED ensures the waiter sees committed rows.
+        User lockedCustomer = users.findByIdForUpdate(customer.getId())
+                .filter(u -> u.isActive() && u.getRole().getName() == RoleName.CUSTOMER)
+                .orElseThrow(() -> new AccessDeniedException("Tài khoản khách hàng không hợp lệ."));
         Order order = orders.findByIdForUpdate(orderId)
-                .filter(o -> o.getUser().getId().equals(customer.getId()))
+                .filter(o -> o.getUser().getId().equals(lockedCustomer.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng của bạn."));
         Plan plan = plan(order);
         if (!plan.eligibility().allowed()) {
@@ -197,7 +203,7 @@ public class CustomerOrderReturnService {
 
         OrderReturn request = new OrderReturn();
         request.setOrder(order);
-        request.setUser(customer);
+        request.setUser(lockedCustomer);
         request.setReason(cleanReason);
         request.setReasonCode(reasonCode);
         request.setReceivedAt(plan.eligibility().receivedAt());
@@ -238,11 +244,20 @@ public class CustomerOrderReturnService {
             item.price(net, items.isEmpty() ? shipping : BigDecimal.ZERO);
             items.add(item);
         }
-        if (reasonCode == OrderReturnReason.CHANGED_MIND) {
-            applyVoucherClawback(order, plan, items);
+        BigDecimal beforeClawback = items.stream().map(OrderReturnItem::getNetRefundAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        boolean clawedBack = reasonCode == OrderReturnReason.CHANGED_MIND
+                && applyVoucherClawback(order, plan, items);
+        BigDecimal amount = items.stream().map(OrderReturnItem::getNetRefundAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (amount.signum() <= 0) {
+            if (clawedBack && beforeClawback.signum() > 0) {
+                throw new BadRequestException("items",
+                        "Giá trị hoàn tiền bằng 0 sau khi khấu trừ phần chênh lệch mã khuyến mãi (voucher) do phần hàng giữ lại dưới ngưỡng áp dụng.");
+            }
+            throw new BadRequestException("items", "Vui lòng chọn sản phẩm có giá trị hoàn tiền.");
         }
-        BigDecimal amount = items.stream().map(OrderReturnItem::getNetRefundAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        if (amount.signum() <= 0 || amount.compareTo(plan.remaining()) > 0) {
+        if (amount.compareTo(plan.remaining()) > 0) {
             throw new BadRequestException("items", "Vui lòng chọn sản phẩm có giá trị hoàn tiền.");
         }
         request.setRefundAmount(amount);
@@ -269,20 +284,20 @@ public class CustomerOrderReturnService {
      * D7: when a changed-mind partial return leaves goods below the promotion's {@code min_order_amount}, the voucher
      * no longer applies to what is kept and the discount still granted on the kept part is taken off the refund.
      */
-    private void applyVoucherClawback(Order order, Plan plan, List<OrderReturnItem> items) {
+    private boolean applyVoucherClawback(Order order, Plan plan, List<OrderReturnItem> items) {
         if (order.getPromotionCode() == null || items.isEmpty()) {
-            return;
+            return false;
         }
         Optional<Promotion> promotion = promotions.findByCodeIgnoreCase(order.getPromotionCode());
         if (promotion.isEmpty() || promotion.get().getMinOrderAmount().signum() <= 0) {
-            return;
+            return false;
         }
         BigDecimal deliveredGross = plan.lines().stream().map(OrderItem::getSubtotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal returnedGross = items.stream().map(OrderReturnItem::getSubtotal)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         if (deliveredGross.subtract(returnedGross).compareTo(promotion.get().getMinOrderAmount()) >= 0) {
-            return;
+            return false;
         }
         BigDecimal deliveredDiscount = plan.lines().stream().map(OrderItem::getDiscountAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -290,15 +305,20 @@ public class CustomerOrderReturnService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal clawback = deliveredDiscount.subtract(returnedDiscount);
         if (clawback.signum() <= 0) {
-            return;
+            return false;
         }
+        boolean deducted = false;
         for (int i = items.size() - 1; i >= 0 && clawback.signum() > 0; i--) {
             OrderReturnItem item = items.get(i);
             BigDecimal netGoods = item.getNetRefundAmount().subtract(item.getShippingRefund());
             BigDecimal take = netGoods.min(clawback);
-            item.price(netGoods.subtract(take), item.getShippingRefund());
-            clawback = clawback.subtract(take);
+            if (take.signum() > 0) {
+                item.price(netGoods.subtract(take), item.getShippingRefund());
+                clawback = clawback.subtract(take);
+                deducted = true;
+            }
         }
+        return deducted;
     }
 
     private Plan plan(Order order) {
@@ -323,9 +343,9 @@ public class CustomerOrderReturnService {
         LocalDateTime deadline = receivedAt.plus(RETURN_WINDOW);
         if (LocalDateTime.now(clock).isAfter(deadline)) {
             // receivedAt / deadline are kept so the order page can still explain why the window is closed
-            return new Plan(new ReturnEligibilityResponse(false, "Đã quá " + RETURN_WINDOW.toDays()
+            return blocked("Đã quá " + RETURN_WINDOW.toDays()
                     + " ngày kể từ khi bạn nhận hàng (hạn trả hàng là " + deadline.format(WHEN) + ").",
-                    receivedAt, deadline, null, List.of(), false), List.of(), null);
+                    receivedAt, deadline);
         }
         if (maxReturnsPerMonth > 0) {
             LocalDateTime now = LocalDateTime.now(clock);
@@ -333,7 +353,8 @@ public class CustomerOrderReturnService {
             long used = returns.countByUserIdAndRequestedAtBetween(order.getUser().getId(), monthStart,
                     monthStart.plusMonths(1));
             if (used >= maxReturnsPerMonth) {
-                return blocked("Bạn đã đạt giới hạn " + maxReturnsPerMonth + " yêu cầu trả hàng trong tháng này.");
+                return blocked("Bạn đã đạt giới hạn " + maxReturnsPerMonth + " yêu cầu trả hàng trong tháng này.",
+                        receivedAt, deadline);
             }
         }
         List<OrderItem> lines = orderItems.findByOrderId(order.getId()).stream()
@@ -341,20 +362,21 @@ public class CustomerOrderReturnService {
                 .sorted(Comparator.comparing(OrderItem::getId)).toList();
         BigDecimal amount = lines.stream().map(OrderItem::getNetSubtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
         if (lines.isEmpty()) {
-            return blocked("Đơn hàng không có sản phẩm nào đã nhận để trả.");
+            return blocked("Đơn hàng không có sản phẩm nào đã nhận để trả.", receivedAt, deadline);
         }
         if (amount.signum() <= 0 && order.getShippingFee().signum() <= 0) {
-            return blocked("Tiền hàng của đơn đã được khuyến mãi giảm hết nên không có khoản nào để hoàn lại.");
+            return blocked("Tiền hàng của đơn đã được khuyến mãi giảm hết nên không có khoản nào để hoàn lại.",
+                    receivedAt, deadline);
         }
         List<Payment> collected = payments.findByOrderIdOrderByIdAsc(order.getId()).stream()
                 .filter(p -> p.getStatus() == PaymentStatus.SUCCESS).toList();
         if (collected.size() != 1) {
-            return blocked("Đơn hàng chưa có khoản thanh toán thành công để hoàn tiền.");
+            return blocked("Đơn hàng chưa có khoản thanh toán thành công để hoàn tiền.", receivedAt, deadline);
         }
         Payment payment = collected.get(0);
         BigDecimal remaining = payment.getAmount().subtract(refunds.sumCommitted(payment.getId()));
         if (remaining.signum() <= 0) {
-            return blocked("Số tiền còn có thể hoàn của đơn hàng không đủ để trả hàng.");
+            return blocked("Số tiền còn có thể hoàn của đơn hàng không đủ để trả hàng.", receivedAt, deadline);
         }
         var choices = lines.stream().map(i -> new ReturnEligibilityResponse.Line(i.getId(), i.getProductName(),
                 i.getQuantity(), i.getNetSubtotal())).toList();
@@ -372,6 +394,10 @@ public class CustomerOrderReturnService {
 
     private static Plan blocked(String message) {
         return new Plan(ReturnEligibilityResponse.blocked(message), List.of(), null);
+    }
+
+    private static Plan blocked(String message, LocalDateTime receivedAt, LocalDateTime deadline) {
+        return new Plan(ReturnEligibilityResponse.blocked(message, receivedAt, deadline), List.of(), null);
     }
 
     private static String cleanReason(String reason) {

@@ -71,7 +71,7 @@ public class CustomerOrderController {
         model.addAttribute("orderLines", info == null ? null : info.lines());
         model.addAttribute("refund", refundView.forCustomer(principal.getName(), orderId));
         model.addAttribute("reviewItems", reviews.getOrderReviewItems(principal.getName(), orderId));
-        // post-delivery return: the request already made, or whether one may be made now (3 days from receipt)
+        // post-delivery return: the request already made, or whether one may be made now (7 days from receipt)
         var orderReturn = returns.find(principal.getName(), orderId);
         model.addAttribute("orderReturn", orderReturn.orElse(null));
         model.addAttribute("returnEligibility", orderReturn.isPresent() ? null : returns.eligibility(principal.getName(), orderId));
