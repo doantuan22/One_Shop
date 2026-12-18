@@ -1017,8 +1017,16 @@
         if (!form) return;
         var requestSeq = 0;
         var codOtpVerified = false;
+        var previewRefreshPending = false;
 
         function el(id) { return document.getElementById(id); }
+
+        function setOtpActionsDisabled(disabled) {
+          ["cod-otp-send", "cod-otp-verify"].forEach(function (id) {
+            var button = el(id);
+            if (button) button.disabled = disabled;
+          });
+        }
 
         function syncSubmitAvailability() {
           var submit = el("place-order");
@@ -1087,16 +1095,16 @@
             };
           }
           if (send) send.addEventListener("click", function () {
-            if (send.disabled) return;
+            if (send.disabled || previewRefreshPending) return;
             send.disabled = true;
             showStatus("Đang gửi mã OTP...", false);
             postCodOtp(issueUrl, payload())
               .then(function (data) { showStatus(data.message || "Mã OTP đã được gửi.", false); })
               .catch(function (err) { showStatus(err.message, true); })
-              .finally(function () { send.disabled = false; });
+              .finally(function () { send.disabled = previewRefreshPending; });
           });
           if (verify) verify.addEventListener("click", function () {
-            if (verify.disabled) return;
+            if (verify.disabled || previewRefreshPending) return;
             var body = payload();
             body.otp = code ? code.value.trim() : "";
             verify.disabled = true;
@@ -1110,12 +1118,13 @@
                 codOtpVerified = false;
                 showStatus(err.message, true);
               })
-              .finally(function () { verify.disabled = false; });
+              .finally(function () { verify.disabled = previewRefreshPending; });
           });
         }
         // the form body is replaced after a preview refresh, so controls are bound again each time
         function bindControls() {
           codOtpVerified = false;
+          previewRefreshPending = false;
           var refreshButton = el("refresh-plan");
           if (refreshButton) refreshButton.addEventListener("click", refreshPreview);
           var swap = el("switch-pickup");
@@ -1126,6 +1135,7 @@
             refreshPreview(swap.dataset.store);
           });
           bindCodOtp();
+          setOtpActionsDisabled(false);
           var switchStd = el("switch-standard");
           if (switchStd) switchStd.addEventListener("click", function () {
             var modeField = el("delivery-mode");
@@ -1168,6 +1178,8 @@
         // (no full page reload, no jump to the top). Nothing is created; any failure falls back to a normal load.
         function refreshPreview(suggestedStore) {
           var url = previewUrl(typeof suggestedStore === "string" ? suggestedStore : null);
+          previewRefreshPending = true;
+          setOtpActionsDisabled(true);
           el("place-order").disabled = true;
           var seq = ++requestSeq;
           form.setAttribute("aria-busy", "true");
