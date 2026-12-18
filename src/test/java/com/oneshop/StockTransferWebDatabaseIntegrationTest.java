@@ -119,9 +119,11 @@ class StockTransferWebDatabaseIntegrationTest {
         long transferId = scalar("select max(transfer_id) from stock_transfers");
         assertThat(transferId).isGreaterThan(maxTransferId);
 
-        // 3. Same store manager cannot approve own transfer (four-eyes)
+        // 3. Store managers cannot approve through either area
         var selfApprove = scenario.post(storeMgrCookie, "/store/transfers/" + transferId + "/approve", "");
-        assertThat(selfApprove.statusCode()).isEqualTo(400);
+        assertThat(selfApprove.statusCode()).isEqualTo(403);
+        assertThat(scenario.post(storeMgrCookie, "/warehouse/transfers/" + transferId + "/approve", "")
+                .statusCode()).isEqualTo(403);
 
         // 4. Warehouse staff cannot create or approve (403)
         assertThat(scenario.post(whStaffCookie, "/warehouse/transfers",
@@ -173,8 +175,19 @@ class StockTransferWebDatabaseIntegrationTest {
                 "fromStoreId=7&toStoreId=1&productId=1&quantity=5&note=Cancel+HTTP").statusCode()).isEqualTo(302);
         long transferId = scalar("select max(transfer_id) from stock_transfers");
 
-        // Store manager approves (four-eyes), warehouse staff ships, warehouse manager cancels in transit
+        var storeDetail = scenario.get("/store/transfers/" + transferId, storeMgrCookie);
+        assertThat(storeDetail.statusCode()).isEqualTo(200);
+        assertThat(storeDetail.body()).doesNotContain("/approve", "bạn là người tạo phiếu");
         assertThat(scenario.post(storeMgrCookie, "/store/transfers/" + transferId + "/approve", "")
+                .statusCode()).isEqualTo(403);
+
+        String approvalPath = "/warehouse/transfers/" + transferId + "/approve";
+        assertThat(scenario.post(whMgrCookie, approvalPath, "").statusCode()).isEqualTo(400);
+        String secondManager = "wh.mgr2.web.d3@example.com";
+        createStaff(secondManager, "WAREHOUSE_MANAGER", 7L);
+        String approverCookie = scenario.account(secondManager);
+        assertThat(scenario.get("/warehouse/transfers/" + transferId, approverCookie).body()).contains(approvalPath);
+        assertThat(scenario.post(approverCookie, approvalPath, "")
                 .statusCode()).isEqualTo(302);
         assertThat(scenario.post(whStaffCookie, "/warehouse/transfers/" + transferId + "/ship", "")
                 .statusCode()).isEqualTo(302);

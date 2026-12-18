@@ -129,7 +129,7 @@ public class SecurityConfig {
                         .requestMatchers("/decorators/**").denyAll()
                         // Admin: chain-wide management
                         .requestMatchers("/admin/**", "/api/admin/**").hasRole("ADMIN")
-                        // Stock transfers (D3): managers create/approve/cancel/thresholds; staff/managers receive
+                        // Only warehouse managers approve transfers, including requests from stores.
                         .requestMatchers(HttpMethod.POST, "/warehouse/transfers", "/warehouse/transfers/*/approve",
                                 "/warehouse/transfers/*/cancel", "/warehouse/transfers/thresholds")
                         .hasRole("WAREHOUSE_MANAGER")
@@ -138,7 +138,8 @@ public class SecurityConfig {
                         .hasAnyRole("WAREHOUSE_MANAGER", "WAREHOUSE_STAFF")
                         .requestMatchers(HttpMethod.GET, "/warehouse/transfers", "/warehouse/transfers/**")
                         .hasAnyRole("WAREHOUSE_MANAGER", "WAREHOUSE_STAFF")
-                        .requestMatchers(HttpMethod.POST, "/store/transfers", "/store/transfers/*/approve",
+                        .requestMatchers(HttpMethod.POST, "/store/transfers/*/approve").denyAll()
+                        .requestMatchers(HttpMethod.POST, "/store/transfers",
                                 "/store/transfers/*/cancel", "/store/transfers/thresholds")
                         .hasRole("STORE_MANAGER")
                         .requestMatchers(HttpMethod.POST, "/store/transfers/*/ship")

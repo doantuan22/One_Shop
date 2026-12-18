@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.ModelAndView;
 
@@ -37,8 +36,10 @@ import java.util.Set;
  * {@link StockTransferService}.
  */
 @Controller
-@RequestMapping({"/warehouse/transfers", "/store/transfers"})
 public class StockTransferController {
+
+    private static final String TRANSFERS = "/{area:warehouse|store}/transfers";
+    private static final String TRANSFER = TRANSFERS + "/{id:\\d+}";
 
     private final StockTransferService transferService;
 
@@ -46,7 +47,7 @@ public class StockTransferController {
         this.transferService = transferService;
     }
 
-    @GetMapping({"", "/"})
+    @GetMapping({TRANSFERS, TRANSFERS + "/"})
     public String list(@RequestParam(required = false) StockTransferStatus status,
                        @RequestParam(defaultValue = "0") int page,
                        @RequestAttribute(value = "assignedStores", required = false) List<StoreResponse> assignedStores,
@@ -85,7 +86,7 @@ public class StockTransferController {
         return "staff/transfers/index";
     }
 
-    @GetMapping("/{id:\\d+}")
+    @GetMapping(TRANSFER)
     public String detail(@PathVariable Long id,
                          @RequestAttribute(value = "assignedStores", required = false) List<StoreResponse> assignedStores,
                          Authentication authentication, HttpServletRequest request, Model model) {
@@ -102,8 +103,8 @@ public class StockTransferController {
 
         model.addAttribute("transferBase", base);
         model.addAttribute("transfer", transfer);
-        model.addAttribute("isManager", manager);
-        model.addAttribute("canApprove", manager && transfer.status() == StockTransferStatus.DRAFT
+        model.addAttribute("isWarehouseManager", warehouseManager);
+        model.addAttribute("canApprove", warehouseManager && transfer.status() == StockTransferStatus.DRAFT
                 && !transfer.approved() && !email.equalsIgnoreCase(transfer.createdByEmail()));
         model.addAttribute("canShip", fromAssigned && transfer.status() == StockTransferStatus.DRAFT
                 && transfer.approved() && (warehouseManager || storeManager || hasRole(authentication, "ROLE_WAREHOUSE_STAFF")));
@@ -113,7 +114,7 @@ public class StockTransferController {
         return "staff/transfers/detail";
     }
 
-    @PostMapping({"", "/"})
+    @PostMapping({TRANSFERS, TRANSFERS + "/"})
     public String create(@RequestParam Long fromStoreId,
                          @RequestParam Long toStoreId,
                          @RequestParam(required = false) String note,
@@ -138,32 +139,32 @@ public class StockTransferController {
         return "redirect:" + base + "/" + created.id() + "?result=created";
     }
 
-    @PostMapping("/{id:\\d+}/approve")
-    public String approve(@PathVariable Long id, Principal principal, HttpServletRequest request) {
+    @PostMapping("/warehouse/transfers/{id:\\d+}/approve")
+    public String approve(@PathVariable Long id, Principal principal) {
         transferService.approve(id, principal.getName());
-        return "redirect:" + transferBase(request) + "/" + id + "?result=approved";
+        return "redirect:/warehouse/transfers/" + id + "?result=approved";
     }
 
-    @PostMapping("/{id:\\d+}/ship")
+    @PostMapping(TRANSFER + "/ship")
     public String ship(@PathVariable Long id, Principal principal, HttpServletRequest request) {
         transferService.ship(id, principal.getName());
         return "redirect:" + transferBase(request) + "/" + id + "?result=shipped";
     }
 
-    @PostMapping("/{id:\\d+}/receive")
+    @PostMapping(TRANSFER + "/receive")
     public String receive(@PathVariable Long id, Principal principal, HttpServletRequest request) {
         transferService.receive(id, principal.getName());
         return "redirect:" + transferBase(request) + "/" + id + "?result=received";
     }
 
-    @PostMapping("/{id:\\d+}/cancel")
+    @PostMapping(TRANSFER + "/cancel")
     public String cancel(@PathVariable Long id, @RequestParam(required = false) String reason,
                          Principal principal, HttpServletRequest request) {
         transferService.cancel(id, reason, principal.getName());
         return "redirect:" + transferBase(request) + "/" + id + "?result=cancelled";
     }
 
-    @PostMapping("/thresholds")
+    @PostMapping(TRANSFERS + "/thresholds")
     public String updateThresholds(@RequestParam Long storeProductId,
                                    @RequestParam int minStock,
                                    @RequestParam(required = false) Integer maxStock,
