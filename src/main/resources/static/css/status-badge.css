@@ -85,3 +85,19 @@
 .badge.os-delta-pos { color: var(--os-st-success); background: transparent; padding-inline: 0; }
 .badge.os-delta-neg { color: var(--os-st-danger); background: transparent; padding-inline: 0; }
 .badge.os-delta-neutral { color: var(--os-st-neutral); background: transparent; padding-inline: 0; }
+
+/* Inline badge cluster with consistent spacing across cards and tables. */
+.os-badge-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+/* Compact badge modifier for dense metadata rows. */
+.badge.os-soft-sm,
+.status-badge--sm {
+    min-height: 20px;
+    padding: 0.12rem 0.45rem;
+    font-size: 0.7rem;
+}

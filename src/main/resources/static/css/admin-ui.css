@@ -74,6 +74,18 @@
     white-space: nowrap;
 }
 
+.os-app--warehouse .os-brand-badge {
+    background: rgba(139, 92, 246, 0.22);
+    color: #ddd6fe;
+    border-color: rgba(167, 139, 250, 0.45);
+}
+
+.os-app--store .os-brand-badge {
+    background: rgba(20, 184, 166, 0.22);
+    color: #99f6e4;
+    border-color: rgba(45, 212, 191, 0.45);
+}
+
 .os-app--admin .os-scope-pill,
 .os-app--staff .os-scope-pill {
     background-color: rgba(255, 255, 255, 0.16);
@@ -379,6 +391,7 @@
 .os-app--admin[data-admin-page="/admin"],
 .os-app--admin[data-admin-page="/admin/"] { --adm-page-icon: var(--icon-dashboard); }
 .os-app--admin[data-admin-page^="/admin/stores"] { --adm-page-icon: var(--icon-store); }
+.os-app--admin[data-admin-page^="/admin/shipping-regions"] { --adm-page-icon: var(--icon-trend); }
 .os-app--admin[data-admin-page^="/admin/categories"] { --adm-page-icon: var(--icon-layers); }
 .os-app--admin[data-admin-page^="/admin/brands"] { --adm-page-icon: var(--icon-sparkles); }
 .os-app--admin[data-admin-page^="/admin/products"],
@@ -386,8 +399,11 @@
 .os-app--admin[data-admin-page^="/admin/staff-assignments"],
 .os-app--admin[data-admin-page^="/admin/users"] { --adm-page-icon: var(--icon-users); }
 .os-app--admin[data-admin-page^="/admin/inventory"] { --adm-page-icon: var(--icon-clipboard); }
-.os-app--admin[data-admin-page^="/admin/orders"] { --adm-page-icon: var(--icon-bag); }
-.os-app--admin[data-admin-page^="/admin/payments"] { --adm-page-icon: var(--icon-card); }
+.os-app--admin[data-admin-page^="/admin/orders"],
+.os-app--admin[data-admin-page^="/admin/sla"],
+.os-app--admin[data-admin-page^="/admin/cancel-requests"] { --adm-page-icon: var(--icon-bag); }
+.os-app--admin[data-admin-page^="/admin/payments"],
+.os-app--admin[data-admin-page^="/admin/cod-blacklist"] { --adm-page-icon: var(--icon-card); }
 .os-app--admin[data-admin-page^="/admin/returns"] { --adm-page-icon: var(--icon-undo); }
 .os-app--admin[data-admin-page^="/admin/promotions"] { --adm-page-icon: var(--icon-tag); }
 .os-app--admin[data-admin-page^="/admin/reviews"] { --adm-page-icon: var(--icon-star); }
@@ -949,13 +965,31 @@
     }
 }
 
-/* Staff pages: same title icons, picked by the staff route */
+/* Staff, Warehouse and Store pages: same title icons, picked by the route */
 .os-app--staff[data-admin-page="/staff"],
 .os-app--staff[data-admin-page="/staff/"],
-.os-app--staff[data-admin-page="/staff/dashboard"] { --adm-page-icon: var(--icon-dashboard); }
+.os-app--staff[data-admin-page="/staff/dashboard"],
+.os-app--staff[data-admin-page="/warehouse"],
+.os-app--staff[data-admin-page="/warehouse/"],
+.os-app--staff[data-admin-page="/warehouse/dashboard"],
+.os-app--staff[data-admin-page="/store"],
+.os-app--staff[data-admin-page="/store/"],
+.os-app--staff[data-admin-page="/store/dashboard"] { --adm-page-icon: var(--icon-dashboard); }
 .os-app--staff[data-admin-page^="/staff/fulfillments"],
-.os-app--staff[data-admin-page^="/staff/orders"] { --adm-page-icon: var(--icon-bag); }
+.os-app--staff[data-admin-page^="/staff/orders"],
+.os-app--staff[data-admin-page^="/warehouse/fulfillments"],
+.os-app--staff[data-admin-page^="/warehouse/sla"],
+.os-app--staff[data-admin-page^="/warehouse/cancel-requests"],
+.os-app--staff[data-admin-page^="/store/fulfillments"],
+.os-app--staff[data-admin-page^="/store/orders"] { --adm-page-icon: var(--icon-bag); }
 .os-app--staff[data-admin-page^="/staff/stock"],
-.os-app--staff[data-admin-page^="/staff/inventory-history"] { --adm-page-icon: var(--icon-clipboard); }
-.os-app--staff[data-admin-page^="/staff/returns"] { --adm-page-icon: var(--icon-undo); }
+.os-app--staff[data-admin-page^="/staff/inventory-history"],
+.os-app--staff[data-admin-page^="/warehouse/stock"],
+.os-app--staff[data-admin-page^="/warehouse/inventory-history"],
+.os-app--staff[data-admin-page^="/warehouse/transfers"],
+.os-app--staff[data-admin-page^="/store/stock"],
+.os-app--staff[data-admin-page^="/store/transfers"] { --adm-page-icon: var(--icon-clipboard); }
+.os-app--staff[data-admin-page^="/staff/returns"],
+.os-app--staff[data-admin-page^="/warehouse/returns"] { --adm-page-icon: var(--icon-undo); }
+.os-app--staff[data-admin-page^="/store/reconciliation"] { --adm-page-icon: var(--icon-card); }
 .os-app--staff[data-admin-page^="/staff/reviews"] { --adm-page-icon: var(--icon-star); }
