@@ -199,6 +199,8 @@ CREATE TABLE IF NOT EXISTS store_products (
     price             DECIMAL(18,2) NULL     DEFAULT 0, -- V2 legacy compatibility
     quantity          INT           NOT NULL DEFAULT 0,
     reserved_quantity INT           NOT NULL DEFAULT 0,
+    min_stock         INT           NOT NULL DEFAULT 5,
+    max_stock         INT           NULL,
     status            VARCHAR(20)   NOT NULL DEFAULT 'ACTIVE',
     updated_at        DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     CONSTRAINT PK_store_products PRIMARY KEY (store_product_id),
@@ -207,6 +209,8 @@ CREATE TABLE IF NOT EXISTS store_products (
     CONSTRAINT FK_store_products_product FOREIGN KEY (product_id) REFERENCES products (product_id),
     CONSTRAINT CK_store_products_quantity CHECK (quantity >= 0),
     CONSTRAINT CK_store_products_reserved CHECK (reserved_quantity >= 0 AND reserved_quantity <= quantity),
+    CONSTRAINT CK_store_products_min_stock CHECK (min_stock >= 0),
+    CONSTRAINT CK_store_products_max_stock CHECK (max_stock IS NULL OR max_stock >= min_stock),
     CONSTRAINT CK_store_products_status   CHECK (status IN ('ACTIVE', 'INACTIVE')),
     INDEX IX_store_products_store_status_qty (store_id, status, quantity),
     INDEX IX_store_products_product_status (product_id, status)
@@ -701,7 +705,7 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
     CONSTRAINT FK_inventory_movements_store_product FOREIGN KEY (store_product_id)   REFERENCES store_products (store_product_id),
     CONSTRAINT FK_inventory_movements_order         FOREIGN KEY (reference_order_id) REFERENCES orders (order_id),
     CONSTRAINT FK_inventory_movements_staff         FOREIGN KEY (staff_id)           REFERENCES users (user_id),
-    CONSTRAINT CK_inventory_movements_type   CHECK (type IN ('ORDER', 'CANCEL_ORDER', 'STOCK_ADJUST', 'RETURN_ORDER')),
+    CONSTRAINT CK_inventory_movements_type   CHECK (type IN ('ORDER', 'CANCEL_ORDER', 'STOCK_ADJUST', 'RETURN_ORDER', 'TRANSFER_OUT', 'TRANSFER_IN')),
     CONSTRAINT CK_inventory_movements_before CHECK (quantity_before >= 0),
     CONSTRAINT CK_inventory_movements_after  CHECK (quantity_after >= 0),
     CONSTRAINT CK_inventory_movements_math   CHECK (quantity_after = quantity_before + quantity_change),
@@ -709,7 +713,9 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
         (type = 'ORDER'        AND quantity_change < 0 AND reference_order_id IS NOT NULL) OR
         (type = 'CANCEL_ORDER' AND quantity_change > 0 AND reference_order_id IS NOT NULL) OR
         (type = 'STOCK_ADJUST' AND quantity_change <> 0 AND staff_id IS NOT NULL) OR
-        (type = 'RETURN_ORDER' AND quantity_change > 0 AND reference_order_id IS NOT NULL AND staff_id IS NOT NULL)),
+        (type = 'RETURN_ORDER' AND quantity_change > 0 AND reference_order_id IS NOT NULL AND staff_id IS NOT NULL) OR
+        (type = 'TRANSFER_OUT' AND quantity_change < 0 AND reference_order_id IS NULL AND staff_id IS NOT NULL) OR
+        (type = 'TRANSFER_IN'  AND quantity_change > 0 AND reference_order_id IS NULL AND staff_id IS NOT NULL)),
     INDEX IX_inventory_movements_sp_created (store_product_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -809,4 +815,59 @@ CREATE TABLE IF NOT EXISTS password_reset_otps (
     CONSTRAINT FK_password_reset_otps_user FOREIGN KEY (user_id) REFERENCES users (user_id),
     CONSTRAINT CK_password_reset_otps_attempts CHECK (attempts >= 0),
     INDEX IX_password_reset_otps_email (email, created_at DESC)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+/* ============================================================================
+   24. stock_transfers & stock_transfer_items  - Dieu chuyen noi bo Kho tong <-> Chi nhanh (D3)
+   ========================================================================== */
+CREATE TABLE IF NOT EXISTS stock_transfers (
+    transfer_id   BIGINT       NOT NULL AUTO_INCREMENT,
+    from_store_id BIGINT       NOT NULL,
+    to_store_id   BIGINT       NOT NULL,
+    status        VARCHAR(20)  NOT NULL DEFAULT 'DRAFT',
+    note          VARCHAR(500) NULL,
+    created_by    BIGINT       NOT NULL,
+    approved_by   BIGINT       NULL,
+    received_by   BIGINT       NULL,
+    cancelled_by  BIGINT       NULL,
+    created_at    DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    approved_at   DATETIME(6)  NULL,
+    shipped_at    DATETIME(6)  NULL,
+    received_at   DATETIME(6)  NULL,
+    cancelled_at  DATETIME(6)  NULL,
+    updated_at    DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT PK_stock_transfers PRIMARY KEY (transfer_id),
+    CONSTRAINT FK_stock_transfers_from_store   FOREIGN KEY (from_store_id) REFERENCES stores (store_id),
+    CONSTRAINT FK_stock_transfers_to_store     FOREIGN KEY (to_store_id)   REFERENCES stores (store_id),
+    CONSTRAINT FK_stock_transfers_created_by   FOREIGN KEY (created_by)    REFERENCES users (user_id),
+    CONSTRAINT FK_stock_transfers_approved_by  FOREIGN KEY (approved_by)   REFERENCES users (user_id),
+    CONSTRAINT FK_stock_transfers_received_by  FOREIGN KEY (received_by)   REFERENCES users (user_id),
+    CONSTRAINT FK_stock_transfers_cancelled_by FOREIGN KEY (cancelled_by)  REFERENCES users (user_id),
+    CONSTRAINT CK_stock_transfers_stores       CHECK (from_store_id <> to_store_id),
+    CONSTRAINT CK_stock_transfers_status       CHECK (status IN ('DRAFT', 'IN_TRANSIT', 'RECEIVED', 'CANCELLED')),
+    CONSTRAINT CK_stock_transfers_four_eyes    CHECK (approved_by IS NULL OR approved_by <> created_by),
+    CONSTRAINT CK_stock_transfers_approval_ts  CHECK ((approved_by IS NULL) = (approved_at IS NULL)),
+    CONSTRAINT CK_stock_transfers_receipt_ts   CHECK ((received_by IS NULL) = (received_at IS NULL)),
+    CONSTRAINT CK_stock_transfers_lifecycle    CHECK (
+        (status = 'DRAFT'      AND shipped_at IS NULL AND received_by IS NULL AND cancelled_at IS NULL) OR
+        (status = 'IN_TRANSIT' AND approved_by IS NOT NULL AND shipped_at IS NOT NULL AND received_by IS NULL AND cancelled_at IS NULL) OR
+        (status = 'RECEIVED'   AND approved_by IS NOT NULL AND shipped_at IS NOT NULL AND received_by IS NOT NULL) OR
+        (status = 'CANCELLED'  AND cancelled_at IS NOT NULL AND received_by IS NULL)),
+    INDEX IX_stock_transfers_from_status (from_store_id, status, created_at),
+    INDEX IX_stock_transfers_to_status   (to_store_id, status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS stock_transfer_items (
+    item_id          BIGINT NOT NULL AUTO_INCREMENT,
+    transfer_id      BIGINT NOT NULL,
+    product_id       BIGINT NOT NULL,
+    store_product_id BIGINT NULL,
+    quantity         INT    NOT NULL,
+    CONSTRAINT PK_stock_transfer_items PRIMARY KEY (item_id),
+    CONSTRAINT UQ_stock_transfer_items_line UNIQUE (transfer_id, product_id),
+    CONSTRAINT FK_sti_transfer      FOREIGN KEY (transfer_id)      REFERENCES stock_transfers (transfer_id),
+    CONSTRAINT FK_sti_product       FOREIGN KEY (product_id)       REFERENCES products (product_id),
+    CONSTRAINT FK_sti_store_product FOREIGN KEY (store_product_id) REFERENCES store_products (store_product_id),
+    CONSTRAINT CK_stock_transfer_items_quantity CHECK (quantity > 0),
+    INDEX IX_stock_transfer_items_transfer (transfer_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Điều chuyển kho</title>
+</head>
+<body>
+<div class="os-page-header mb-4">
+    <div>
+        <h1 class="h3 mb-1">Điều chuyển kho &amp; Cảnh báo bổ sung</h1>
+        <p class="text-secondary mb-0" th:if="${warehouseArea}">
+            Điều chuyển tồn kho giữa Kho tổng và các Chi nhánh bán lẻ, kèm cảnh báo tồn dưới ngưỡng Min.
+        </p>
+        <p class="text-secondary mb-0" th:unless="${warehouseArea}">
+            Yêu cầu nhập hàng từ Kho tổng hoặc hoàn hàng về Kho tổng, nhận hàng điều chuyển và theo dõi ngưỡng tồn Min/Max.
+        </p>
+    </div>
+</div>
+
+<div class="alert alert-success" role="alert" th:if="${param.result != null and param.result[0] == 'thresholds'}">
+    Đã cập nhật ngưỡng tồn tối thiểu / tối đa.
+</div>
+
+<!--/* ================= Replenishment Alert Panel (Managers only) ================= */-->
+<section class="card shadow-sm mb-4" th:if="${isManager}" id="replenishment-alert-panel">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+        <div>
+            <h2 class="h5 mb-0">Cảnh báo bổ sung tồn kho (Min / Max)</h2>
+            <p class="small text-secondary mb-0">Các SKU đang kinh doanh có tồn thực tế nhỏ hơn hoặc bằng ngưỡng Min tại đơn vị phụ trách.</p>
+        </div>
+        <span class="badge os-soft-warning" th:text="${alerts.size()} + ' SKU dưới ngưỡng'">0 SKU</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle os-table mb-0">
+            <thead class="table-light">
+            <tr>
+                <th scope="col">SKU / Sản phẩm</th>
+                <th scope="col" class="os-col-num">Tồn thực tế</th>
+                <th scope="col" class="os-col-num">Min / Max</th>
+                <th scope="col" class="os-col-num">Gợi ý bổ sung</th>
+                <th scope="col" class="text-end">Thao tác</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="alert : ${alerts}" th:attr="data-alert-sp-id=${alert.storeProductId}">
+                <td>
+                    <span class="os-cell-main" th:text="${alert.sku}">SKU</span>
+                    <span class="os-cell-sub" th:text="${alert.productName}">Sản phẩm</span>
+                </td>
+                <td class="os-col-num">
+                    <span class="badge" th:classappend="${alert.quantity == 0} ? 'os-soft-danger' : 'os-soft-warning'"
+                          th:text="${alert.quantity}">0</span>
+                </td>
+                <td class="os-col-num">
+                    <span th:text="${alert.minStock}">5</span> /
+                    <span th:text="${alert.maxStock != null ? alert.maxStock : '—'}">—</span>
+                </td>
+                <td class="os-col-num fw-semibold" th:text="${alert.suggestedReplenishQty}">10</td>
+                <td class="text-end">
+                    <button type="button" class="btn btn-outline-primary btn-sm"
+                            th:if="${isStoreManager and !counterpartStores.isEmpty()}"
+                            th:attr="data-prefill-product=${alert.productId},data-prefill-qty=${alert.suggestedReplenishQty},data-prefill-from=${counterpartStores[0].id},data-prefill-to=${alert.storeId}"
+                            onclick="prefillTransferFromButton(this)">
+                        Tạo phiếu bổ sung
+                    </button>
+                </td>
+            </tr>
+            <tr th:if="${alerts.isEmpty()}">
+                <td colspan="5" class="text-center text-secondary py-4">
+                    Chưa có SKU nào chạm ngưỡng cảnh báo Min tại đơn vị của bạn.
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!--/* ================= Retail Branch Replenishment Demands (Warehouse Manager only) ================= */-->
+<section class="card shadow-sm mb-4" th:if="${isWarehouseManager}" id="branch-replenishment-panel">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+        <div>
+            <h2 class="h6 mb-0">Chi nhánh bán lẻ đang thiếu hàng cần Kho tổng bổ sung</h2>
+            <p class="small text-secondary mb-0">Tổng hợp từ ngưỡng Min/Max của các chi nhánh bán lẻ đang hoạt động.</p>
+        </div>
+        <span class="badge os-soft-coral" th:text="${branchAlerts.size()} + ' dòng cảnh báo'">0 dòng</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle os-table mb-0">
+            <thead class="table-light">
+            <tr>
+                <th scope="col">Chi nhánh</th>
+                <th scope="col">SKU / Sản phẩm</th>
+                <th scope="col" class="os-col-num">Tồn / Min / Max</th>
+                <th scope="col" class="os-col-num">Gợi ý xuất</th>
+                <th scope="col" class="text-end">Thao tác</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="alert : ${branchAlerts}">
+                <td><span class="os-cell-main" th:text="${alert.storeName}">Chi nhánh</span></td>
+                <td>
+                    <span class="os-cell-main" th:text="${alert.sku}">SKU</span>
+                    <span class="os-cell-sub" th:text="${alert.productName}">Sản phẩm</span>
+                </td>
+                <td class="os-col-num">
+                    <strong th:text="${alert.quantity}">0</strong> /
+                    <span th:text="${alert.minStock}">5</span> /
+                    <span th:text="${alert.maxStock != null ? alert.maxStock : '—'}">—</span>
+                </td>
+                <td class="os-col-num fw-semibold" th:text="${alert.suggestedReplenishQty}">10</td>
+                <td class="text-end">
+                    <button type="button" class="btn btn-outline-primary btn-sm"
+                            th:if="${!assignedStores.isEmpty()}"
+                            th:attr="data-prefill-product=${alert.productId},data-prefill-qty=${alert.suggestedReplenishQty},data-prefill-from=${assignedStores[0].id},data-prefill-to=${alert.storeId}"
+                            onclick="prefillTransferFromButton(this)">
+                        Lập phiếu xuất bổ sung
+                    </button>
+                </td>
+            </tr>
+            <tr th:if="${branchAlerts.isEmpty()}">
+                <td colspan="5" class="text-center text-secondary py-4">Các chi nhánh bán lẻ hiện chưa có cảnh báo thiếu hàng.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!--/* ================= Create Transfer & Configure Min/Max (Managers only) ================= */-->
+<div class="row g-4 mb-4" th:if="${isManager}">
+    <div class="col-12 col-lg-7">
+        <section class="card shadow-sm h-100">
+            <div class="card-header bg-white py-3">
+                <h2 class="h6 mb-0">Tạo phiếu điều chuyển mới (Nháp)</h2>
+            </div>
+            <div class="card-body">
+                <form th:action="@{${transferBase}}" method="post" id="create-transfer-form">
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6" th:if="${warehouseArea}">
+                            <label class="form-label" for="fromStoreId">Nơi xuất</label>
+                            <select class="form-select form-select-sm" id="fromStoreId" name="fromStoreId" required>
+                                <option th:each="s : ${assignedStores}" th:value="${s.id}" th:text="${s.name}">Kho tổng</option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-6" th:if="${warehouseArea}">
+                            <label class="form-label" for="toStoreId">Nơi nhận (Chi nhánh)</label>
+                            <select class="form-select form-select-sm" id="toStoreId" name="toStoreId" required>
+                                <option th:each="s : ${counterpartStores}" th:value="${s.id}" th:text="${s.name}">Chi nhánh</option>
+                            </select>
+                        </div>
+
+                        <div class="col-12 col-md-6" th:unless="${warehouseArea}">
+                            <label class="form-label" for="fromStoreId">Nơi xuất (Kho tổng)</label>
+                            <select class="form-select form-select-sm" id="fromStoreId" name="fromStoreId" required>
+                                <option th:each="s : ${counterpartStores}" th:value="${s.id}" th:text="${s.name}">Kho tổng</option>
+                                <option th:each="s : ${assignedStores}" th:value="${s.id}" th:text="${s.name} + ' (Hoàn về kho)'">Chi nhánh</option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-6" th:unless="${warehouseArea}">
+                            <label class="form-label" for="toStoreId">Nơi nhận</label>
+                            <select class="form-select form-select-sm" id="toStoreId" name="toStoreId" required>
+                                <option th:each="s : ${assignedStores}" th:value="${s.id}" th:text="${s.name}">Chi nhánh</option>
+                                <option th:each="s : ${counterpartStores}" th:value="${s.id}" th:text="${s.name} + ' (Kho tổng)'">Kho tổng</option>
+                            </select>
+                        </div>
+
+                        <div class="col-12 col-md-8">
+                            <label class="form-label" for="productId">Sản phẩm</label>
+                            <select class="form-select form-select-sm" id="productId" name="productId" required>
+                                <option th:each="p : ${products}" th:value="${p.id}" th:text="${p.sku} + ' - ' + ${p.name}">SKU</option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <label class="form-label" for="quantity">Số lượng</label>
+                            <input class="form-control form-control-sm" id="quantity" name="quantity" type="number" min="1" value="1" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="note">Ghi chú</label>
+                            <input class="form-control form-control-sm" id="note" name="note" type="text" maxlength="500"
+                                   placeholder="Lý do điều chuyển / bổ sung tồn kho">
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <button type="submit" class="btn btn-primary btn-sm">Tạo phiếu nháp</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </div>
+
+    <div class="col-12 col-lg-5">
+        <section class="card shadow-sm h-100">
+            <div class="card-header bg-white py-3">
+                <h2 class="h6 mb-0">Thiết lập ngưỡng Min / Max tồn kho</h2>
+            </div>
+            <div class="card-body">
+                <form th:action="@{${transferBase + '/thresholds'}}" method="post" id="threshold-form">
+                    <div class="mb-3">
+                        <label class="form-label" for="storeProductId">Sản phẩm tại đơn vị</label>
+                        <select class="form-select form-select-sm" id="storeProductId" name="storeProductId" required>
+                            <option th:each="sp : ${ownStocks}" th:value="${sp.storeProductId}"
+                                    th:text="${sp.sku} + ' - ' + ${sp.productName} + ' (Tồn: ' + ${sp.quantity} + ', Min: ' + ${sp.minStock} + ')'">SKU</option>
+                        </select>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label" for="minStock">Tồn tối thiểu (Min)</label>
+                            <input class="form-control form-control-sm" id="minStock" name="minStock" type="number" min="0" value="5" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label" for="maxStock">Tồn tối đa (Max)</label>
+                            <input class="form-control form-control-sm" id="maxStock" name="maxStock" type="number" min="0" placeholder="Không giới hạn">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary btn-sm">Lưu ngưỡng cảnh báo</button>
+                </form>
+            </div>
+        </section>
+    </div>
+</div>
+
+<!--/* ================= Transfer List ================= */-->
+<section class="card shadow-sm">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+        <h2 class="h5 mb-0">Danh sách phiếu điều chuyển</h2>
+        <form method="get" th:action="@{${transferBase}}" class="d-flex align-items-center gap-2">
+            <select name="status" class="form-select form-select-sm" aria-label="Lọc trạng thái">
+                <option value="">Tất cả trạng thái</option>
+                <option th:each="st : ${statuses}" th:value="${st.name()}"
+                        th:selected="${selectedStatus != null and selectedStatus == st}"
+                        th:text="${st.name()}">DRAFT</option>
+            </select>
+            <button type="submit" class="btn btn-outline-secondary btn-sm">Lọc</button>
+        </form>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle os-table mb-0">
+            <thead class="table-light">
+            <tr>
+                <th scope="col" class="os-col-code">Mã phiếu</th>
+                <th scope="col">Từ → Đến</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col">Người tạo / Duyệt</th>
+                <th scope="col">Thời điểm tạo</th>
+                <th scope="col" class="text-end">Chi tiết</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="t : ${transfers.content}" th:attr="data-transfer-id=${t.id}">
+                <td class="os-col-code fw-semibold" th:text="'#' + ${t.id}">#1</td>
+                <td>
+                    <span class="os-cell-main" th:text="${t.fromStoreName} + ' → ' + ${t.toStoreName}">Kho → Chi nhánh</span>
+                    <span class="os-cell-sub" th:if="${t.note != null}" th:text="${t.note}">Ghi chú</span>
+                </td>
+                <td>
+                    <span class="badge os-soft-neutral" th:if="${t.status.name() == 'DRAFT' and !t.approved}">Nháp (chờ duyệt)</span>
+                    <span class="badge os-soft-info" th:if="${t.status.name() == 'DRAFT' and t.approved}">Đã duyệt (chờ xuất)</span>
+                    <span class="badge os-soft-warning" th:if="${t.status.name() == 'IN_TRANSIT'}">Đang vận chuyển</span>
+                    <span class="badge os-soft-success" th:if="${t.status.name() == 'RECEIVED'}">Đã nhận hàng</span>
+                    <span class="badge os-soft-danger" th:if="${t.status.name() == 'CANCELLED'}">Đã hủy</span>
+                </td>
+                <td>
+                    <div class="small" th:text="'Tạo: ' + ${t.createdByName}">Người tạo</div>
+                    <div class="small text-secondary" th:if="${t.approvedByName != null}" th:text="'Duyệt: ' + ${t.approvedByName}">Người duyệt</div>
+                </td>
+                <td class="text-nowrap small" th:text="${#temporals.format(t.createdAt, 'dd/MM/yyyy HH:mm')}">18/12/2026</td>
+                <td class="text-end">
+                    <a class="btn btn-outline-primary btn-sm" th:href="@{${transferBase + '/' + t.id}}">Xem phiếu</a>
+                </td>
+            </tr>
+            <tr th:if="${transfers.isEmpty()}">
+                <td colspan="6" class="text-center text-secondary py-5">Chưa có phiếu điều chuyển nào.</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+    <nav class="os-pagination" th:if="${transfers.totalPages > 1}" aria-label="Phân trang phiếu điều chuyển">
+        <span class="os-page-info">
+            Trang <strong th:text="${transfers.number + 1}">1</strong> / <strong th:text="${transfers.totalPages}">1</strong>
+        </span>
+        <ul class="pagination mb-0">
+            <li class="page-item" th:classappend="${transfers.first} ? 'disabled'">
+                <a class="page-link" th:href="@{${transferBase}(page=${transfers.number - 1}, status=${selectedStatus})}">Trước</a>
+            </li>
+            <li class="page-item" th:classappend="${transfers.last} ? 'disabled'">
+                <a class="page-link" th:href="@{${transferBase}(page=${transfers.number + 1}, status=${selectedStatus})}">Sau</a>
+            </li>
+        </ul>
+    </nav>
+</section>
+
+<script>
+    function prefillTransferFromButton(btn) {
+        var from = btn.getAttribute('data-prefill-from');
+        var to = btn.getAttribute('data-prefill-to');
+        var prod = btn.getAttribute('data-prefill-product');
+        var qty = btn.getAttribute('data-prefill-qty');
+        var form = document.getElementById('create-transfer-form');
+        if (!form) return;
+        if (from && form.fromStoreId) form.fromStoreId.value = from;
+        if (to && form.toStoreId) form.toStoreId.value = to;
+        if (prod && form.productId) form.productId.value = prod;
+        if (qty && form.quantity) form.quantity.value = qty;
+        form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+</script>
+</body>
+</html>

@@ -89,10 +89,10 @@ class DatabaseFoundationIntegrationTest {
     @Test
     @Transactional(readOnly = true)
     void all23TablesAreMappedAndEveryRepositoryCanReadItsSeedData() {
-        assertThat(entityManager.getMetamodel().getEntities()).hasSize(31);
+        assertThat(entityManager.getMetamodel().getEntities()).hasSize(33);
 
         Map<String, JpaRepository> repositories = beanFactory.getBeansOfType(JpaRepository.class);
-        assertThat(repositories).hasSize(31);
+        assertThat(repositories).hasSize(33);
         // findAll converts every column, including all enum columns, so a wrong mapping fails here
         repositories.forEach((name, repository) -> assertThat(repository.findAll()).as(name).isNotNull());
     }

@@ -128,6 +128,9 @@ abstract class AbstractIntegrationTest {
     @MockitoBean
     protected com.oneshop.service.returns.CustomerOrderReturnService customerOrderReturnService;
 
+    @MockitoBean
+    protected com.oneshop.service.transfer.StockTransferService stockTransferService;
+
     @BeforeEach
     void staffReadModelsByDefault() {
         when(staffOperationsService.getDashboard()).thenAnswer(invocation -> new StaffDashboardResponse(
@@ -141,6 +144,13 @@ abstract class AbstractIntegrationTest {
         when(staffInventoryService.getStock(org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenReturn(Page.empty());
         when(staffInventoryService.stockStats()).thenReturn(new com.oneshop.service.StaffInventoryService.StockStats(0, 0, 0, 5));
+        when(stockTransferService.listTransfers(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(Page.empty());
+        when(stockTransferService.getLowStockAlerts()).thenReturn(java.util.List.of());
+        when(stockTransferService.getBranchLowStockAlertsForWarehouse()).thenReturn(java.util.List.of());
+        when(stockTransferService.listCounterpartStores(org.mockito.ArgumentMatchers.any())).thenReturn(java.util.List.of());
+        when(stockTransferService.listProductOptions()).thenReturn(java.util.List.of());
+        when(stockTransferService.listOwnStoreProducts()).thenReturn(java.util.List.of());
     }
 
     /** Redirects are not followed so that tests can assert on them. */

@@ -52,6 +52,9 @@
                             <option value="ORDER" th:selected="${type == 'ORDER'}">Xuất bán (từ đơn)</option>
                             <option value="CANCEL_ORDER" th:selected="${type == 'CANCEL_ORDER'}">Hoàn kho (hủy đơn)</option>
                             <option value="STOCK_ADJUST" th:selected="${type == 'STOCK_ADJUST'}">Điều chỉnh kiểm kê</option>
+                            <option value="RETURN_ORDER" th:selected="${type == 'RETURN_ORDER'}">Nhập hoàn hàng</option>
+                            <option value="TRANSFER_OUT" th:selected="${type == 'TRANSFER_OUT'}">Xuất điều chuyển</option>
+                            <option value="TRANSFER_IN" th:selected="${type == 'TRANSFER_IN'}">Nhập điều chuyển</option>
                         </select>
                     </div>
                     <div class="os-filter-field">
@@ -112,6 +115,9 @@
                             <span class="badge os-soft-info" th:if="${row.type.name() == 'ORDER'}">Xuất bán</span>
                             <span class="badge os-soft-purple" th:if="${row.type.name() == 'CANCEL_ORDER'}">Hoàn kho</span>
                             <span class="badge os-soft-coral" th:if="${row.type.name() == 'STOCK_ADJUST'}">Điều chỉnh</span>
+                            <span class="badge os-soft-neutral" th:if="${row.type.name() == 'RETURN_ORDER'}">Hoàn hàng</span>
+                            <span class="badge os-soft-warning" th:if="${row.type.name() == 'TRANSFER_OUT'}">Xuất điều chuyển</span>
+                            <span class="badge os-soft-success" th:if="${row.type.name() == 'TRANSFER_IN'}">Nhập điều chuyển</span>
                         </td>
                         <td class="os-col-num">
                             <span class="os-delta-pos" th:if="${row.quantityChange > 0}"

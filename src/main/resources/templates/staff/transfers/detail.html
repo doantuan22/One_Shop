@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title th:text="'Phiếu điều chuyển #' + ${transfer.id}">Chi tiết điều chuyển</title>
+</head>
+<body>
+<div class="os-page-header mb-4">
+    <div>
+        <h1 class="h3 mb-1" th:text="'Phiếu điều chuyển #' + ${transfer.id}">Phiếu điều chuyển #1</h1>
+        <p class="text-secondary mb-0" th:text="${transfer.fromStoreName} + ' → ' + ${transfer.toStoreName}">Kho → Chi nhánh</p>
+    </div>
+    <div class="os-page-header__actions">
+        <a class="btn btn-outline-secondary btn-sm" th:href="@{${transferBase}}">Quay lại danh sách</a>
+    </div>
+</div>
+
+<div class="alert alert-success" role="alert" th:if="${param.result != null}">
+    <span th:if="${param.result[0] == 'created'}">Đã tạo phiếu điều chuyển ở trạng thái Nháp.</span>
+    <span th:if="${param.result[0] == 'approved'}">Đã duyệt phiếu điều chuyển (4 mắt hợp lệ).</span>
+    <span th:if="${param.result[0] == 'shipped'}">Đã xuất kho điều chuyển (ghi sổ TRANSFER_OUT).</span>
+    <span th:if="${param.result[0] == 'received'}">Đã nhận hàng điều chuyển (ghi sổ TRANSFER_IN).</span>
+    <span th:if="${param.result[0] == 'cancelled'}">Đã hủy phiếu điều chuyển.</span>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-12 col-lg-7">
+        <section class="card shadow-sm h-100">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h2 class="h6 mb-0">Thông tin phiếu</h2>
+                <span>
+                    <span class="badge os-soft-neutral" th:if="${transfer.status.name() == 'DRAFT' and !transfer.approved}">Nháp (chờ duyệt)</span>
+                    <span class="badge os-soft-info" th:if="${transfer.status.name() == 'DRAFT' and transfer.approved}">Đã duyệt (chờ xuất kho)</span>
+                    <span class="badge os-soft-warning" th:if="${transfer.status.name() == 'IN_TRANSIT'}">Đang vận chuyển</span>
+                    <span class="badge os-soft-success" th:if="${transfer.status.name() == 'RECEIVED'}">Đã nhận hàng</span>
+                    <span class="badge os-soft-danger" th:if="${transfer.status.name() == 'CANCELLED'}">Đã hủy</span>
+                </span>
+            </div>
+            <div class="card-body">
+                <dl class="row mb-0 small">
+                    <dt class="col-sm-4 text-secondary">Nơi xuất</dt>
+                    <dd class="col-sm-8" th:text="${transfer.fromStoreName} + ' (' + ${transfer.fromStoreCode} + ')'">Kho</dd>
+                    <dt class="col-sm-4 text-secondary">Nơi nhận</dt>
+                    <dd class="col-sm-8" th:text="${transfer.toStoreName} + ' (' + ${transfer.toStoreCode} + ')'">Chi nhánh</dd>
+                    <dt class="col-sm-4 text-secondary">Người tạo</dt>
+                    <dd class="col-sm-8" th:text="${transfer.createdByName} + ' · ' + ${#temporals.format(transfer.createdAt, 'dd/MM/yyyy HH:mm')}">Creator</dd>
+                    <dt class="col-sm-4 text-secondary" th:if="${transfer.approvedByName != null}">Người duyệt</dt>
+                    <dd class="col-sm-8" th:if="${transfer.approvedByName != null}"
+                        th:text="${transfer.approvedByName} + ' · ' + ${#temporals.format(transfer.approvedAt, 'dd/MM/yyyy HH:mm')}">Approver</dd>
+                    <dt class="col-sm-4 text-secondary" th:if="${transfer.shippedAt != null}">Xuất kho lúc</dt>
+                    <dd class="col-sm-8" th:if="${transfer.shippedAt != null}"
+                        th:text="${#temporals.format(transfer.shippedAt, 'dd/MM/yyyy HH:mm')}">Shipped</dd>
+                    <dt class="col-sm-4 text-secondary" th:if="${transfer.receivedByName != null}">Người nhận</dt>
+                    <dd class="col-sm-8" th:if="${transfer.receivedByName != null}"
+                        th:text="${transfer.receivedByName} + ' · ' + ${#temporals.format(transfer.receivedAt, 'dd/MM/yyyy HH:mm')}">Receiver</dd>
+                    <dt class="col-sm-4 text-secondary" th:if="${transfer.cancelledByName != null}">Người hủy</dt>
+                    <dd class="col-sm-8" th:if="${transfer.cancelledByName != null}"
+                        th:text="${transfer.cancelledByName} + ' · ' + ${#temporals.format(transfer.cancelledAt, 'dd/MM/yyyy HH:mm')}">Canceller</dd>
+                    <dt class="col-sm-4 text-secondary" th:if="${transfer.note != null}">Ghi chú</dt>
+                    <dd class="col-sm-8" th:if="${transfer.note != null}" th:text="${transfer.note}">Note</dd>
+                </dl>
+            </div>
+        </section>
+    </div>
+
+    <div class="col-12 col-lg-5">
+        <section class="card shadow-sm h-100">
+            <div class="card-header bg-white py-3">
+                <h2 class="h6 mb-0">Thao tác xử lý</h2>
+            </div>
+            <div class="card-body d-flex flex-column gap-2">
+                <form th:if="${canApprove}" th:action="@{${transferBase + '/' + transfer.id + '/approve'}}" method="post">
+                    <button type="submit" class="btn btn-primary btn-sm w-100">Duyệt phiếu (4 mắt)</button>
+                </form>
+                <div class="small text-secondary" th:if="${isManager and transfer.status.name() == 'DRAFT' and !transfer.approved and !canApprove}">
+                    Quy tắc 4 mắt: bạn là người tạo phiếu nên quản lý khác cần duyệt phiếu này.
+                </div>
+
+                <form th:if="${canShip}" th:action="@{${transferBase + '/' + transfer.id + '/ship'}}" method="post">
+                    <button type="submit" class="btn btn-warning btn-sm w-100">Xuất kho (TRANSFER_OUT)</button>
+                </form>
+
+                <form th:if="${canReceive}" th:action="@{${transferBase + '/' + transfer.id + '/receive'}}" method="post">
+                    <button type="submit" class="btn btn-success btn-sm w-100">Xác nhận nhận hàng (TRANSFER_IN)</button>
+                </form>
+
+                <form th:if="${canCancel}" th:action="@{${transferBase + '/' + transfer.id + '/cancel'}}" method="post" class="mt-2 border-top pt-2">
+                    <label class="form-label small" for="cancel-reason">Lý do hủy phiếu (tùy chọn)</label>
+                    <div class="input-group input-group-sm">
+                        <input id="cancel-reason" name="reason" type="text" class="form-control" maxlength="200" placeholder="Nhập lý do hủy">
+                        <button type="submit" class="btn btn-outline-danger">Hủy phiếu</button>
+                    </div>
+                </form>
+
+                <div class="text-secondary small" th:if="${!canApprove and !canShip and !canReceive and !canCancel}">
+                    Không có thao tác nào khả dụng cho vai trò/trạng thái hiện tại.
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<section class="card shadow-sm">
+    <div class="card-header bg-white py-3">
+        <h2 class="h6 mb-0">Danh sách sản phẩm điều chuyển</h2>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle os-table mb-0">
+            <thead class="table-light">
+            <tr>
+                <th scope="col">SKU</th>
+                <th scope="col">Tên sản phẩm</th>
+                <th scope="col" class="os-col-num">Số lượng</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="item : ${transfer.items}">
+                <td class="os-col-code fw-semibold" th:text="${item.sku}">SKU</td>
+                <td th:text="${item.productName}">Sản phẩm</td>
+                <td class="os-col-num fw-bold" th:text="${item.quantity}">10</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+</body>
+</html>

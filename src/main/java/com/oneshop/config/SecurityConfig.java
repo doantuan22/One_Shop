@@ -8,6 +8,7 @@ import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -128,6 +129,24 @@ public class SecurityConfig {
                         .requestMatchers("/decorators/**").denyAll()
                         // Admin: chain-wide management
                         .requestMatchers("/admin/**", "/api/admin/**").hasRole("ADMIN")
+                        // Stock transfers (D3): managers create/approve/cancel/thresholds; staff/managers receive
+                        .requestMatchers(HttpMethod.POST, "/warehouse/transfers", "/warehouse/transfers/*/approve",
+                                "/warehouse/transfers/*/cancel", "/warehouse/transfers/thresholds")
+                        .hasRole("WAREHOUSE_MANAGER")
+                        .requestMatchers(HttpMethod.POST, "/warehouse/transfers/*/ship",
+                                "/warehouse/transfers/*/receive")
+                        .hasAnyRole("WAREHOUSE_MANAGER", "WAREHOUSE_STAFF")
+                        .requestMatchers(HttpMethod.GET, "/warehouse/transfers", "/warehouse/transfers/**")
+                        .hasAnyRole("WAREHOUSE_MANAGER", "WAREHOUSE_STAFF")
+                        .requestMatchers(HttpMethod.POST, "/store/transfers", "/store/transfers/*/approve",
+                                "/store/transfers/*/cancel", "/store/transfers/thresholds")
+                        .hasRole("STORE_MANAGER")
+                        .requestMatchers(HttpMethod.POST, "/store/transfers/*/ship")
+                        .hasRole("STORE_MANAGER")
+                        .requestMatchers(HttpMethod.POST, "/store/transfers/*/receive")
+                        .hasAnyRole("STORE_MANAGER", "STORE_STAFF")
+                        .requestMatchers(HttpMethod.GET, "/store/transfers", "/store/transfers/**")
+                        .hasAnyRole("STORE_MANAGER", "STORE_STAFF")
                         // Warehouse: WAREHOUSE_MANAGER / WAREHOUSE_STAFF (delivery fulfillments, returns, stock)
                         .requestMatchers("/warehouse/**", "/api/warehouse/**")
                         .hasAnyRole("WAREHOUSE_MANAGER", "WAREHOUSE_STAFF")

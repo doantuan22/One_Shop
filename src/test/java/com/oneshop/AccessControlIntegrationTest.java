@@ -141,22 +141,30 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
         assertThat(status("/warehouse", as(WAREHOUSE_STAFF))).isEqualTo(200);
         assertThat(status("/warehouse/fulfillments", as(WAREHOUSE_STAFF))).isEqualTo(200);
         assertThat(status("/warehouse/stock", as(WAREHOUSE_STAFF))).isEqualTo(200);
+        assertThat(status("/warehouse/transfers", as(WAREHOUSE_STAFF))).isEqualTo(200);
         assertThat(status("/store", as(WAREHOUSE_STAFF))).isEqualTo(403);
         assertThat(status("/store/stock", as(WAREHOUSE_STAFF))).isEqualTo(403);
+        assertThat(status("/store/transfers", as(WAREHOUSE_STAFF))).isEqualTo(403);
         assertThat(status("/store/fulfillments/pickup", as(WAREHOUSE_STAFF))).isEqualTo(403);
 
         assertThat(status("/store", as(STAFF))).isEqualTo(200);
         assertThat(status("/store/fulfillments/pickup", as(STAFF))).isEqualTo(200);
         assertThat(status("/store/stock", as(STAFF))).isEqualTo(200);
+        assertThat(status("/store/transfers", as(STAFF))).isEqualTo(200);
         assertThat(status("/store/orders", as(STAFF))).isEqualTo(200);
         assertThat(status("/warehouse", as(STAFF))).isEqualTo(403);
         assertThat(status("/warehouse/fulfillments", as(STAFF))).isEqualTo(403);
         assertThat(status("/warehouse/stock", as(STAFF))).isEqualTo(403);
+        assertThat(status("/warehouse/transfers", as(STAFF))).isEqualTo(403);
 
         assertThat(status("/store", as(STORE_MANAGER))).isEqualTo(200);
+        assertThat(status("/store/transfers", as(STORE_MANAGER))).isEqualTo(200);
         assertThat(status("/warehouse", as(WAREHOUSE_MANAGER))).isEqualTo(200);
+        assertThat(status("/warehouse/transfers", as(WAREHOUSE_MANAGER))).isEqualTo(200);
         assertThat(status("/warehouse", as(STORE_MANAGER))).isEqualTo(403);
+        assertThat(status("/warehouse/transfers", as(STORE_MANAGER))).isEqualTo(403);
         assertThat(status("/store", as(WAREHOUSE_MANAGER))).isEqualTo(403);
+        assertThat(status("/store/transfers", as(WAREHOUSE_MANAGER))).isEqualTo(403);
 
         // legacy /staff alias remains available to the four staff roles
         assertThat(status("/staff", as(WAREHOUSE_STAFF))).isEqualTo(200);
@@ -290,6 +298,10 @@ class AccessControlIntegrationTest extends AbstractIntegrationTest {
                 store).statusCode()).isEqualTo(403);
         assertThat(post("/store/fulfillments/1/prepare", "application/x-www-form-urlencoded", "",
                 "Authorization", bearerStore).statusCode()).isEqualTo(403);
+        assertThat(post("/warehouse/transfers", "application/x-www-form-urlencoded", "fromStoreId=7&toStoreId=1",
+                as(WAREHOUSE_MANAGER)).statusCode()).isEqualTo(403);
+        assertThat(post("/store/transfers/1/receive", "application/x-www-form-urlencoded", "",
+                store).statusCode()).isEqualTo(403);
     }
 
     @Test
