@@ -56,7 +56,7 @@ scripts/db/initialize-database.sh localhost root oneshop demo '<bcrypt-hash>'
 
 A password is never written into SQL. Produce the BCrypt hash with the application's own encoder: `scripts/db/New-PasswordHash.ps1` / `scripts/db/new-password-hash.sh` (needs `target/oneshop.jar`).
 
-Demo accounts (`seed/20_demo_data.sql`) share the password whose hash you pass in (`@SeedPasswordHash`); log in with the e-mail or user name: `admin@example.com` (admin), `staff.thuduc|govap|quan7|quan10|binhthanh@example.com` (one Store each; Bình Thạnh is suspended), `khachhang1…6@example.com`. The demo data refuses any database that already holds other users/stores, and loading it twice changes nothing. Orders, payments and reviews for the demo are created by the application services with the opt-in profile `demo-seed`.
+Demo accounts (`seed/20_demo_data.sql`) share the password whose hash you pass in (`@SeedPasswordHash`); log in with the e-mail or user name: `admin@example.com` (ADMIN), `manager.whhcm@` / `staff.whhcm@example.com` (WAREHOUSE_MANAGER / WAREHOUSE_STAFF, kho tổng `WH-HCM`), `manager.thuduc@example.com` (STORE_MANAGER, Thủ Đức), `staff.thuduc|govap|quan7|quan10|binhthanh@example.com` (STORE_STAFF, one Store each; Bình Thạnh is suspended), `cs.agent@example.com` (CS_AGENT, no store), `khachhang1…6@example.com`. Home delivery ships only from the warehouse (retail `delivery_enabled = 0`); the warehouse holds two SEALED FEFO lots per SKU. The demo data refuses any database that already holds other users/stores, and loading it twice changes nothing. Orders, payments and reviews for the demo are created by the application services with the opt-in profile `demo-seed`.
 
 ## MySQL 8 schema notes
 

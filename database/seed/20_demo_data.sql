@@ -107,10 +107,9 @@ END AS check_empty_users_stores;
 
 START TRANSACTION;
 
-/* Demo staff accounts use role_id 2 = STORE_STAFF (retail branch staff, migrated from STAFF semantics).
-   TODO(store_type): when the store_type column and a WAREHOUSE store exist in this seed, add warehouse demo accounts
-   (roles 4 = WAREHOUSE_MANAGER, 5 = WAREHOUSE_STAFF) and bind them only to the WAREHOUSE store via
-   staff_store_assignments. store_type is owned by another worker and is intentionally not added here. */
+/* Demo staff accounts cover all 7 roles of ECOMMERCE_OPERATIONS_OPTIMIZATION_DESIGN:
+   role 2 = STORE_STAFF and 6 = STORE_MANAGER are bound to a RETAIL_STORE; 4 = WAREHOUSE_MANAGER and 5 = WAREHOUSE_STAFF
+   only to the WAREHOUSE store (WH-HCM); 7 = CS_AGENT works chain-wide and has NO store assignment. */
 INSERT INTO users (user_id, role_id, email, user_name, password_hash, full_name, phone, status)
 SELECT * FROM (VALUES
     ROW(1,  3, 'admin@example.com',           'admin',           @SeedPasswordHash, 'Nguyễn Hoàng Minh', NULL, 'ACTIVE'),
@@ -125,17 +124,20 @@ SELECT * FROM (VALUES
     ROW(10, 1, 'khachhang4@example.com',      'khachhang4',      @SeedPasswordHash, 'Phạm Gia Huy',      NULL, 'ACTIVE'),
     ROW(11, 1, 'khachhang5@example.com',      'khachhang5',      @SeedPasswordHash, 'Hoàng Thu Trang',   NULL, 'ACTIVE'),
     ROW(12, 1, 'khachhang6@example.com',      'khachhang6',      @SeedPasswordHash, 'Vũ Quang Đạt',      NULL, 'ACTIVE'),
-    ROW(13, 5, 'staff.whhcm@example.com',     'staff_whhcm',     @SeedPasswordHash, 'Nguyễn Minh Kho',   NULL, 'ACTIVE')
+    ROW(13, 5, 'staff.whhcm@example.com',     'staff_whhcm',     @SeedPasswordHash, 'Nguyễn Minh Kho',   NULL, 'ACTIVE'),
+    ROW(14, 4, 'manager.whhcm@example.com',   'manager_whhcm',   @SeedPasswordHash, 'Trương Quản Kho',   NULL, 'ACTIVE'),
+    ROW(15, 6, 'manager.thuduc@example.com',  'manager_thuduc',  @SeedPasswordHash, 'Hồ Thanh Tùng',     NULL, 'ACTIVE'),
+    ROW(16, 7, 'cs.agent@example.com',        'cs_agent',        @SeedPasswordHash, 'Bùi Hải Yến',       NULL, 'ACTIVE')
 ) AS src
 WHERE @already_loaded = 0;
 
 INSERT INTO stores (store_id, code, name, address, province_city, area, phone, opening_hours, store_type, shipping_region, delivery_enabled, pickup_enabled, status)
 SELECT * FROM (VALUES
-    ROW(1, 'OS-THUDUC',    'OneShop Thủ Đức',    'Điểm mô phỏng OneShop Thủ Đức — địa chỉ kiểm thử, không tiếp khách thực tế',    'TP. Hồ Chí Minh', 'Thủ Đức',    NULL, '08:00 - 22:00 (mô phỏng)', 'RETAIL_STORE', 'SOUTH', 1, 1, 'ACTIVE'),
-    ROW(2, 'OS-GOVAP',     'OneShop Gò Vấp',     'Điểm mô phỏng OneShop Gò Vấp — địa chỉ kiểm thử, không tiếp khách thực tế',     'TP. Hồ Chí Minh', 'Gò Vấp',     NULL, '08:00 - 22:00 (mô phỏng)', 'RETAIL_STORE', 'SOUTH', 1, 1, 'ACTIVE'),
-    ROW(3, 'OS-QUAN7',     'OneShop Quận 7',     'Điểm mô phỏng OneShop Quận 7 — địa chỉ kiểm thử, không tiếp khách thực tế',     'TP. Hồ Chí Minh', 'Quận 7',     NULL, '08:00 - 22:00 (mô phỏng)', 'RETAIL_STORE', 'SOUTH', 1, 1, 'ACTIVE'),
+    ROW(1, 'OS-THUDUC',    'OneShop Thủ Đức',    'Điểm mô phỏng OneShop Thủ Đức — địa chỉ kiểm thử, không tiếp khách thực tế',    'TP. Hồ Chí Minh', 'Thủ Đức',    NULL, '08:00 - 22:00 (mô phỏng)', 'RETAIL_STORE', 'SOUTH', 0, 1, 'ACTIVE'),
+    ROW(2, 'OS-GOVAP',     'OneShop Gò Vấp',     'Điểm mô phỏng OneShop Gò Vấp — địa chỉ kiểm thử, không tiếp khách thực tế',     'TP. Hồ Chí Minh', 'Gò Vấp',     NULL, '08:00 - 22:00 (mô phỏng)', 'RETAIL_STORE', 'SOUTH', 0, 1, 'ACTIVE'),
+    ROW(3, 'OS-QUAN7',     'OneShop Quận 7',     'Điểm mô phỏng OneShop Quận 7 — địa chỉ kiểm thử, không tiếp khách thực tế',     'TP. Hồ Chí Minh', 'Quận 7',     NULL, '08:00 - 22:00 (mô phỏng)', 'RETAIL_STORE', 'SOUTH', 0, 1, 'ACTIVE'),
     ROW(4, 'OS-QUAN10',    'OneShop Quận 10',    'Điểm mô phỏng OneShop Quận 10 — địa chỉ kiểm thử, không tiếp khách thực tế',    'TP. Hồ Chí Minh', 'Quận 10',    NULL, '08:00 - 22:00 (mô phỏng)', 'RETAIL_STORE', 'SOUTH', 0, 1, 'ACTIVE'),
-    ROW(5, 'OS-BINHTHANH', 'OneShop Bình Thạnh', 'Điểm mô phỏng OneShop Bình Thạnh — địa chỉ kiểm thử, không tiếp khách thực tế', 'TP. Hồ Chí Minh', 'Bình Thạnh', NULL, '08:00 - 22:00 (mô phỏng)', 'RETAIL_STORE', 'SOUTH', 1, 0, 'INACTIVE'),
+    ROW(5, 'OS-BINHTHANH', 'OneShop Bình Thạnh', 'Điểm mô phỏng OneShop Bình Thạnh — địa chỉ kiểm thử, không tiếp khách thực tế', 'TP. Hồ Chí Minh', 'Bình Thạnh', NULL, '08:00 - 22:00 (mô phỏng)', 'RETAIL_STORE', 'SOUTH', 0, 0, 'INACTIVE'),
     ROW(6, 'WH-HCM',       'Kho Tổng TP.HCM',    'Kho tổng mô phỏng OneShop TP.HCM — địa chỉ kiểm thử, không tiếp khách thực tế',  'TP. Hồ Chí Minh', 'Thủ Đức',    NULL, '00:00 - 24:00 (mô phỏng)', 'WAREHOUSE',    'SOUTH', 1, 0, 'ACTIVE')
 ) AS src
 WHERE @already_loaded = 0;
@@ -147,7 +149,9 @@ SELECT * FROM (VALUES
     ROW(3, 4, 3, 'ACTIVE'),
     ROW(4, 5, 4, 'ACTIVE'),
     ROW(5, 6, 5, 'INACTIVE'),
-    ROW(6, 13, 6, 'ACTIVE')
+    ROW(6, 13, 6, 'ACTIVE'),
+    ROW(7, 14, 6, 'ACTIVE'),
+    ROW(8, 15, 1, 'ACTIVE')
 ) AS src
 WHERE @already_loaded = 0;
 
@@ -425,6 +429,15 @@ SELECT * FROM (VALUES
     ROW(188, 6, 40, NULL, 100, 0, 'ACTIVE')
 ) AS src
 WHERE @already_loaded = 0;
+
+/* D2 FEFO: the central warehouse holds two SEALED lots per SKU (60 + 40 = quantity); the nearer expiry ships first.
+   Retail branches keep lot-less stock (legacy behaviour is retained for SKUs without lots). */
+INSERT INTO store_product_batches (store_product_id, lot_no, expiry_date, qty, batch_condition)
+SELECT sp.store_product_id, CONCAT('LOT-A-', LPAD(sp.product_id, 3, '0')), CURRENT_DATE + INTERVAL 14 MONTH, 60, 'SEALED'
+FROM store_products sp WHERE sp.store_id = 6 AND sp.quantity = 100 AND @already_loaded = 0;
+INSERT INTO store_product_batches (store_product_id, lot_no, expiry_date, qty, batch_condition)
+SELECT sp.store_product_id, CONCAT('LOT-B-', LPAD(sp.product_id, 3, '0')), CURRENT_DATE + INTERVAL 24 MONTH, 40, 'SEALED'
+FROM store_products sp WHERE sp.store_id = 6 AND sp.quantity = 100 AND @already_loaded = 0;
 
 INSERT INTO inventory_movements (store_product_id, type, quantity_change, quantity_before, quantity_after, staff_id, note)
 SELECT store_product_id, 'STOCK_ADJUST', quantity, 0, quantity, 1, '[Dữ liệu mô phỏng] Nhập tồn đầu kỳ seed đã kiểm tra.'

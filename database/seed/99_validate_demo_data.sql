@@ -334,5 +334,25 @@ SELECT CASE
     ELSE (SELECT 'Active central warehouse missing or warehouse pickup/delivery flags violate constraints.' UNION ALL SELECT 'abort')
 END AS chk_warehouse_exists_and_flags;
 
+SELECT CASE
+    WHEN NOT EXISTS (SELECT 1 FROM staff_store_assignments a JOIN users u ON u.user_id = a.user_id JOIN roles r ON r.role_id = u.role_id
+                     JOIN stores s ON s.store_id = a.store_id
+                     WHERE (r.name LIKE 'WAREHOUSE\_%' AND s.store_type <> 'WAREHOUSE') OR (r.name LIKE 'STORE\_%' AND s.store_type <> 'RETAIL_STORE'))
+     AND NOT EXISTS (SELECT 1 FROM users u JOIN roles r ON r.role_id = u.role_id JOIN staff_store_assignments a ON a.user_id = u.user_id
+                     WHERE r.name IN ('CS_AGENT', 'ADMIN', 'CUSTOMER'))
+     AND NOT EXISTS (SELECT 1 FROM stores WHERE store_type = 'RETAIL_STORE' AND delivery_enabled <> 0)
+    THEN 'PASS'
+    ELSE (SELECT 'Role/store_type mismatch, a chain-wide role has a store, or a retail store offers home delivery.' UNION ALL SELECT 'abort')
+END AS chk_role_store_type;
+
+SELECT CASE
+    WHEN NOT EXISTS (SELECT 1 FROM store_products sp
+                     WHERE EXISTS (SELECT 1 FROM store_product_batches b WHERE b.store_product_id = sp.store_product_id)
+                       AND sp.quantity <> (SELECT COALESCE(SUM(b.qty), 0) FROM store_product_batches b
+                                           WHERE b.store_product_id = sp.store_product_id AND b.batch_condition = 'SEALED'))
+    THEN 'PASS'
+    ELSE (SELECT 'store_products.quantity differs from the SUM of SEALED lots.' UNION ALL SELECT 'abort')
+END AS chk_fefo_lots_match_quantity;
+
 SELECT 'PASS' AS validation_status,
        'Constraints, ownership, stock ledgers and legal state histories checked' AS message;
