@@ -27,6 +27,7 @@ import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 @SpringBootTest(properties = "app.jwt.secret=test-only-secret-test-only-secret-1234567890")
 @ActiveProfiles("dev")
@@ -47,6 +48,7 @@ class StockTransferServiceDatabaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     private SeedGuardV3 guard;
+    private boolean remembered;
     private long maxUserId;
     private long maxAssignmentId;
     private long maxTransferId;
@@ -55,7 +57,9 @@ class StockTransferServiceDatabaseIntegrationTest {
     void setUp() {
         SecurityContextHolder.clearContext();
         guard = new SeedGuardV3(jdbc);
+        assumeTrue(guard.isTestDatabase(), "these tests commit: run with DB_NAME=oneshop*_test");
         guard.remember();
+        remembered = true;
         maxUserId = scalar("select coalesce(max(user_id), 0) from users");
         maxAssignmentId = scalar("select coalesce(max(assignment_id), 0) from staff_store_assignments");
         maxTransferId = scalar("select coalesce(max(transfer_id), 0) from stock_transfers");
@@ -69,6 +73,9 @@ class StockTransferServiceDatabaseIntegrationTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
+        if (!remembered) {
+            return;
+        }
         jdbc.update("delete from stock_transfer_items where transfer_id > ?", maxTransferId);
         jdbc.update("delete from stock_transfers where transfer_id > ?", maxTransferId);
         guard.restore();

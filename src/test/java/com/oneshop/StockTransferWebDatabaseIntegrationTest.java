@@ -15,6 +15,7 @@ import org.springframework.test.context.ActiveProfiles;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"app.jwt.secret=test-only-secret-test-only-secret-1234567890",
@@ -36,6 +37,7 @@ class StockTransferWebDatabaseIntegrationTest {
 
     private Phase9IntegrationScenario scenario;
     private SeedGuardV3 guard;
+    private boolean remembered;
     private long maxUserId;
     private long maxAssignmentId;
     private long maxTransferId;
@@ -44,7 +46,9 @@ class StockTransferWebDatabaseIntegrationTest {
     void setUp() {
         scenario = new Phase9IntegrationScenario(jdbc, "http://localhost:" + port);
         guard = new SeedGuardV3(jdbc);
+        assumeTrue(guard.isTestDatabase(), "these tests commit: run with DB_NAME=oneshop*_test");
         guard.remember();
+        remembered = true;
         maxUserId = scalar("select coalesce(max(user_id), 0) from users");
         maxAssignmentId = scalar("select coalesce(max(assignment_id), 0) from staff_store_assignments");
         maxTransferId = scalar("select coalesce(max(transfer_id), 0) from stock_transfers");
@@ -55,6 +59,9 @@ class StockTransferWebDatabaseIntegrationTest {
 
     @AfterEach
     void tearDown() {
+        if (!remembered) {
+            return;
+        }
         jdbc.update("delete from stock_transfer_items where transfer_id > ?", maxTransferId);
         jdbc.update("delete from stock_transfers where transfer_id > ?", maxTransferId);
         guard.restore();
@@ -149,5 +156,36 @@ class StockTransferWebDatabaseIntegrationTest {
         var detailRes = scenario.get("/store/transfers/" + transferId, storeStaffCookie);
         assertThat(detailRes.statusCode()).isEqualTo(200);
         assertThat(detailRes.body()).contains("Đã nhận hàng", "CERAVE-CREAM-340");
+    }
+
+    @Test
+    @DisplayName("Warehouse manager can cancel IN_TRANSIT transfer via HTTP and cross-area access is blocked")
+    void cancelInTransitAndCrossAreaGuardsViaHttp() throws Exception {
+        String storeMgrCookie = scenario.account(STORE_MANAGER_TD);
+        String whMgrCookie = scenario.account(WH_MANAGER);
+        String whStaffCookie = scenario.account(WH_STAFF);
+
+        assertThat(scenario.get("/store/transfers", whMgrCookie).statusCode()).isEqualTo(403);
+        assertThat(scenario.get("/warehouse/transfers", storeMgrCookie).statusCode()).isEqualTo(403);
+
+        int whBefore = qty(7L, 1L);
+        assertThat(scenario.post(whMgrCookie, "/warehouse/transfers",
+                "fromStoreId=7&toStoreId=1&productId=1&quantity=5&note=Cancel+HTTP").statusCode()).isEqualTo(302);
+        long transferId = scalar("select max(transfer_id) from stock_transfers");
+
+        // Store manager approves (four-eyes), warehouse staff ships, warehouse manager cancels in transit
+        assertThat(scenario.post(storeMgrCookie, "/store/transfers/" + transferId + "/approve", "")
+                .statusCode()).isEqualTo(302);
+        assertThat(scenario.post(whStaffCookie, "/warehouse/transfers/" + transferId + "/ship", "")
+                .statusCode()).isEqualTo(302);
+        assertThat(qty(7L, 1L)).isEqualTo(whBefore - 5);
+
+        assertThat(scenario.post(whMgrCookie, "/warehouse/transfers/" + transferId + "/cancel",
+                "reason=Short+truck").statusCode()).isEqualTo(302);
+        assertThat(qty(7L, 1L)).isEqualTo(whBefore);
+
+        var cancelledDetail = scenario.get("/warehouse/transfers/" + transferId, whMgrCookie);
+        assertThat(cancelledDetail.statusCode()).isEqualTo(200);
+        assertThat(cancelledDetail.body()).contains("Đã hủy", "Short truck");
     }
 }
