@@ -42,11 +42,11 @@ public class PaymentWorkerStatusLogger {
                     + "switch ONLINE checkout off.");
         }
         if (payment.isTimeoutWorkerEnabled()) {
-            log.info("Payment timeout worker is ON (every {} ms): overdue unpaid ONLINE Orders are cancelled and restocked.",
+            log.info("Payment timeout worker is ON (every {} ms): expired ONLINE reservations are released.",
                     payment.getTimeoutScanIntervalMs());
         } else if (checkout.isOnlineEnabled() && (payment.isMockGatewayEnabled()
                 || payment.getProvider() == com.oneshop.entity.PaymentProvider.PAYOS)) {
-            log.warn("Payment timeout worker is OFF (default) while ONLINE checkout is open: unpaid ONLINE Orders keep their "
+            log.warn("Payment timeout worker is OFF while ONLINE checkout is open: unpaid ONLINE Orders keep their "
                     + "stock until an administrator re-checks them in /admin/payments, or until the worker is enabled with "
                     + "ONESHOP_PAYMENT_TIMEOUT_WORKER_ENABLED=true.");
         } else {

@@ -173,7 +173,7 @@ class PaymentSettlementDatabaseIntegrationTest {
     // ================================================================== A. gateway and payment
 
     @Test
-    @DisplayName("BE05-01 an ONLINE Order starts with one AWAITING attempt: backend reference, whole total, stock deducted")
+    @DisplayName("BE05-01 an ONLINE Order starts with one AWAITING attempt and stock held")
     void be05_01_attemptAtCheckout() {
         long order = data.onlinePickup("OS-THUDUC", SERUM, 2);
 
@@ -185,11 +185,11 @@ class PaymentSettlementDatabaseIntegrationTest {
         assertThat(attempt.get("paid_at")).isNull();
         assertThat(attempt.get("amount")).isEqualTo(jdbc.queryForObject(
                 "select total_amount from orders where order_id = ?", java.math.BigDecimal.class, order));
-        assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(20);
+        assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(22);
     }
 
     @Test
-    @DisplayName("BE05-02 verified SUCCESS before the deadline: CONFIRMED / PAID, server time, no stock change")
+    @DisplayName("BE05-02 verified SUCCESS before the deadline: CONFIRMED / PAID, server time, stock deducted")
     void be05_02_successConfirms() {
         long order = data.onlinePickup("OS-THUDUC", SERUM, 2);
         Map<Long, List<Integer>> stock = data.stockSnapshot();
@@ -203,8 +203,8 @@ class PaymentSettlementDatabaseIntegrationTest {
         Map<String, Object> row = data.payments(order).get(0);
         assertThat(row.get("status")).isEqualTo("SUCCESS");
         assertThat(row.get("paid_at")).isNotNull();
-        assertThat(data.stockSnapshot()).isEqualTo(stock);
-        assertThat(data.movements()).isEqualTo(movements);
+        assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(20);
+        assertThat(data.movements()).isEqualTo(movements + 1);
         assertThat(history(order)).isEqualTo(before + 1);
         assertThat(lastNote(order)).startsWith("[PAYMENT_CONFIRMED]").contains(code(order).substring(0, 10));
         assertThat(data.fulfillmentStatus(data.onlyFulfillment(order))).isEqualTo("CONFIRMED");
@@ -330,7 +330,7 @@ class PaymentSettlementDatabaseIntegrationTest {
         assertThat(data.paymentStatus(order)).isEqualTo("FAILED");
         assertThat(data.payment(data.attemptId(order)).get("status")).isEqualTo("FAILED");
         assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(22);
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertExpired(order);
         assertThat(lastNote(order)).startsWith("[PAYMENT_TIMEOUT]");
         assertThat(data.fulfillmentStatus(data.onlyFulfillment(order))).isEqualTo("CANCELLED");
     }
@@ -359,7 +359,7 @@ class PaymentSettlementDatabaseIntegrationTest {
         timeouts.scan();
         timeouts.scan();
 
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertExpired(order);
         assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(22);
         assertThat(history(order)).isEqualTo(history);
     }
@@ -380,15 +380,26 @@ class PaymentSettlementDatabaseIntegrationTest {
         assertThat(data.payments(order).get(0).get("status")).isEqualTo("SUCCESS");
         assertThat(data.payments(order).get(0).get("paid_at").toString())
                 .startsWith(collected.toLocalDate().toString());
-        assertThat(data.stockSnapshot()).isEqualTo(stock);
+        assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(20);
         assertThat(data.cancelRestores(order)).isZero();
     }
 
+    private void assertExpired(long order) {
+        assertThat(data.cancelRestores(order)).isZero();
+        assertThat(jdbc.queryForObject("select status from stock_reservations where order_id=?", String.class, order))
+                .isEqualTo("EXPIRED");
+    }
+
     @Test
-    @DisplayName("BE05-13 a collection at or after the deadline is never confirmed: cancel, restore once, refund once")
+    @DisplayName("BE05-13 a late collection after released stock sold out is refunded once")
     void be05_13_lateCollectionRefunded() {
         long order = data.onlinePickup("OS-THUDUC", SERUM, 2);
+        simulate(order, SimulatedResult.UNKNOWN);
         data.ageOrder(order, 20);
+        timeouts.scan();
+        assertExpired(order);
+        jdbc.update("update store_products set quantity=1 where store_product_id=?", data.storeProduct(SERUM, "OS-THUDUC"));
+        jdbc.update("update payments set transaction_code=replace(transaction_code,'~UNKNOWN','') where order_id=?", order);
         captureAt(order, LocalDateTime.now().minusMinutes(3).withNano(0)); // 17 minutes after creation
 
         timeouts.scan();
@@ -399,10 +410,10 @@ class PaymentSettlementDatabaseIntegrationTest {
         assertThat(row.get("status")).isEqualTo("SUCCESS");
         assertThat(row.get("refund_status")).isEqualTo("SIMULATED_REFUNDED");
         assertThat(row.get("refund_amount")).isEqualTo(row.get("amount"));
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
-        assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(22);
+        assertExpired(order);
+        assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isOne();
         timeouts.scan();
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertExpired(order);
         assertThat(data.payments(order)).hasSize(1);
     }
 
@@ -418,7 +429,7 @@ class PaymentSettlementDatabaseIntegrationTest {
         timeouts.scan();
 
         assertThat(data.orderStatus(order)).isEqualTo("PENDING_PAYMENT");
-        assertThat(data.stockSnapshot()).isEqualTo(stock);
+        assertExpired(order);
         assertThat(history(order)).isEqualTo(history);
         assertThat(paymentService.getOrderPayments(ALICE, order).reconciling()).isTrue();
     }
@@ -458,7 +469,7 @@ class PaymentSettlementDatabaseIntegrationTest {
 
         assertThat(data.orderStatus(order)).isEqualTo("NEEDS_ATTENTION");
         assertThat(data.paymentStatus(order)).isEqualTo("UNPAID");
-        assertThat(data.stockSnapshot()).isEqualTo(stock);
+        assertExpired(order);
         assertThat(data.cancelRestores(order)).isZero();
         assertThat(lastNote(order)).startsWith("[RECONCILIATION_TIMEOUT]").contains("ref=MOCK-");
         int history = history(order);
@@ -500,7 +511,7 @@ class PaymentSettlementDatabaseIntegrationTest {
 
         assertThat(outcome).isEqualTo(PaymentOutcome.CANCELLED_PAYMENT_FAILED);
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertThat(data.cancelRestores(order)).isZero();
         assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(22);
     }
 
@@ -542,8 +553,8 @@ class PaymentSettlementDatabaseIntegrationTest {
         assertThat(outcome).isEqualTo(PaymentOutcome.CONFIRMED);
         assertThat(data.orderStatus(order)).isEqualTo("CONFIRMED");
         assertThat(data.paymentStatus(order)).isEqualTo("PAID");
-        assertThat(data.stockSnapshot()).isEqualTo(stock);
-        assertThat(data.movements()).isEqualTo(movements);
+        assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(20);
+        assertThat(data.movements()).isEqualTo(movements + 1);
         assertThat(data.fulfillmentStatus(data.onlyFulfillment(order))).isEqualTo("CONFIRMED");
         // the Order is workable again
         data.asStaff(STAFF_THUDUC, () -> staff.perform(data.onlyFulfillment(order), FulfillmentAction.PREPARE, null));
@@ -574,7 +585,7 @@ class PaymentSettlementDatabaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("BE05-22 NEEDS_ATTENTION and collected after the deadline: Admin cancels, restores once, refunds once")
+    @DisplayName("BE05-22 NEEDS_ATTENTION and collected after the deadline: Admin confirms if available")
     void be05_22_adminLateCollection() {
         long order = data.onlinePickup("OS-THUDUC", SERUM, 2);
         simulate(order, SimulatedResult.UNKNOWN);
@@ -585,20 +596,19 @@ class PaymentSettlementDatabaseIntegrationTest {
         PaymentOutcome outcome = asAdmin(() -> adminPayments.settleGateway(order, true));
         asAdmin(() -> adminPayments.recheck(order));
 
-        assertThat(outcome).isEqualTo(PaymentOutcome.CANCELLED_LATE_PAYMENT);
-        assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
-        assertThat(data.paymentStatus(order)).isEqualTo("REFUNDED");
+        assertThat(outcome).isEqualTo(PaymentOutcome.CONFIRMED);
+        assertThat(data.orderStatus(order)).isEqualTo("CONFIRMED");
+        assertThat(data.paymentStatus(order)).isEqualTo("PAID");
         assertThat(data.payments(order)).hasSize(1);
-        assertThat(data.payments(order).get(0).get("refund_status")).isEqualTo("SIMULATED_REFUNDED");
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(20);
+        assertThat(data.cancelRestores(order)).isZero();
     }
 
     @Test
     @DisplayName("BE05-23 a collection that arrives after the Order was cancelled is recorded and refunded once")
     void be05_23_lateCallbackOnCancelled() {
         long order = data.onlinePickup("OS-THUDUC", SERUM, 2);
-        data.ageOrder(order, 16);
-        timeouts.scan();
+        cancel(order);
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
         Map<Long, List<Integer>> stock = data.stockSnapshot();
 
@@ -608,7 +618,7 @@ class PaymentSettlementDatabaseIntegrationTest {
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED"); // never revived
         assertThat(data.paymentStatus(order)).isEqualTo("REFUNDED");
         assertThat(data.stockSnapshot()).isEqualTo(stock); // no second restore, no re-deduction
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertThat(data.cancelRestores(order)).isZero();
         assertThat(data.successfulPayments(order)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from payments where order_id = ? and refund_status = "
                 + "'SIMULATED_REFUNDED'", Integer.class, order)).isEqualTo(1);
@@ -616,15 +626,15 @@ class PaymentSettlementDatabaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("BE05-24 SUCCESS at the moment the deadline has passed is not a normal confirmation")
+    @DisplayName("BE05-24 SUCCESS at deadline confirms while the stock is still available")
     void be05_24_boundary() {
         long order = data.onlinePickup("OS-THUDUC", SERUM, 1);
         data.ageOrder(order, 15); // deadline reached (now >= created_at + 15 min)
 
-        assertThat(simulate(order, SimulatedResult.SUCCESS)).isEqualTo(PaymentOutcome.CANCELLED_LATE_PAYMENT);
+        assertThat(simulate(order, SimulatedResult.SUCCESS)).isEqualTo(PaymentOutcome.CONFIRMED);
 
-        assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
-        assertThat(data.paymentStatus(order)).isEqualTo("REFUNDED");
+        assertThat(data.orderStatus(order)).isEqualTo("CONFIRMED");
+        assertThat(data.paymentStatus(order)).isEqualTo("PAID");
     }
 
     @Test
@@ -638,7 +648,7 @@ class PaymentSettlementDatabaseIntegrationTest {
         timeouts.scan();
 
         assertThat(data.orderStatus(order)).isEqualTo("PENDING_PAYMENT");
-        assertThat(data.stockSnapshot()).isEqualTo(stock);
+        assertExpired(order);
         assertThat(data.cancelRestores(order)).isZero();
     }
 
@@ -656,7 +666,7 @@ class PaymentSettlementDatabaseIntegrationTest {
         assertThat(data.paymentStatus(order)).isEqualTo("UNPAID");
         assertThat(data.payment(data.attemptId(order)).get("status")).isEqualTo("FAILED");
         assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(22);
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertThat(data.cancelRestores(order)).isZero();
         assertThat(data.fulfillmentStatus(data.onlyFulfillment(order))).isEqualTo("CANCELLED");
         assertThat(lastNote(order)).isEqualTo("Khách hàng hủy đơn trước khi chuẩn bị hàng");
     }

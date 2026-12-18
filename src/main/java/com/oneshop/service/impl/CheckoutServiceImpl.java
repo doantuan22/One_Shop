@@ -49,6 +49,7 @@ import com.oneshop.service.CartService;
 import com.oneshop.service.CheckoutService;
 import com.oneshop.service.InventoryService;
 import com.oneshop.service.PaymentDeadlinePolicy;
+import com.oneshop.service.inventory.StockReservationService;
 import com.oneshop.service.PaymentService;
 import com.oneshop.service.StoreAllocationService;
 import com.oneshop.service.allocation.AllocatedLine;
@@ -118,6 +119,7 @@ public class CheckoutServiceImpl implements CheckoutService {
     private final CheckoutProperties checkoutProperties;
     private final PaymentProperties paymentProperties;
     private final PaymentDeadlinePolicy deadlines;
+    private final StockReservationService reservations;
     private final PromotionService promotionService;
 
     public CheckoutServiceImpl(CartService cartService, StoreAllocationService allocationService,
@@ -131,7 +133,9 @@ public class CheckoutServiceImpl implements CheckoutService {
                                StoreRepository storeRepository, ShippingFeeCalculator shippingFees,
                                DeliveryServiceAreaPolicy areaPolicy, CheckoutProperties checkoutProperties,
                                PaymentProperties paymentProperties, PaymentDeadlinePolicy deadlines,
-                               ShippingAddressValidator addressValidator, PromotionService promotionService) {
+                               ShippingAddressValidator addressValidator, PromotionService promotionService,
+                               StockReservationService reservations) {
+        this.reservations = reservations;
         this.cartService = cartService;
         this.allocationService = allocationService;
         this.paymentService = paymentService;
@@ -459,8 +463,11 @@ public class CheckoutServiceImpl implements CheckoutService {
             item.setSubtotal(product.getPrice().multiply(BigDecimal.valueOf(line.quantity())));
             item.setDiscountAmount(lineDiscounts.get(lineNo++));
             orderItemRepository.save(item);
-            // stock leaves the StoreProduct now, with an ORDER movement; no reservation, no later deduction
-            inventoryService.deductForOrder(storeProduct, line.quantity(), order);
+            if (needsGateway) {
+                reservations.reserve(order, storeProduct, line.quantity(), deadlines.paymentDeadline(order));
+            } else {
+                inventoryService.deductForOrder(storeProduct, line.quantity(), order);
+            }
         }
 
         OrderFulfillmentStatusHistory fulfillmentEntry = new OrderFulfillmentStatusHistory();

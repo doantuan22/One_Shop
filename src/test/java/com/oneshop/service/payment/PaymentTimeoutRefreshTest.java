@@ -25,7 +25,8 @@ class PaymentTimeoutRefreshTest {
     private final PaymentReconciliationService reconciliation = mock(PaymentReconciliationService.class);
     private final PaymentEvidenceRefresher refresher = mock(PaymentEvidenceRefresher.class);
     private final PaymentTimeoutService service = new PaymentTimeoutService(orders, reconciliation,
-            new PaymentProperties(), new PaymentDeadlinePolicy(new PaymentProperties(), Clock.systemDefaultZone()));
+            new PaymentProperties(), new PaymentDeadlinePolicy(new PaymentProperties(), Clock.systemDefaultZone()),
+            mock(com.oneshop.repository.StockReservationRepository.class));
 
     private void oneCandidate() {
         when(orders.findPaymentCandidateIds(any(LocalDateTime.class), anyLong(), any(Pageable.class)))
@@ -41,6 +42,7 @@ class PaymentTimeoutRefreshTest {
         var result = service.scan();
 
         assertThat(result.failed()).isEqualTo(1);
+        verify(reconciliation).expireStock(5L);
         verify(reconciliation, never()).reconcile(anyLong(), any());
     }
 

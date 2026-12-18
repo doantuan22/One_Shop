@@ -64,7 +64,7 @@ class PickupDatabaseIntegrationTest extends V3RegressionTestSupport {
 
     @Test
     void cancelledOnlinePickupIsTerminal() throws Exception {
-        long id=pickup(PaymentMethod.ONLINE,false);cancel(id);for(var a:PickupAction.values())unchanged(id,()->act(id,pickupAction(a),null),FulfillmentConflictException.class);assertThat(data.cancelRestores(id)).isEqualTo(1);
+        long id=pickup(PaymentMethod.ONLINE,false);cancel(id);for(var a:PickupAction.values())unchanged(id,()->act(id,pickupAction(a),null),FulfillmentConflictException.class);assertThat(data.cancelRestores(id)).isZero();
     }
 
     @ParameterizedTest @ValueSource(strings={"BEFORE_TRANSITION","ORDER_FLUSH","HISTORY_SAVE","AFTER_HISTORY_FLUSH"})

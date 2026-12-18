@@ -13,6 +13,8 @@ import com.oneshop.exception.BadRequestException;
 import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.PaymentRepository;
 import com.oneshop.service.PaymentDeadlinePolicy;
+import com.oneshop.service.inventory.StockReservationService;
+import com.oneshop.service.inventory.StockReservationService.Result;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -31,13 +33,11 @@ import java.util.List;
  *
  * <pre>
  * verification   Order PENDING_PAYMENT / NEEDS_ATTENTION (payment case)
- * SUCCESS < deadline  -> CONFIRMED, PAID                              (no stock change)
- * SUCCESS >= deadline -> CANCELLED + restore + simulated refund       (never confirmed)
- * FAILED              -> CANCELLED + restore, payment_status FAILED   (terminal, no retry on the same Order)
- * NOT_PAID            -> before deadline: wait; at/after: CANCELLED + restore
- * UNKNOWN             -> before deadline: wait; inside the window: reconciling (nothing changes);
- *                        at the end of the window: NEEDS_ATTENTION (stock stays deducted)
- * Order CANCELLED + money collected   -> recorded once, simulated refund once, Order untouched
+ * SUCCESS             -> consume active or reacquire expired stock; refund if unavailable
+ * FAILED              -> CANCELLED + release, payment_status FAILED
+ * NOT_PAID            -> before deadline: wait; at/after: CANCELLED + expire
+ * UNKNOWN             -> expire stock at deadline, reconcile then escalate to NEEDS_ATTENTION
+ * CANCELLED + money   -> reopen only timeout cancellations with sufficient stock; otherwise refund
  * </pre>
  */
 @Service
@@ -59,10 +59,13 @@ public class PaymentReconciliationService {
     private final OrderStatusWriter writer;
     private final OrderCancellationService cancellation;
     private final RefundService refunds;
+    private final StockReservationService reservations;
 
     public PaymentReconciliationService(OrderRepository orders, PaymentRepository payments, PaymentGateway gateway,
                                         PaymentDeadlinePolicy deadlines, OrderStatusWriter writer,
-                                        OrderCancellationService cancellation, RefundService refunds) {
+                                        OrderCancellationService cancellation, RefundService refunds,
+                                        StockReservationService reservations) {
+        this.reservations = reservations;
         this.orders = orders;
         this.payments = payments;
         this.gateway = gateway;
@@ -96,7 +99,7 @@ public class PaymentReconciliationService {
         LocalDateTime now = deadlines.now().withNano(0);
         LedgerState state = MockLedger.stateOf(attempt);
 
-        if (state == LedgerState.SETTLED) {
+        if (state == LedgerState.SETTLED || order.getPaymentStatus() == OrderPaymentStatus.PAID) {
             return PaymentOutcome.ALREADY_PAID; // duplicate callback: no second SUCCESS, no history
         }
         OrderStatus status = order.getOrderStatus();
@@ -144,6 +147,15 @@ public class PaymentReconciliationService {
 
     // ------------------------------------------------------------------ the engine
 
+    /** Provider unavailable: release only the expired hold, without guessing the payment result. */
+    @Transactional
+    public void expireStock(Long orderId) {
+        orders.findByIdForUpdate(orderId)
+                .filter(o -> o.getPaymentMethod() == PaymentMethod.ONLINE && o.getPaymentStatus() == OrderPaymentStatus.UNPAID)
+                .filter(o -> !deadlines.now().isBefore(reservations.deadline(o, deadlines.paymentDeadline(o))))
+                .ifPresent(o -> reservations.release(o, true));
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public PaymentOutcome reconcileLocked(Order order, Trigger trigger, User actor) {
         if (order.getPaymentMethod() != PaymentMethod.ONLINE) {
@@ -153,8 +165,6 @@ public class PaymentReconciliationService {
         List<Payment> rows = payments.findForLockedOrder(order.getId());
         GatewayVerification verification = verify(order, rows);
         LocalDateTime now = deadlines.now();
-        LocalDateTime deadline = deadlines.paymentDeadline(order);
-        LocalDateTime reconciliationEnd = deadlines.reconciliationDeadline(order);
 
         if (status == OrderStatus.CANCELLED) {
             return lateOnCancelled(order, rows, verification, actor, trigger);
@@ -173,11 +183,14 @@ public class PaymentReconciliationService {
             return PaymentOutcome.NOT_APPLICABLE;
         }
 
+        LocalDateTime deadline = reservations.deadline(order, deadlines.paymentDeadline(order));
         switch (verification.result()) {
             case SUCCESS -> {
                 Payment row = rowOf(rows, verification);
                 LocalDateTime at = verification.capturedAt();
-                if (at != null && at.isBefore(deadline)) {
+                requireMatchingCollection(order, row);
+                Result stock = reservations.consume(order);
+                if (stock == Result.CONSUMED_STOCK || (stock == Result.LEGACY && at != null && at.isBefore(deadline))) {
                     return confirm(order, row, at, actor, trigger, verification);
                 }
                 return cancelForLatePayment(order, row, at, actor, trigger, verification, deadline);
@@ -194,17 +207,22 @@ public class PaymentReconciliationService {
                 if (now.isBefore(deadline)) {
                     return PaymentOutcome.AWAITING;
                 }
-                cancellation.cancelAndRestore(order,
+                if (trigger == Trigger.CUSTOMER_CANCEL) {
+                    return PaymentOutcome.AWAITING; // let the caller perform an explicit, non-revivable cancellation
+                }
+                cancellation.cancelForTimeout(order,
                         "Hoàn tồn do quá hạn thanh toán ONLINE - Order #" + order.getId(),
                         note("PAYMENT_TIMEOUT", trigger, "ref", verification.reference(),
                                 "kết quả", "hết hạn, cổng xác nhận chưa thu tiền", "hạn", deadline),
-                        actor, OrderPaymentStatus.FAILED);
+                        actor);
                 return PaymentOutcome.CANCELLED_TIMEOUT;
             }
             default -> { // UNKNOWN
                 if (now.isBefore(deadline)) {
                     return PaymentOutcome.AWAITING;
                 }
+                reservations.release(order, true);
+                LocalDateTime reconciliationEnd = deadlines.reconciliationDeadline(order);
                 if (now.isBefore(reconciliationEnd)) {
                     return PaymentOutcome.RECONCILING;
                 }
@@ -224,15 +242,12 @@ public class PaymentReconciliationService {
 
     private PaymentOutcome confirm(Order order, Payment row, LocalDateTime at, User actor, Trigger trigger,
                                    GatewayVerification verification) {
-        requireMatchingCollection(order, row);
-        if (row != null) {
-            gateway.applyCollected(row, at);
-            payments.saveAndFlush(row);
-        }
+        gateway.applyCollected(row, at);
+        payments.saveAndFlush(row);
         order.setPaymentStatus(OrderPaymentStatus.PAID);
         writer.write(order, OrderStatus.CONFIRMED, actor,
                 note("PAYMENT_CONFIRMED", trigger, "ref", verification.reference(),
-                        "thu lúc", at, "kết quả", "đã thu trước hạn"));
+                        "thu lúc", at, "kết quả", "đã thu, đủ hàng"));
         return PaymentOutcome.CONFIRMED;
     }
 
@@ -261,7 +276,7 @@ public class PaymentReconciliationService {
         return PaymentOutcome.CANCELLED_LATE_PAYMENT;
     }
 
-    /** A collection that is visible on an Order that was cancelled: recorded and refunded once, never revived. */
+    /** A collection on a cancelled order, including a provider webhook racing the timeout worker. */
     private PaymentOutcome lateOnCancelled(Order order, List<Payment> rows, GatewayVerification verification,
                                            User actor, Trigger trigger) {
         // a provider (payOS) names the attempt it was paid on; that attempt becomes the Order's one collected payment
@@ -294,6 +309,11 @@ public class PaymentReconciliationService {
         if (!collected) {
             return PaymentOutcome.ALREADY_CANCELLED;
         }
+        if (verification.result() == GatewayVerification.Result.SUCCESS
+                && cancellation.reopenExpired(order, actor, note("LATE_PAYMENT_CONFIRMED", trigger,
+                        "ref", verification.reference(), "thu lúc", verification.capturedAt()))) {
+            return PaymentOutcome.CONFIRMED;
+        }
         if (order.getPaymentStatus() != OrderPaymentStatus.REFUNDED) {
             if (order.getPaymentStatus() != OrderPaymentStatus.PAID) {
                 order.setPaymentStatus(OrderPaymentStatus.PAID);
@@ -323,6 +343,10 @@ public class PaymentReconciliationService {
             collected.setTransactionCode(reference);
             collected.setPaidAt(at.withNano(0));
             payments.saveAndFlush(collected);
+        }
+        if (!recorded && cancellation.reopenExpired(order, actor, note("LATE_PAYMENT_CONFIRMED", trigger,
+                "ref", reference, "thu lúc", at))) {
+            return PaymentOutcome.CONFIRMED;
         }
         if (order.getPaymentStatus() != OrderPaymentStatus.REFUNDED) {
             order.setPaymentStatus(OrderPaymentStatus.PAID);

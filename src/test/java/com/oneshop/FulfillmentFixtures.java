@@ -152,9 +152,9 @@ final class FulfillmentFixtures {
     void isolate(String sku, String storeCode, int quantity) {
         ensureStoreProduct(sku, storeCode);
         long only = storeProduct(sku, storeCode);
-        jdbc.update("update store_products set quantity = 0, reserved_quantity = 0 "
+        jdbc.update("update store_products set quantity = reserved_quantity "
                 + "where product_id = ? and store_product_id <> ?", productId(sku), only);
-        jdbc.update("update store_products set quantity = ?, reserved_quantity = 0, status = 'ACTIVE' "
+        jdbc.update("update store_products set quantity = ? + reserved_quantity, status = 'ACTIVE' "
                 + "where store_product_id = ?", quantity, only);
     }
 
@@ -212,9 +212,9 @@ final class FulfillmentFixtures {
                                         String storeB, String skuB, int qB, int initQtyB) {
         long spA = spIdEnsured(skuA, storeA);
         long spB = spIdEnsured(skuB, storeB);
-        jdbc.update("update store_products set quantity = ?, reserved_quantity = 0, status = 'ACTIVE' where store_product_id = ?",
+        jdbc.update("update store_products set quantity = ?, status = 'ACTIVE' where store_product_id = ?",
                 initQtyA, spA);
-        jdbc.update("update store_products set quantity = ?, reserved_quantity = 0, status = 'ACTIVE' where store_product_id = ?",
+        jdbc.update("update store_products set quantity = ?, status = 'ACTIVE' where store_product_id = ?",
                 initQtyB, spB);
 
         long spWhA = spIdEnsured(skuA, WH_HCM);
@@ -283,6 +283,8 @@ final class FulfillmentFixtures {
     void ageOrder(long orderId, long minutes) {
         jdbc.update("update orders set created_at = ? where order_id = ?",
                 java.time.LocalDateTime.now().minusMinutes(minutes).withNano(0), orderId);
+        jdbc.update("update stock_reservations r join orders o using(order_id) set r.created_at=o.created_at,"
+                + " r.expires_at=o.created_at + interval 15 minute where r.order_id=?", orderId);
     }
 
     /** Id of the (single) payment attempt of an Order. */

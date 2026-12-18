@@ -22,6 +22,6 @@ class PaymentProductionDefaultsTest {
 
         assertThat(resolver.getProperty("oneshop.payment.mock-gateway-enabled")).isEqualTo("false");
         assertThat(resolver.getProperty("oneshop.checkout.online-enabled")).isEqualTo("false");
-        assertThat(resolver.getProperty("oneshop.payment.timeout-worker-enabled")).isEqualTo("false");
+        assertThat(resolver.getProperty("oneshop.payment.timeout-worker-enabled")).isEqualTo("true");
     }
 }

@@ -15,8 +15,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The payment timeout worker WRITES (it cancels overdue ONLINE Orders and restores stock), so it must never start
- * merely because the application started on a database whose data has to be kept. It is an explicit opt-in.
+ * The payment timeout worker must release expired holds by default.
  *
  * <p>The shipped {@code application.properties} / {@code application-prod.properties} are read on their own (the
  * surefire JVM forces the worker off with a system property, which would otherwise hide a wrong default). No database.
@@ -36,23 +35,23 @@ class PaymentWorkerDefaultsTest {
     }
 
     @Test
-    void javaDefaultIsOff() {
-        assertThat(new PaymentProperties().isTimeoutWorkerEnabled()).isFalse();
+    void javaDefaultIsOn() {
+        assertThat(new PaymentProperties().isTimeoutWorkerEnabled()).isTrue();
     }
 
     @Test
-    void theShippedConfigurationLeavesTheWorkerOff() throws IOException {
+    void theShippedConfigurationEnablesTheWorker() throws IOException {
         for (String[] files : new String[][] {{"application.properties"},
                 {"application-prod.properties", "application.properties"}}) {
             assertThat(resolverOf(Map.of(), files).getProperty("oneshop.payment.timeout-worker-enabled"))
-                    .as(String.join("+", files)).isEqualTo("false");
+                    .as(String.join("+", files)).isEqualTo("true");
         }
     }
 
     @Test
-    void anExplicitEnvironmentSettingTurnsItOn() throws IOException {
-        var resolver = resolverOf(Map.of("ONESHOP_PAYMENT_TIMEOUT_WORKER_ENABLED", "true"), "application.properties");
-        assertThat(resolver.getProperty("oneshop.payment.timeout-worker-enabled")).isEqualTo("true");
+    void anExplicitEnvironmentSettingTurnsItOff() throws IOException {
+        var resolver = resolverOf(Map.of("ONESHOP_PAYMENT_TIMEOUT_WORKER_ENABLED", "false"), "application.properties");
+        assertThat(resolver.getProperty("oneshop.payment.timeout-worker-enabled")).isEqualTo("false");
     }
 
     @Test

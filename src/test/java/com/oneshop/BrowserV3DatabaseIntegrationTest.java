@@ -30,7 +30,7 @@ class BrowserV3DatabaseIntegrationTest extends V3RegressionTestSupport {
         switch(mode){
             case "COD"->{assertThat(result.get("orderIds").size()).isEqualTo(1);assertThat(data.orderStatus(id)).isEqualTo("CONFIRMED");assertThat(data.successfulPayments(id)).isZero();}
             case "PICKUP","ONLINE"->{assertThat(data.orderStatus(id)).isEqualTo("COMPLETED");assertThat(data.successfulPayments(id)).isEqualTo(1);}
-            case "FAILED"->{assertThat(data.orderStatus(id)).isEqualTo("CANCELLED");assertThat(data.cancelRestores(id)).isEqualTo(1);}
+            case "FAILED"->{assertThat(data.orderStatus(id)).isEqualTo("CANCELLED");assertThat(data.cancelRestores(id)).isZero();}
             case "REFUND"->{assertThat(data.orderStatus(id)).isEqualTo("CANCELLED");assertThat(data.paymentStatus(id)).isEqualTo("REFUNDED");}
             case "REVIEW"->{assertThat(data.orderStatus(id)).isEqualTo("COMPLETED");assertThat(count("select count(*) from reviews r join review_replies p on p.review_id=r.review_id where r.order_id=? and r.status='HIDDEN' and p.staff_user_id=?",id,userId(ADMIN))).isEqualTo(1);}
         }

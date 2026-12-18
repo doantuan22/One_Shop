@@ -25,7 +25,7 @@ import java.util.Set;
  * PENDING_PAYMENT -> CONFIRMED | CANCELLED | NEEDS_ATTENTION
  * NEEDS_ATTENTION -> CONFIRMED | CANCELLED     (Admin or a conclusive reconciliation result)
  * CONFIRMED       -> CANCELLED                 (customer cancel before PREPARING)
- * CANCELLED       -> (nothing: an Order is never revived)
+ * CANCELLED       -> only via reconfirmExpired after reacquiring expired stock
  * </pre>
  */
 @Component
@@ -66,9 +66,22 @@ public class OrderStatusWriter {
         if (!EDGES.getOrDefault(current, Set.of()).contains(target)) {
             throw new BadRequestException("Chuyển trạng thái đơn hàng không hợp lệ: " + current + " → " + target + ".");
         }
+        persist(lockedOrder, target, actor, note);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void reconfirmExpired(Order order, User actor, String note) {
+        if (order.getOrderStatus() != OrderStatus.CANCELLED
+                || order.getPaymentStatus() != com.oneshop.entity.OrderPaymentStatus.PAID) {
+            throw new IllegalStateException("Expected paid timeout cancellation");
+        }
+        persist(order, OrderStatus.CONFIRMED, actor, note);
+    }
+
+    private void persist(Order lockedOrder, OrderStatus target, User actor, String note) {
         OrderStatusHistory history = new OrderStatusHistory();
         history.setOrder(lockedOrder);
-        history.setOldStatus(current);
+        history.setOldStatus(lockedOrder.getOrderStatus());
         history.setNewStatus(target);
         history.setChangedBy(actor);
         history.setNote(abbreviate(note));

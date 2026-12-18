@@ -73,6 +73,8 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
     @MockitoSpyBean
     InventoryService inventoryService;
     @MockitoSpyBean
+    com.oneshop.service.inventory.StockReservationService reservations;
+    @MockitoSpyBean
     PaymentService paymentService;
     @Autowired
     CartRepository cartRepository;
@@ -251,12 +253,14 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
 
         assertThat(outcomes.stream().filter(CheckoutResultResponse.class::isInstance)).as(outcomes.toString()).hasSize(1);
         assertThat(outcomes.stream().filter(BadRequestException.class::isInstance)).hasSize(1);
-        assertThat(stock(serum)).isZero();
-        assertThat(stock(shampoo)).isZero();
+        assertThat(stock(serum)).isOne();
+        assertThat(stock(shampoo)).isOne();
+        assertThat(jdbc.queryForList("select reserved_quantity from store_products where store_product_id in (?,?)",
+                Integer.class, serum, shampoo)).containsExactly(1, 1);
         Map<String, Long> after = guard.counts();
         assertThat(after.get("orders") - before.get("orders")).isEqualTo(1);
         assertThat(after.get("order_fulfillments") - before.get("order_fulfillments")).isEqualTo(1);
-        assertThat(after.get("inventory_movements") - before.get("inventory_movements")).isEqualTo(2);
+        assertThat(after.get("inventory_movements") - before.get("inventory_movements")).isZero();
         assertThat(after.get("payments") - before.get("payments")).isEqualTo(1);
     }
 
@@ -384,7 +388,7 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
     // ================================================================= BE03-13 / 30 rollback
 
     @Test
-    @DisplayName("BE03-13 a failure after the first line was deducted rolls everything back")
+    @DisplayName("BE03-13 a failure after the first reservation rolls everything back")
     void be03_13_failureInTheMiddleRollsBackAllStores() {
         long serum = sp("SIMPLE-PURIFY-150", "WH-HCM");
         long shampoo = sp("VASELINE-LIP-ORIG-48", "WH-HCM");
@@ -394,8 +398,10 @@ class CheckoutV3ConcurrencyDatabaseIntegrationTest {
         List<Long> lines = List.of(add(ALICE, "SIMPLE-PURIFY-150", 1), add(ALICE, "VASELINE-LIP-ORIG-48", 1));
         Map<String, Long> before = guard.counts();
 
+        com.oneshop.service.inventory.StockReservationService target =
+                org.springframework.test.util.AopTestUtils.getUltimateTargetObject(reservations);
         doCallRealMethod().doThrow(new IllegalStateException("simulated failure at Store B"))
-                .when(inventoryService).deductForOrder(any(), anyInt(), any());
+                .when(target).reserve(any(), any(), anyInt(), any());
 
         assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, onlineDelivery(lines)))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("Store B");

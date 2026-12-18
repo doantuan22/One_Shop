@@ -119,7 +119,9 @@ class PaymentGatewayDisabledDatabaseIntegrationTest {
         timeouts.scan();
 
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertThat(data.cancelRestores(order)).isZero();
+        assertThat(jdbc.queryForObject("select status from stock_reservations where order_id=?", String.class, order))
+                .isEqualTo("EXPIRED");
     }
 
     @Test

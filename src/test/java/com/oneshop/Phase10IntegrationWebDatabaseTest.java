@@ -59,7 +59,7 @@ class Phase10IntegrationWebDatabaseTest extends V3RegressionTestSupport {
 
     @Test
     void failedOnlineSiblingUpdatesOnlyItsStoreDashboardAndInventoryWhileOtherStaffOrdersContinue() throws Exception {
-        long id=online();var peer=data.asStaff(STAFF_GOVAP,operations::getDashboard);settle(id,false);assertThat(data.cancelRestores(id)).isEqualTo(1);assertThat(data.asStaff(STAFF_GOVAP,operations::getDashboard)).isEqualTo(peer);long other=data.payAtStorePickup("OS-GOVAP",SHAMPOO,1);data.asStaff(STAFF_GOVAP,()->staff.perform(part(other),FulfillmentAction.PREPARE,null));assertThat(data.fulfillmentStatus(part(other))).isEqualTo("PREPARING");
+        long id=online();var peer=data.asStaff(STAFF_GOVAP,operations::getDashboard);settle(id,false);assertThat(data.cancelRestores(id)).isZero();assertThat(data.asStaff(STAFF_GOVAP,operations::getDashboard)).isEqualTo(peer);long other=data.payAtStorePickup("OS-GOVAP",SHAMPOO,1);data.asStaff(STAFF_GOVAP,()->staff.perform(part(other),FulfillmentAction.PREPARE,null));assertThat(data.fulfillmentStatus(part(other))).isEqualTo("PREPARING");
     }
 
     @Test

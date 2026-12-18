@@ -130,6 +130,7 @@ final class SeedGuardV3 {
                 + "u.promotion_id = promotions.promotion_id and u.status = 'USED')");
         jdbc.update("delete from order_items where order_id > ?", maxOrder);
         jdbc.update("delete from order_fulfillments where fulfillment_id > ?", maxFulfillment);
+        jdbc.update("delete from stock_reservations where order_id > ?", maxOrder);
         jdbc.update("delete from orders where order_id > ?", maxOrder);
         jdbc.update("delete from checkout_sessions where checkout_id > ?", maxCheckout);
         // StoreProducts a test had to create (BE-04); nothing references them once Orders and movements are gone
