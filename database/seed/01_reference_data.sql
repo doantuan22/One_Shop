@@ -1,18 +1,24 @@
 /* =============================================================================
    OneShop - REFERENCE data required in EVERY environment (development, test, production).
 
-   The three application roles. The application and the CHECK constraint on dbo.roles know exactly these names.
+   The three application roles. The application and the CHECK constraint on roles know exactly these names.
    Idempotent: safe to run again; it never changes an existing role row.
 
-   Usage: sqlcmd -f 65001 -b -d <db> -i database/seed/01_reference_data.sql
+   Usage: mysql -h <host> -P <port> -u <user> <db> < database/seed/01_reference_data.sql
    ============================================================================= */
-SET NOCOUNT ON;
-SET XACT_ABORT ON;
-SET QUOTED_IDENTIFIER ON; SET ANSI_NULLS ON; SET ANSI_PADDING ON; SET ANSI_WARNINGS ON; SET ARITHABORT ON; SET CONCAT_NULL_YIELDS_NULL ON;  -- required by the filtered indexes on dbo.users
+SET NAMES utf8mb4;
 
-IF NOT EXISTS (SELECT 1 FROM dbo.roles WHERE name = N'CUSTOMER') INSERT INTO dbo.roles (name, description) VALUES (N'CUSTOMER', N'Khách hàng mua sắm');
-IF NOT EXISTS (SELECT 1 FROM dbo.roles WHERE name = N'STAFF')    INSERT INTO dbo.roles (name, description) VALUES (N'STAFF',    N'Nhân viên chi nhánh cửa hàng');
-IF NOT EXISTS (SELECT 1 FROM dbo.roles WHERE name = N'ADMIN')    INSERT INTO dbo.roles (name, description) VALUES (N'ADMIN',    N'Quản trị viên toàn chuỗi');
+INSERT INTO roles (role_id, name, description)
+VALUES
+    (1, 'CUSTOMER', 'Khách hàng mua sắm'),
+    (2, 'STAFF',    'Nhân viên chi nhánh cửa hàng'),
+    (3, 'ADMIN',    'Quản trị viên toàn chuỗi')
+ON DUPLICATE KEY UPDATE
+    description = roles.description;
 
-IF (SELECT COUNT(*) FROM dbo.roles) <> 3 THROW 51301, 'dbo.roles must hold exactly CUSTOMER, STAFF and ADMIN.', 1;
-PRINT 'Reference data ready: roles CUSTOMER, STAFF, ADMIN.';
+SELECT CASE
+    WHEN (SELECT COUNT(*) FROM roles WHERE name IN ('CUSTOMER', 'STAFF', 'ADMIN')) = 3
+     AND (SELECT COUNT(*) FROM roles) = 3
+    THEN 'Reference data ready: roles CUSTOMER, STAFF, ADMIN.'
+    ELSE (SELECT 'roles must hold exactly CUSTOMER, STAFF and ADMIN.' UNION ALL SELECT 'abort')
+END AS reference_data_status;
