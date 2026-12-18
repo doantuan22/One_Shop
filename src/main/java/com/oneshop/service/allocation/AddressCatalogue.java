@@ -47,6 +47,33 @@ public class AddressCatalogue {
         return code < 38 ? "NORTH" : code < 70 ? "CENTRAL" : "SOUTH";
     }
 
+    /**
+     * Region of the province named in a formatted/typed delivery address. The longest known province name wins so
+     * that a district sharing a shorter province name cannot mislead the lookup; unknown addresses fall back to the
+     * same SOUTH default as {@link #region(String)}.
+     */
+    public String regionFromAddress(String address) {
+        if (address == null || address.isBlank()) return region(null);
+        String text = normalize(address);
+        String bestCode = null;
+        String bestName = "";
+        for (Map.Entry<String, String> province : provinces.entrySet()) {
+            String name = normalize(province.getValue());
+            if (name.length() > bestName.length() && text.contains(name)) {
+                bestCode = province.getKey();
+                bestName = name;
+            }
+        }
+        return region(bestCode);
+    }
+
+    private static String normalize(String text) {
+        String stripped = java.text.Normalizer.normalize(text.toLowerCase(java.util.Locale.ROOT),
+                java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        stripped = stripped.replaceFirst("(?iu)^\\s*(thanh pho|tinh|tp\\.?)\\s+", "");
+        return stripped.replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+    }
+
     public boolean matches(String province, String storeCity) {
         String name = provinces.get(province);
         return name != null && storeCity != null && city(name).equalsIgnoreCase(city(storeCity));

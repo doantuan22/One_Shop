@@ -12,8 +12,8 @@ import java.util.TreeMap;
  * (one central warehouse for DELIVERY, or the customer-chosen retail branch for STORE_PICKUP); carts are
  * never split across stores or SKUs.
  *
- * <p>Tie-break when multiple eligible sources cover the whole cart: largest total available stock across the
- * demanded SKUs, then smallest storeId.
+ * <p>Sources may carry a region rank (0 = destination region, larger = farther). Among sources covering the whole
+ * cart the lowest rank wins, then the largest total available stock across the demanded SKUs, then smallest storeId.
  */
 public final class AllocationEngine {
 
@@ -32,12 +32,15 @@ public final class AllocationEngine {
         }
 
         Long best = null;
+        int bestRank = Integer.MAX_VALUE;
         long bestTotal = -1;
         for (Map.Entry<Long, Map<Long, StockOffer>> store : byStore.entrySet()) {
             if (coversAll(store.getValue(), wanted)) {
+                int rank = regionRank(store.getValue());
                 long total = totalAvailable(store.getValue(), wanted.keySet());
-                if (total > bestTotal) {
+                if (rank < bestRank || (rank == bestRank && total > bestTotal)) {
                     best = store.getKey();
+                    bestRank = rank;
                     bestTotal = total;
                 }
             }
@@ -124,6 +127,7 @@ public final class AllocationEngine {
     private static Map<Long, StockOffer> bestPartialCandidate(Map<Long, Map<Long, StockOffer>> byStore,
                                                               Map<Long, Integer> wanted) {
         Map<Long, StockOffer> best = Map.of();
+        int bestRank = Integer.MAX_VALUE;
         int bestFull = -1;
         long bestCovered = -1;
         long bestTotal = -1;
@@ -142,16 +146,24 @@ public final class AllocationEngine {
                     covered += available;
                 }
             }
-            if (full > bestFull
-                    || (full == bestFull && covered > bestCovered)
-                    || (full == bestFull && covered == bestCovered && total > bestTotal)) {
+            int rank = regionRank(offersOfStore);
+            if (rank < bestRank
+                    || (rank == bestRank && full > bestFull)
+                    || (rank == bestRank && full == bestFull && covered > bestCovered)
+                    || (rank == bestRank && full == bestFull && covered == bestCovered && total > bestTotal)) {
                 best = offersOfStore;
+                bestRank = rank;
                 bestFull = full;
                 bestCovered = covered;
                 bestTotal = total;
             }
         }
         return best;
+    }
+
+    /** All offers of one Store share its region rank; the minimum keeps the value well-defined if they do not. */
+    private static int regionRank(Map<Long, StockOffer> offersOfStore) {
+        return offersOfStore.values().stream().mapToInt(StockOffer::regionRank).min().orElse(Integer.MAX_VALUE);
     }
 
     private static long totalAvailable(Map<Long, StockOffer> offersOfStore, Collection<Long> productIds) {

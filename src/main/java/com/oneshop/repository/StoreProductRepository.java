@@ -167,7 +167,7 @@ public interface StoreProductRepository extends JpaRepository<StoreProduct, Long
      */
     @Query("""
             select new com.oneshop.repository.CheckoutOfferRow(
-                sp.id, s.id, s.storeType, s.deliveryEnabled, s.pickupEnabled, p.id, (sp.quantity - sp.reservedQuantity)
+                sp.id, s.id, s.storeType, s.deliveryEnabled, s.pickupEnabled, s.shippingRegion, p.id, (sp.quantity - sp.reservedQuantity)
             )
             from StoreProduct sp join sp.store s join sp.product p join p.category c join p.brand b
             where p.id in :productIds
