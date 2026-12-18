@@ -106,6 +106,10 @@ public class ManualRefundService {
             if (request == null || request.getStatus() != OrderReturnStatus.INSPECTED) {
                 throw new PaymentConflictException(PaymentConflictException.NOT_A_PAYMENT_CASE, "Hàng chưa được kiểm tra.");
             }
+            // Compare identities, not current roles: the reviewer may since have become an administrator.
+            if (request.getReviewedBy() != null && admin.getId().equals(request.getReviewedBy().getId())) {
+                throw new AccessDeniedException("Người duyệt trả hàng không được xác nhận hoàn tiền cho yêu cầu này.");
+            }
             request.setStatus(OrderReturnStatus.REFUNDED);
             request.setCompletedAt(now);
         }

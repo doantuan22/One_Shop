@@ -8,4 +8,8 @@
     <p>Toàn hệ thống có <strong th:text="${orderCount}"></strong> đơn hàng.</p>
     <div><a class="btn btn-primary" th:href="@{/cs/orders}">Xem danh sách đơn hàng</a></div>
 </section>
+<nav class="d-flex gap-3 mt-3">
+    <a th:href="@{/cs/returns(status='REQUESTED')}">Duyệt trả hàng</a>
+    <a th:href="@{/cs/cancel-requests}">Duyệt hủy đơn</a>
+</nav>
 </body></html>

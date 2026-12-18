@@ -59,7 +59,7 @@ public class CsOrderController {
         return "cs/order-detail";
     }
 
-    private static String mask(String number) {
+    static String mask(String number) {
         if (number == null || number.isBlank()) return null;
         String digits = number.trim();
         return digits.length() <= 4 ? "****" : "****" + digits.substring(digits.length() - 4);

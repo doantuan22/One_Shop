@@ -3,6 +3,8 @@ package com.oneshop;
 import com.oneshop.dto.response.ImageUploadResult;
 import com.oneshop.entity.OrderFulfillmentStatus;
 import com.oneshop.service.CloudinaryService;
+import com.oneshop.service.payment.OrderCancelRequestService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,6 +29,8 @@ import static org.mockito.Mockito.when;
  * request, decide or handle a return.
  */
 class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
+
+    @Autowired OrderCancelRequestService cancellations;
 
     @MockitoBean
     CloudinaryService cloudinary;
@@ -141,9 +145,16 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         assertThat(getAs(ADMIN, "/admin/orders/" + order).body()).contains("id=\"order-return-link\"");
         assertThat(getAs(STAFF_WH, "/staff/returns").body()).doesNotContain("data-return-item=");
 
-        var approved = postAs(ADMIN, "/admin/returns/" + id + "/approve", "", true);
-        assertThat(location(approved)).endsWith("/admin/returns/" + id + "?result=approved");
-        assertThat(getAs(ADMIN, "/admin/returns/" + id + "?result=approved").body()).contains("Đã duyệt yêu cầu").doesNotContain("id=\"return-approve\"");
+        try (var cs = new ReturnTestRole(jdbc, BOB, "CS_AGENT")) {
+            String url = "/cs/returns/" + id;
+            assertThat(getAs(BOB, "/cs/returns?status=REQUESTED").body())
+                    .contains(url, "****6789").doesNotContain("0123456789");
+            assertThat(getAs(BOB, url).body()).contains("****6789", url + "/approve", url + "/reject", "proof.jpg")
+                    .doesNotContain("0123456789", "refundAmount", "netRefundAmount", "evidenceReference");
+            assertThat(location(postAs(BOB, url + "/approve", "", true))).endsWith(url);
+            assertThat(getAs(BOB, url).body()).doesNotContain(url + "/approve");
+            assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ?", Integer.class, order)).isZero();
+        }
         var paid = getAs(ALICE, "/orders/" + order);
         assertThat(paid.body()).contains("data-return-status=\"APPROVED\"", "gửi hàng").doesNotContain("Hoàn tiền hàng trả lại");
 
@@ -162,6 +173,12 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         assertThat(jdbc.queryForObject("select status from order_returns where return_id = ?", String.class, id)).isEqualTo("INSPECTED");
         assertThat(jdbc.queryForObject("select status from payment_refunds where order_id = ?", String.class, order)).isEqualTo("MANUAL_REQUESTED");
         assertThat(getAs(ADMIN, "/admin/returns/" + id).body()).contains("name=\"evidenceReference\"");
+        try (var promotedReviewer = new ReturnTestRole(jdbc, BOB, "ADMIN")) {
+            assertThat(postAs(BOB, "/admin/returns/" + id + "/confirm", "evidenceReference=BANK-" + id, true)
+                    .statusCode()).isEqualTo(403);
+            assertThat(jdbc.queryForObject("select status from payment_refunds where order_id = ?", String.class, order))
+                    .isEqualTo("MANUAL_REQUESTED");
+        }
         assertThat(location(postAs(ADMIN, "/admin/returns/" + id + "/confirm", "evidenceReference=BANK-" + id, true)))
                 .endsWith("?result=confirmed");
         assertThat(getAs(ALICE, "/orders/" + order).body()).contains("data-return-status=\"REFUNDED\"");
@@ -169,6 +186,59 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
         assertThat(location(postAs(STAFF_WH, base + "/inspect", "condition=SEALED", true)))
                 .endsWith("refused:RETURN_ALREADY_HANDLED");
         assertThat(data.orderStatus(order)).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void csCanRejectReturnsButCannotHandleGoodsOrMoney() throws Exception {
+        long order = delivered();
+        multipart(ALICE, "/orders/" + order + "/return", "Sản phẩm không phù hợp", 1, true, null);
+        long id = returnOf(order);
+        String url = "/cs/returns/" + id;
+        for (String actor : new String[]{ALICE, ADMIN, STAFF_WH, STAFF_THUDUC}) {
+            for (String path : new String[]{"/cs/returns", url, "/cs/cancel-requests"}) {
+                assertThat(getAs(actor, path).statusCode()).as(actor + path).isEqualTo(403);
+            }
+            assertThat(postAs(actor, url + "/approve", "", true).statusCode()).isEqualTo(403);
+        }
+        try (var cs = new ReturnTestRole(jdbc, BOB, "CS_AGENT")) {
+            for (String path : new String[]{"/staff/returns/items/1/receive", "/staff/returns/items/1/inspect",
+                    "/warehouse/returns/items/1/receive", "/warehouse/returns/items/1/inspect",
+                    "/admin/orders/1/fulfillments/1/undeliverable", "/admin/payments/1/real-refunds/1/confirm",
+                    "/admin/returns/" + id + "/confirm"}) {
+                assertThat(postAs(BOB, path, "condition=SEALED&evidenceReference=BANK", true).statusCode())
+                        .as(path).isEqualTo(403);
+            }
+            assertThat(postAs(BOB, url + "/reject", "note=Missing+proof", false).statusCode()).isEqualTo(403);
+            assertThat(location(postAs(BOB, url + "/reject", "note=Missing+proof", true))).endsWith(url);
+            assertThat(jdbc.queryForObject("select status from order_returns where return_id = ?", String.class, id))
+                    .isEqualTo("REJECTED");
+        }
+    }
+
+    @Test
+    void csApprovesOnlyOfflineUnpaidAndCanRejectPaidOnline() throws Exception {
+        long paid = online();
+        settle(paid, true);
+        toStage(paid, OrderFulfillmentStatus.PREPARING);
+        long offline = cod();
+        toStage(offline, OrderFulfillmentStatus.PREPARING);
+        String queue = "/cs/cancel-requests";
+        String onlinePath = queue + "/" + cancellations.request(ALICE, paid, null).id();
+        String codPath = queue + "/" + cancellations.request(ALICE, offline, null).id();
+        try (var cs = new ReturnTestRole(jdbc, BOB, "CS_AGENT")) {
+            assertThat(getAs(BOB, queue).body()).contains(onlinePath + "/reject", codPath + "/approve")
+                    .doesNotContain(onlinePath + "/approve");
+            assertThat(postAs(BOB, onlinePath + "/approve", "paymentMethod=COD&paymentStatus=UNPAID", true)
+                    .statusCode()).isEqualTo(403);
+            assertThat(location(postAs(BOB, onlinePath + "/reject", "", true))).endsWith(queue);
+            assertThat(location(postAs(BOB, codPath + "/approve", "", true))).endsWith(queue);
+            assertThat(data.orderStatus(offline)).isEqualTo("CANCELLED");
+            assertThat(data.orderStatus(paid)).isEqualTo("PROCESSING");
+            assertThat(jdbc.queryForObject("select status from order_cancel_requests where order_id = ?", String.class, paid))
+                    .isEqualTo("REJECTED");
+            assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id in (?, ?)",
+                    Integer.class, paid, offline)).isZero();
+        }
     }
 
     @Test

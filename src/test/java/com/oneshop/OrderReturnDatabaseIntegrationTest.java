@@ -450,7 +450,12 @@ class OrderReturnDatabaseIntegrationTest {
         org.mockito.Mockito.verifyNoInteractions(refundSimulator);
         assertThat(data.paymentStatus(order)).isEqualTo("PAID");
         var pending = asAdmin(() -> manual.pending(order)).getFirst();
-        asAdmin(() -> manual.confirm(order, pending.refundId(), "BANK-" + order, null));
+        assertThatThrownBy(() -> asAdmin(() -> manual.confirm(order, pending.refundId(), "BANK-" + order, null)))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThat(asAdmin(() -> admin.get(made.returnId())).status()).isEqualTo(OrderReturnStatus.INSPECTED);
+        try (var secondAdmin = new ReturnTestRole(jdbc, BOB, "ADMIN")) {
+            data.asRole(BOB, "ROLE_ADMIN", () -> manual.confirm(order, pending.refundId(), "BANK-" + order, null));
+        }
         assertThat(asAdmin(() -> admin.get(made.returnId())).status()).isEqualTo(OrderReturnStatus.REFUNDED);
 
         assertThat(ledger(order, "RETURN")).isEqualTo(1);

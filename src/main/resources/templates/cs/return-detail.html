@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><title>Chi tiết trả hàng | CSKH</title></head>
+<body>
+<a th:href="@{/cs/returns}">Yêu cầu trả hàng</a>
+<h1 class="h3 my-3" th:text="|Yêu cầu trả hàng #${r.id}|"></h1>
+<a th:href="@{/cs/orders/{id}(id=${r.orderId})}" th:text="|Đơn hàng #${r.orderId}|"></a>
+<p th:text="${r.status.label}"></p>
+<p th:if="${r.maskedAccount}" th:text="|Tài khoản: ${r.maskedAccount}|"></p>
+<strong th:text="${r.reasonCode?.label}"></strong>
+<p th:text="${reason}"></p>
+<ul><li th:each="item : ${items}" th:text="|${item.name} × ${item.quantity}|"></li></ul>
+<a th:each="image : ${images}" th:href="${image}" target="_blank" rel="noopener">
+    <img th:src="${image}" width="120" alt="Ảnh minh chứng">
+</a>
+<p th:if="${reviewNote}" th:text="${reviewNote}"></p>
+<section th:if="${r.status.name() == 'REQUESTED'}" class="mt-3">
+    <form method="post" th:action="@{/cs/returns/{id}/approve(id=${r.id})}">
+        <button class="btn btn-primary">Cho phép gửi trả hàng</button>
+    </form>
+    <form method="post" th:action="@{/cs/returns/{id}/reject(id=${r.id})}" class="mt-3">
+        <label for="note">Lý do từ chối</label>
+        <textarea id="note" class="form-control mb-2" name="note" required th:minlength="${minNote}" th:maxlength="${maxNote}"></textarea>
+        <button class="btn btn-outline-danger">Từ chối</button>
+    </form>
+</section>
+</body></html>
