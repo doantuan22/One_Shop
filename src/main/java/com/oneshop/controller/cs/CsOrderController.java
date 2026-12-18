@@ -51,6 +51,7 @@ public class CsOrderController {
         var detail = views.detail(order, false, null);
         model.addAttribute("order", detail.order());
         model.addAttribute("items", detail.items());
+        model.addAttribute("fulfillments", detail.fulfillments());
         // Never expose a return entity or its raw bank account to the template.
         returns.findByOrderId(id).ifPresent(request -> {
             model.addAttribute("returnStatus", request.getStatus());
