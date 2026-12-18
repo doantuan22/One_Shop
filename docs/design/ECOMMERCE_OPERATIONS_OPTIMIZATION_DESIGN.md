@@ -122,9 +122,9 @@ Các ràng buộc đã có tốt trong DB/Service (`CK_store_products_reserved`,
 
 ---
 
-## 9. Tình trạng triển khai (cập nhật 2026-12-18)
+## 9. Tình trạng triển khai (cập nhật 2026-12-19)
 
-Đã triển khai và merge vào `tuntun`: GĐ0, GĐ1 (MySQL), P0, P1a, P1b. **Chưa làm**: P2, P3. Chi tiết lệch so với thiết kế gốc: MySQL được kéo lên làm trước (GĐ1) thay vì P3, vì DB `oneshop` còn trống và mọi bảng/cột mới viết thẳng bằng MySQL DDL.
+Đã triển khai và merge vào `tuntun`: GĐ0, GĐ1 (MySQL), P0, P1a, P1b, P2 (trừ 3PL thật GHN/GHTK) và P3 (giao nhanh 2H, đa kho theo vùng). Chi tiết lệch so với thiết kế gốc: MySQL được kéo lên làm trước (GĐ1) thay vì P3, vì DB `oneshop` còn trống và mọi bảng/cột mới viết thẳng bằng MySQL DDL.
 
 | Hạng mục | Trạng thái | Ghi chú triển khai |
 |---|---|---|
@@ -137,17 +137,22 @@ Các ràng buộc đã có tốt trong DB/Service (`CK_store_products_reserved`,
 | D6/D7 RMA + hoàn tiền | Xong | Cửa sổ 7 ngày, trả lẻ, `REQUESTED→APPROVED→RECEIVED→INSPECTED→REFUNDED/REJECTED`, chỉ hoàn sau kiểm hàng; COD/PAY_AT_STORE/PayOS vào `MANUAL_REQUESTED`; truy thu voucher khi đổi ý tụt dưới `min_order_amount`; thu STK nhận hoàn (ẩn bớt trong danh sách); giới hạn trả hàng/khách/tháng (D8 một phần); audit duyệt/từ chối. |
 | D3 Điều chuyển + min/max | Xong | `stock_transfers`; chỉ `WAREHOUSE_MANAGER` duyệt, `STORE_MANAGER` yêu cầu/nhận, 4 mắt; cảnh báo bổ sung hàng. |
 | D9/D10 Địa chỉ, phí vùng, Idempotency-Key | Xong | Danh mục 63 tỉnh/696 huyện/10.051 xã, `shipping_regions` sửa trong admin, snapshot phí + ngưỡng lên đơn, thanh freeship, `idempotency_keys`, gợi ý chuyển nhận tại cửa hàng. |
-| Role + URL | Xong | 7 role (`CS_AGENT` dành riêng, chưa kích hoạt); `/warehouse/**`, `/store/**`; `/staff/**` giữ làm alias; kiểm khớp role ↔ `store_type`; trả lời đánh giá chuyển sang `ADMIN`. |
+| Role + URL | Xong | 7 role (`CS_AGENT` đã kích hoạt ở P2); `/warehouse/**`, `/store/**`; `/staff/**` giữ làm alias; kiểm khớp role ↔ `store_type`; trả lời đánh giá chuyển sang `ADMIN`. |
 | Ràng buộc số liệu | Xong | Đơn 0đ (chỉ ONLINE tự PAID), `provider_amount_paid >= 0`, `committed_refund_total <= amount`, `goods_subtotal` + kiểm tổng, `collected_by_user_id` + đối soát cuối ngày `/store/reconciliation`. |
 | Đa cổng thanh toán | Xong | `PaymentGatewayRegistry`, `MOMO_MOCK`/`VNPAY_MOCK`, cờ `oneshop.payos.enabled`, từ chối boot ở `prod` nếu bật mock, index `(provider, provider_order_code)`, 1 payment PENDING/đơn. |
-| P2: `CS_AGENT` + `/cs/**`, FEFO/lô HSD, OTP + ngưỡng COD + blacklist, 3PL, dashboard SLA | **Chưa làm** | |
-| P3: giao nhanh 2H, đa kho vùng | **Chưa làm** | Phần chuyển MySQL của P3 đã xong. |
+| P2: `CS_AGENT` + `/cs/**` | Xong | Role kích hoạt (toàn hệ thống, không gán cửa hàng); `/cs` xem đơn chỉ đọc, STK hoàn tiền che `****1234`; duyệt/từ chối RMA, duyệt hủy đơn chưa thu tiền (COD/PAY_AT_STORE chưa thanh toán; ONLINE đã PAID vẫn cần quản lý kho/Admin), trả lời/ẩn đánh giá, hẹn giao lại (chỉ `redeliver`, không `markUndeliverable`), CSRF áp dụng cho `/cs/**`; người duyệt RMA không được xác nhận hoàn tiền thủ công của chính yêu cầu đó. |
+| P2: FEFO / lô HSD (D2) | Xong | `store_product_batches`, `inventory_movements.batch_id`; xuất theo hạn gần nhất, lô dưới ngưỡng `oneshop.fefo.min-shelf-life-days` không bán; hàng trả vào lô theo tình trạng (SEALED / OPENED / DAMAGED); điều chuyển giữ lô; job quét hết hạn + cảnh báo lệch; sản phẩm chưa có lô giữ hành vi cũ. |
+| P2: chống gian lận COD (D8) | Xong | Blacklist SĐT/địa chỉ (chặn cứng) có trang admin; COD vượt ngưỡng hoặc lần đầu cần OTP (email của tài khoản, gắn `idempotencyKey` + SĐT; email chỉ xác thực tài khoản, SMS thật cần nhà cung cấp). |
+| P2: 3PL | Một phần | `ShippingGateway` + registry, shipment/event idempotent, webhook có chữ ký HMAC (chỉ `MOCK`, cấm ở prod); `GHN`/`GHTK` bị tắt cho đến khi có hợp đồng và xác thực của nhà vận chuyển. |
+| P2: thông báo + dashboard SLA | Xong | Email sau commit cho trạng thái đơn/giao hàng/trả hàng/hoàn tiền/yêu cầu hủy (tự bỏ qua nếu chưa cấu hình mail); `/admin/sla`, `/warehouse/sla` (ngưỡng `oneshop.sla.*`). |
+| P3: đa kho theo vùng | Xong | Nhiều kho `WAREHOUSE`; chọn kho khớp vùng của địa chỉ (theo mã tỉnh) có đủ cả giỏ, không thì kho vùng gần nhất. |
+| P3: giao nhanh 2H | Xong | `delivery_mode` (`STANDARD`/`EXPRESS_2H`), cửa hàng bật `express_delivery_enabled`, cùng tỉnh, đủ cả giỏ, trước giờ chốt (`oneshop.express.cutoff-hour`), phí cố định; xử lý ở `/store/fulfillments`, kho tổng không thấy. |
+
 
 ### Việc tồn đọng đã biết (chưa sửa)
-- Voucher: timeout hủy đơn đã nhả lượt dùng, nhưng thanh toán PAID trễ xác nhận lại đơn mà không lấy lại lượt voucher.
+- Panel trả hàng trên trình duyệt chưa hiện riêng lý do voucher khi truy thu về 0 (service đã báo đúng; `CustomerOrderReturnController` đang gộp thành `?error=items`).
 - Cột enum không phân biệt hoa/thường (collation `utf8mb4_0900_ai_ci`); cân nhắc `utf8mb4_0900_as_cs` cho cột enum.
-- Giao diện: danh sách/trang chủ cửa hàng vẫn hiển thị `delivery_enabled` của chi nhánh như giao tận nơi; link `/staff` cố định trong vài template; thiếu test hàng đợi cố định theo khu vực.
-- D4: `FAILED` chưa nằm trong ORDER BY hàng đợi việc mở; bộ đếm admin chưa tính `RETURNING`; bản ghi nhập kho RTS thiếu actor; thiếu test `OPENED` và đồng thời.
-- D7: panel trả hàng ẩn khi bị chặn bởi giới hạn tháng; giới hạn tháng chưa khóa theo khách khi gửi đồng thời.
-- Job đối chiếu giữ chỗ chỉ phát hiện lệch, không tự sửa.
+- GHN/GHTK thật, SMS OTP thật chưa tích hợp (cần hợp đồng/nhà cung cấp).
+- Schema chỉ cài mới (`database/schema/01_schema.sql`): DB đã có cần dựng lại hoặc ALTER thủ công (các cột/bảng P2/P3 mới).
+- Chạy nguyên bộ test trong một JVM có thể cạn kết nối MySQL do nhiều context cache; chạy theo nhóm nhỏ và dùng DB test riêng cho từng người chạy (`-Doneshop.test.db=...`).
 - `RealProductSeedIntegrityTest` bỏ qua vì `database/seed-data/products.json` không có trong repo.
