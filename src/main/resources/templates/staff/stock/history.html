@@ -96,6 +96,8 @@
                     <span class="badge os-soft-info" th:case="'ORDER'">Xuất bán</span>
                     <span class="badge os-soft-purple" th:case="'CANCEL_ORDER'">Hoàn kho do hủy đơn</span>
                     <span class="badge os-soft-coral" th:case="'STOCK_ADJUST'">Điều chỉnh tồn kho</span>
+                    <span class="badge os-soft-warning" th:case="'TRANSFER_OUT'">Xuất điều chuyển</span>
+                    <span class="badge os-soft-success" th:case="'TRANSFER_IN'">Nhập điều chuyển</span>
                     <span class="badge os-soft-neutral" th:case="*" th:text="${movement.type}"></span>
                 </td>
                 <td class="os-col-num" th:text="${movement.quantityBefore}">20</td>

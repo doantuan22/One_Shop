@@ -312,4 +312,24 @@ public interface StoreProductRepository extends JpaRepository<StoreProduct, Long
         List<Long> ids = findIdsByStoreIdAndProductIdIn(storeId, productIds);
         return ids.isEmpty() ? List.of() : findAllByIdForUpdate(ids);
     }
+
+    // ---- D3: min/max replenishment alerts ----
+
+    @Query("""
+            select sp from StoreProduct sp join fetch sp.store s join fetch sp.product p
+            where s.id in :storeIds
+              and s.status = com.oneshop.entity.ActiveStatus.ACTIVE
+              and sp.status = com.oneshop.entity.ActiveStatus.ACTIVE
+              and sp.quantity <= sp.minStock
+            order by (sp.quantity - sp.minStock) asc, sp.quantity asc, s.name asc, p.name asc, sp.id asc""")
+    List<StoreProduct> findLowStockAlerts(@Param("storeIds") Collection<Long> storeIds);
+
+    @Query("""
+            select sp from StoreProduct sp join fetch sp.store s join fetch sp.product p
+            where s.storeType = com.oneshop.entity.StoreType.RETAIL_STORE
+              and s.status = com.oneshop.entity.ActiveStatus.ACTIVE
+              and sp.status = com.oneshop.entity.ActiveStatus.ACTIVE
+              and sp.quantity <= sp.minStock
+            order by (sp.quantity - sp.minStock) asc, sp.quantity asc, s.name asc, p.name asc, sp.id asc""")
+    List<StoreProduct> findRetailLowStockAlerts();
 }

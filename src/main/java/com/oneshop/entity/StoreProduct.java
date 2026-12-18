@@ -55,6 +55,12 @@ public class StoreProduct {
     @Column(name = "reserved_quantity", nullable = false)
     private int reservedQuantity = 0;
 
+    @Column(name = "min_stock", nullable = false)
+    private int minStock = 5;
+
+    @Column(name = "max_stock")
+    private Integer maxStock;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ActiveStatus status = ActiveStatus.ACTIVE;
@@ -109,6 +115,26 @@ public class StoreProduct {
 
     public int getAvailableQuantity() {
         return Math.max(0, quantity - reservedQuantity);
+    }
+
+    public int getMinStock() {
+        return minStock;
+    }
+
+    public void setMinStock(int minStock) {
+        this.minStock = minStock;
+    }
+
+    public Integer getMaxStock() {
+        return maxStock;
+    }
+
+    public void setMaxStock(Integer maxStock) {
+        this.maxStock = maxStock;
+    }
+
+    public boolean isLowStockAlert() {
+        return status == ActiveStatus.ACTIVE && quantity <= minStock;
     }
 
     public ActiveStatus getStatus() {

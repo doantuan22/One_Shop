@@ -112,6 +112,7 @@
                     <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments'}, 'Đơn giao hàng', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments/delivery'}, 'Giao tận nơi', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/stock'}, 'Tồn kho kho tổng', ${currentPath}, true)}"></li>
+                    <li th:replace="~{fragments/components :: navItem(${base + '/transfers'}, 'Điều chuyển kho', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/inventory-history'}, 'Nhật ký biến động tồn', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/returns'}, 'Hàng khách trả', ${currentPath}, true)}"></li>
                 </ul>
@@ -122,6 +123,7 @@
                     <li th:replace="~{fragments/components :: navItem(${base}, 'Tổng quan cửa hàng', ${currentPath == base + '/dashboard' or currentPath == base + '/'} ? ${base} : ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments/pickup'}, 'Nhận tại cửa hàng', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/stock'}, 'Tồn kho chi nhánh', ${currentPath}, true)}"></li>
+                    <li th:replace="~{fragments/components :: navItem(${base + '/transfers'}, 'Điều chuyển kho', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/orders'}, 'Đơn cũ (chỉ xem)', ${currentPath}, true)}"></li>
                 </ul>
             </nav>
