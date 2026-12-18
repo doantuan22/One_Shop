@@ -398,7 +398,7 @@ class CheckoutV3DatabaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("BE03-10 stock leaves WH-HCM at once, reserved_quantity is not touched")
+    @DisplayName("BE03-10 ONLINE holds WH-HCM stock without changing physical quantity")
     void be03_10_immediateDeduction() {
         long serum = sp(SERUM, WH_HCM);
         long shampoo = sp(SHAMPOO, WH_HCM);
@@ -408,20 +408,20 @@ class CheckoutV3DatabaseIntegrationTest {
 
         place(ALICE, delivery(lines.values(), PaymentMethod.ONLINE));
 
-        assertThat(stock(serum)).isEqualTo(serumBefore - 3);
-        assertThat(stock(shampoo)).isEqualTo(shampooBefore - 2);
-        assertThat(reserved(serum)).isZero();
-        assertThat(reserved(shampoo)).isZero();
+        assertThat(stock(serum)).isEqualTo(serumBefore);
+        assertThat(stock(shampoo)).isEqualTo(shampooBefore);
+        assertThat(reserved(serum)).isEqualTo(3);
+        assertThat(reserved(shampoo)).isEqualTo(2);
     }
 
     @Test
-    @DisplayName("BE03-11 one ORDER movement per StoreProduct: negative change, before/after, order reference")
+    @DisplayName("BE03-11 COD: one ORDER movement per StoreProduct: negative change, before/after, order reference")
     void be03_11_inventoryAudit() {
         long serum = sp(SERUM, WH_HCM);
         int before = stock(serum);
         Map<String, Long> lines = cart(ALICE, SERUM, 3, SHAMPOO, 1);
 
-        CheckoutResultResponse result = place(ALICE, delivery(lines.values(), PaymentMethod.ONLINE));
+        CheckoutResultResponse result = place(ALICE, delivery(lines.values(), PaymentMethod.COD));
         long orderId = result.orders().get(0).orderId();
 
         List<Map<String, Object>> movements = jdbc.queryForList("select store_product_id, type, quantity_before, "

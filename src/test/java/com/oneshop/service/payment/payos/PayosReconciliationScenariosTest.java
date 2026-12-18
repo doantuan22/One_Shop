@@ -103,8 +103,11 @@ class PayosReconciliationScenariosTest {
         PaymentDeadlinePolicy deadlines = new PaymentDeadlinePolicy(new PaymentProperties(), clock);
         RefundService refunds = new RefundService(payments, orders, simulator, ledger);
         this.refunds = refunds;
+        var reservations = mock(com.oneshop.service.inventory.StockReservationService.class);
+        when(reservations.deadline(any(), any())).thenAnswer(i -> i.getArgument(1));
+        when(reservations.consume(any())).thenReturn(com.oneshop.service.inventory.StockReservationService.Result.LEGACY);
         engine = new PaymentReconciliationService(orders, payments, new PayosPaymentGateway(new PayosProperties()),
-                deadlines, writer, cancellation, refunds);
+                deadlines, writer, cancellation, refunds, reservations);
     }
 
     private Payment row(long id, long code) {
@@ -231,6 +234,11 @@ class PayosReconciliationScenariosTest {
 
     @Test
     void nothingPaidAtTheDeadlineCancelsAndRestocksExactlyOnce() {
+        doAnswer(i -> {
+            order.setOrderStatus(OrderStatus.CANCELLED);
+            order.setPaymentStatus(OrderPaymentStatus.FAILED);
+            return null;
+        }).when(cancellation).cancelForTimeout(any(), anyString(), anyString(), any());
         row(1, 111).setProviderStatus("PENDING");
         clock.set(CREATED.plusMinutes(15).plusSeconds(1));
 
@@ -238,7 +246,7 @@ class PayosReconciliationScenariosTest {
         assertThat(reconcile()).isEqualTo(PaymentOutcome.ALREADY_CANCELLED);
         assertThat(reconcile()).isEqualTo(PaymentOutcome.ALREADY_CANCELLED);
 
-        verify(cancellation, times(1)).cancelAndRestore(any(), anyString(), anyString(), any(), any());
+        verify(cancellation, times(1)).cancelForTimeout(any(), anyString(), anyString(), any());
     }
 
     @Test

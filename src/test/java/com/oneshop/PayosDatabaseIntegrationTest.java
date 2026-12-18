@@ -313,7 +313,7 @@ class PayosDatabaseIntegrationTest {
         assertThat(row.get("paid_at")).isEqualTo(paidAt.withNano(0)); // the bank's time
         assertThat(row.get("provider_status")).isEqualTo("PAID");
         assertThat(events(order)).isEqualTo(1);
-        assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(stock); // confirmation never touches stock
+        assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(stock - 2);
         assertThat(ledger(order)).isZero();
     }
 
@@ -358,26 +358,33 @@ class PayosDatabaseIntegrationTest {
 
     // ================================================================== late and cancelled
 
+    private void expireAndSellOut(long order) {
+        data.ageOrder(order, 20);
+        assertThat(flow.sync(order, PaymentReconciliationService.Trigger.TIMEOUT_SCAN)).isEqualTo(PaymentOutcome.CANCELLED_TIMEOUT);
+        jdbc.update("update store_products set quantity=0 where store_product_id=?", data.storeProduct(SERUM, "OS-THUDUC"));
+        payos.status.put(code(order), "PENDING");
+    }
+
     @Test
-    @DisplayName("PAYOS-07 money recorded by the bank after the deadline: cancelled, restocked once, REAL refund requested, never simulated")
-    void latePaymentCancelsRestocksOnceAndRequestsARealRefund() {
+    @DisplayName("PAYOS-07 payment after expiry without stock: REAL refund requested once")
+    void latePaymentWithoutStockRequestsARealRefund() {
         long order = order();
         start(order);
         LocalDateTime paidAt = created(order).plusMinutes(16);
-        data.ageOrder(order, 20);
+        expireAndSellOut(order);
         payos.pay(code(order), total(order), LocalDateTime.now().minusMinutes(2)); // 18 min after creation: after 15
         int before = data.quantityAt(SERUM, "OS-THUDUC");
 
         assertThat(flow.sync(order, PaymentReconciliationService.Trigger.CUSTOMER_RETURN))
-                .isEqualTo(PaymentOutcome.CANCELLED_LATE_PAYMENT);
+                .isEqualTo(PaymentOutcome.LATE_PAYMENT_REFUNDED);
         assertThat(flow.sync(order, PaymentReconciliationService.Trigger.CUSTOMER_RETURN))
                 .isIn(PaymentOutcome.LATE_PAYMENT_REFUNDED, PaymentOutcome.ALREADY_CANCELLED);
         assertThat(flow.sync(order, PaymentReconciliationService.Trigger.TIMEOUT_SCAN))
                 .isIn(PaymentOutcome.LATE_PAYMENT_REFUNDED, PaymentOutcome.ALREADY_CANCELLED);
 
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
-        assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(before + 2); // restored exactly once
+        assertThat(data.cancelRestores(order)).isZero();
+        assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(before);
         Map<String, Object> row = row(order);
         assertThat(row.get("status")).isEqualTo("SUCCESS");       // the money was collected: kept as evidence
         assertThat(row.get("refund_status")).isEqualTo("MANUAL_REQUESTED");
@@ -388,26 +395,27 @@ class PayosDatabaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("PAYOS-08 money arriving on an already cancelled order is recorded once, refunded once, and never revives the order")
-    void moneyAfterCancellationIsNeverRevived() {
+    @DisplayName("PAYOS-08 money after timeout with stock reopens fulfillment once")
+    void moneyAfterTimeoutReopensOrderWithStock() {
         long order = order();
         start(order);
         data.ageOrder(order, 20);
         assertThat(flow.sync(order, PaymentReconciliationService.Trigger.TIMEOUT_SCAN)).isEqualTo(PaymentOutcome.CANCELLED_TIMEOUT);
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertThat(data.cancelRestores(order)).isZero();
         verify(api).cancelLink(anyLong(), anyString()); // the link is closed; that is not a refund and proves nothing
         assertThat(row(order).get("status")).isEqualTo("FAILED");
 
         // the transfer lands anyway (it was already in flight when the link was closed)
         payos.status.put(code(order), "PENDING");
         payos.pay(code(order), total(order), LocalDateTime.now().minusMinutes(1));
-        assertThat(flow.sync(order, PaymentReconciliationService.Trigger.CUSTOMER_RETURN)).isEqualTo(PaymentOutcome.LATE_PAYMENT_REFUNDED);
-        assertThat(flow.sync(order, PaymentReconciliationService.Trigger.CUSTOMER_RETURN)).isEqualTo(PaymentOutcome.LATE_PAYMENT_REFUNDED);
+        assertThat(flow.sync(order, PaymentReconciliationService.Trigger.PROVIDER_WEBHOOK)).isEqualTo(PaymentOutcome.CONFIRMED);
+        assertThat(flow.sync(order, PaymentReconciliationService.Trigger.CUSTOMER_RETURN)).isEqualTo(PaymentOutcome.ALREADY_PAID);
 
-        assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertThat(data.orderStatus(order)).isEqualTo("CONFIRMED");
+        assertThat(data.fulfillmentStatus(data.onlyFulfillment(order))).isEqualTo("CONFIRMED");
+        assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(20);
         assertThat(row(order).get("status")).isEqualTo("SUCCESS");
-        assertThat(ledger(order)).isEqualTo(1);
+        assertThat(ledger(order)).isZero();
         verifyNoInteractions(simulator);
     }
 
@@ -416,7 +424,7 @@ class PayosDatabaseIntegrationTest {
     void adminConfirmsTheRealRefundWithEvidence() {
         long order = order();
         start(order);
-        data.ageOrder(order, 20);
+        expireAndSellOut(order);
         payos.pay(code(order), total(order), LocalDateTime.now().minusMinutes(2));
         flow.sync(order, PaymentReconciliationService.Trigger.CUSTOMER_RETURN);
         long refundId = jdbc.queryForObject("select refund_id from payment_refunds where order_id = ?", Long.class, order);

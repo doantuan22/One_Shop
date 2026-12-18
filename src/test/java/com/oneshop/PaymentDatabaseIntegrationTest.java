@@ -22,6 +22,47 @@ import static org.mockito.Mockito.*;
 /** BE-07: historical case identities/data retained; bodies now verify the V3 contract. See the migration matrix. */
 class PaymentDatabaseIntegrationTest extends V3RegressionTestSupport {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    com.oneshop.repository.StockReservationRepository reservations;
+    @org.springframework.beans.factory.annotation.Autowired
+    PaymentTimeoutService timeouts;
+
+    @Test
+    void scanHonorsStoredExpiryEvenIfConfiguredWindowWasExtended() {
+        long id = online();
+        jdbc.update("""
+                update stock_reservations set created_at=now()-interval 10 minute, expires_at=now()-interval 1 minute
+                where order_id=?
+                """, id);
+        timeouts.scan();
+        assertReservation(id, "EXPIRED", 21, 0);
+        assertThat(data.orderStatus(id)).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void reconciliationDetectsDriftIncludingAnOrphanCounter() {
+        long id = online();
+        long stock = data.storeProduct(SERUM, WH_HCM);
+        assertThat(reservations.findInconsistentStockIds()).doesNotContain(stock);
+        jdbc.update("update store_products set reserved_quantity=2 where store_product_id=?", stock);
+        assertThat(reservations.findInconsistentStockIds()).contains(stock);
+        cancel(id);
+        assertThat(reservations.findInconsistentStockIds()).contains(stock);
+    }
+
+    @Test
+    void concurrentOnlineCheckoutReservesLastWarehouseUnitOnce() throws Exception {
+        long a = selected(1, 1);
+        long b = line(BOB, SERUM, 1, true);
+        var outcomes = race(
+                () -> checkout.placeOrder(ALICE, request(List.of(a), FulfillmentType.DELIVERY, PaymentMethod.ONLINE, null, null, null)),
+                () -> checkout.placeOrder(BOB, request(List.of(b), FulfillmentType.DELIVERY, PaymentMethod.ONLINE, null, null, null)));
+        assertThat(outcomes).containsOnlyOnce("ok");
+        assertThat(data.quantityAt(SERUM, WH_HCM)).isOne();
+        assertThat(jdbc.queryForObject("select reserved_quantity from store_products where store_product_id=?",
+                Integer.class, data.storeProduct(SERUM, WH_HCM))).isOne();
+    }
+
     @Test
     void pendingBelongsToOrderAndUsesItsAmountAndMethod() throws Exception {
         long id=online();var row=data.payment(data.attemptId(id));assertThat(row).containsEntry("order_id",id).containsEntry("method","ONLINE").containsEntry("status","PENDING");
@@ -35,9 +76,55 @@ class PaymentDatabaseIntegrationTest extends V3RegressionTestSupport {
     }
 
     @Test
-    void successConfirmsOrderWithAuditAndDoesNotTouchStockOrSnapshots() throws Exception {
-        long id=online();var before=state(id);settle(id,true);assertThat(data.orderStatus(id)).isEqualTo("CONFIRMED");assertThat(data.paymentStatus(id)).isEqualTo("PAID");
-        assertThat(state(id).get("stock")).isEqualTo(before.get("stock"));assertThat(state(id).get("movements")).isEqualTo(before.get("movements"));assertThat(data.orderHistory(id)).isEqualTo(2);
+    void successConsumesReservationWithOnePhysicalMovement() {
+        long id = online();
+        assertReservation(id, "ACTIVE", 21, 1);
+        settle(id, true);
+        settle(id, true);
+        assertReservation(id, "CONSUMED", 20, 0);
+        assertThat(data.orderStatus(id)).isEqualTo("CONFIRMED");
+        assertThat(data.paymentStatus(id)).isEqualTo("PAID");
+        assertThat(data.orderHistory(id)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select quantity_change from inventory_movements where reference_order_id=?",
+                Integer.class, id)).isEqualTo(-1);
+    }
+
+    private void assertReservation(long id, String status, int physical, int held) {
+        assertThat(jdbc.queryForMap("""
+                select r.status, s.quantity, s.reserved_quantity from stock_reservations r
+                join store_products s using(store_product_id) where r.order_id=?
+                """, id)).containsEntry("status", status).containsEntry("quantity", physical)
+                .containsEntry("reserved_quantity", held);
+    }
+
+    @Test
+    void failedPaymentReleasesWithoutRestocking() {
+        long id = online();
+        settle(id, false);
+        settle(id, false);
+        assertReservation(id, "RELEASED", 21, 0);
+        assertThat(data.cancelRestores(id)).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void latePaymentAfterExpiryRechecksAvailability(boolean available) {
+        long id = online();
+        data.ageOrder(id, 16);
+        payment.reconcile(id, PaymentReconciliationService.Trigger.TIMEOUT_SCAN);
+        assertReservation(id, "EXPIRED", 21, 0);
+        if (!available) {
+            long other = line(ALICE, SERUM, 21, true);
+            checkout.placeOrder(ALICE, request(List.of(other), FulfillmentType.DELIVERY, PaymentMethod.ONLINE, null, null, null));
+        }
+        settle(id, true);
+        settle(id, true);
+        assertThat(data.orderStatus(id)).isEqualTo(available ? "CONFIRMED" : "CANCELLED");
+        assertThat(data.fulfillmentStatus(part(id))).isEqualTo(data.orderStatus(id));
+        assertThat(data.paymentStatus(id)).isEqualTo(available ? "PAID" : "REFUNDED");
+        assertReservation(id, available ? "CONSUMED" : "EXPIRED", available ? 20 : 21, available ? 0 : 21);
+        assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id=?",
+                Integer.class, id)).isEqualTo(available ? 0 : 1);
     }
 
     @Test
@@ -51,7 +138,7 @@ class PaymentDatabaseIntegrationTest extends V3RegressionTestSupport {
         @ValueSource(booleans = {true, false})
     void duplicateResultDoesNotRepeatAnyWrites(boolean success) throws Exception {
         long id=online();settle(id,success);var before=state(id);settle(id,success);assertThat(state(id)).isEqualTo(before);
-        assertThat(data.cancelRestores(id)).isEqualTo(success?0:1);assertThat(data.successfulPayments(id)).isEqualTo(success?1:0);
+        assertThat(data.cancelRestores(id)).isZero();assertThat(data.successfulPayments(id)).isEqualTo(success?1:0);
     }
 
     @Test
@@ -106,7 +193,7 @@ class PaymentDatabaseIntegrationTest extends V3RegressionTestSupport {
         @ValueSource(booleans = {true, false})
     void concurrentSameResultTransitionsAndRestoresAtMostOnce(boolean success) throws Exception {
         long id=online();var results=race(()->{settle(id,success);return null;},()->{settle(id,success);return null;});assertThat(results).containsExactly("ok","ok");
-        assertThat(data.successfulPayments(id)).isEqualTo(success?1:0);assertThat(data.cancelRestores(id)).isEqualTo(success?0:1);
+        assertThat(data.successfulPayments(id)).isEqualTo(success?1:0);assertThat(data.cancelRestores(id)).isZero();
     }
 
     @Test
@@ -117,8 +204,11 @@ class PaymentDatabaseIntegrationTest extends V3RegressionTestSupport {
     @Test
     void concurrentFailuresOfDifferentOrdersSharingStockDoNotLoseRestores() throws Exception {
         data.isolate(SERUM,WH_HCM,10);long a=line(ALICE,SERUM,1,true);long first=checkout.placeOrder(ALICE,request(List.of(a),FulfillmentType.DELIVERY,PaymentMethod.ONLINE,null,null,null)).orders().getFirst().orderId();
-        long b=line(ALICE,SERUM,1,true);long second=checkout.placeOrder(ALICE,request(List.of(b),FulfillmentType.DELIVERY,PaymentMethod.ONLINE,null,null,null)).orders().getFirst().orderId();assertThat(data.quantityAt(SERUM,WH_HCM)).isEqualTo(8);
-        assertThat(race(()->{settle(first,false);return null;},()->{settle(second,false);return null;})).containsExactly("ok","ok");assertThat(data.quantityAt(SERUM,WH_HCM)).isEqualTo(10);assertThat(data.cancelRestores(first)).isEqualTo(1);assertThat(data.cancelRestores(second)).isEqualTo(1);
+        long b=line(ALICE,SERUM,1,true);long second=checkout.placeOrder(ALICE,request(List.of(b),FulfillmentType.DELIVERY,PaymentMethod.ONLINE,null,null,null)).orders().getFirst().orderId();
+        assertReservation(first, "ACTIVE", 10, 2);
+        assertThat(race(()->{settle(first,false);return null;},()->{settle(second,false);return null;})).containsExactly("ok","ok");
+        assertReservation(first, "RELEASED", 10, 0);
+        assertReservation(second, "RELEASED", 10, 0);
     }
 
     @Test

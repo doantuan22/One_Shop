@@ -302,6 +302,24 @@ CREATE TABLE IF NOT EXISTS orders (
     INDEX IX_orders_store_status_created (store_id, order_status, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+CREATE TABLE IF NOT EXISTS stock_reservations (
+    reservation_id   BIGINT      NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    order_id         BIGINT      NOT NULL,
+    store_product_id BIGINT      NOT NULL,
+    quantity         INT         NOT NULL,
+    status           VARCHAR(16) NOT NULL DEFAULT 'ACTIVE',
+    expires_at       DATETIME(6) NOT NULL,
+    created_at       DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT UQ_reservation_line UNIQUE (order_id, store_product_id),
+    CONSTRAINT FK_reservation_order FOREIGN KEY (order_id) REFERENCES orders (order_id),
+    CONSTRAINT FK_reservation_stock FOREIGN KEY (store_product_id) REFERENCES store_products (store_product_id),
+    CONSTRAINT CK_reservation_quantity CHECK (quantity > 0),
+    CONSTRAINT CK_reservation_status CHECK (status IN ('ACTIVE','CONSUMED','RELEASED','EXPIRED')),
+    CONSTRAINT CK_reservation_expiry CHECK (expires_at > created_at),
+    INDEX IX_reservation_stock (store_product_id, status),
+    INDEX IX_reservation_expiry (status, expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 /* ============================================================================
    15. order_fulfillments  - Kien hang dieu phoi theo chi nhanh (V3 NEW / P0)
    ========================================================================== */

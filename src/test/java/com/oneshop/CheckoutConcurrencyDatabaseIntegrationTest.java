@@ -44,7 +44,7 @@ class CheckoutConcurrencyDatabaseIntegrationTest extends V3RegressionTestSupport
 
     @Test
     void failureAfterTheFirstLineWasWrittenRollsBackTheWholeCheckout() throws Exception {
-        long l=selected(4,4);data.isolate(SHAMPOO,WH_HCM,4);long b=line(ALICE,SHAMPOO,1,false);var before=checkoutState();var calls=new java.util.concurrent.atomic.AtomicInteger();doAnswer(i->{Object e=i.getArgument(0);entityManager.persist(e);entityManager.flush();if(calls.incrementAndGet()==2)throw new IllegalStateException("second deduction");return e;}).when(movementRows).save(any());assertThatThrownBy(()->checkout.placeOrder(ALICE,request(List.of(l,b),FulfillmentType.DELIVERY,PaymentMethod.ONLINE,null,null,null))).isInstanceOf(IllegalStateException.class);reset(movementRows);assertThat(checkoutState()).isEqualTo(before);
+        long l=selected(4,4);data.isolate(SHAMPOO,WH_HCM,4);long b=line(ALICE,SHAMPOO,1,false);var before=checkoutState();var calls=new java.util.concurrent.atomic.AtomicInteger();doAnswer(i->{Object e=i.getArgument(0);entityManager.persist(e);entityManager.flush();if(calls.incrementAndGet()==2)throw new IllegalStateException("second deduction");return e;}).when(movementRows).save(any());assertThatThrownBy(()->place(List.of(l,b))).isInstanceOf(IllegalStateException.class);reset(movementRows);assertThat(checkoutState()).isEqualTo(before);
     }
 
     @Test

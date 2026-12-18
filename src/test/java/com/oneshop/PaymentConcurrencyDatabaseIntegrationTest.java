@@ -9,7 +9,7 @@ import com.oneshop.repository.StoreRepository;
 import com.oneshop.service.CartService;
 import com.oneshop.service.CheckoutService;
 import com.oneshop.service.CustomerOrderService;
-import com.oneshop.service.InventoryService;
+import com.oneshop.service.inventory.StockReservationService;
 import com.oneshop.service.fulfillment.FulfillmentAction;
 import com.oneshop.service.fulfillment.StaffFulfillmentService;
 import com.oneshop.service.payment.AdminPaymentService;
@@ -81,7 +81,7 @@ class PaymentConcurrencyDatabaseIntegrationTest {
     @Autowired
     StaffFulfillmentService staff;
     @MockitoSpyBean
-    InventoryService inventoryService;
+    StockReservationService reservations;
     @MockitoSpyBean
     OrderStatusWriter statusWriter;
     @Autowired
@@ -181,7 +181,7 @@ class PaymentConcurrencyDatabaseIntegrationTest {
     // ================================================================== races
 
     @Test
-    @DisplayName("BE05-38 SUCCESS vs TIMEOUT on an expired Order: cancelled once, restored once, refunded once, never confirmed")
+    @DisplayName("BE05-38 SUCCESS vs TIMEOUT: available stock is consumed once regardless of winner")
     void be05_38_successVsTimeout() throws Exception {
         for (int round = 1; round <= 5; round++) {
             long order = data.onlinePickup("OS-THUDUC", SERUM, 2);
@@ -192,13 +192,13 @@ class PaymentConcurrencyDatabaseIntegrationTest {
                     () -> timeouts.scan()));
 
             assertNoUnexpectedErrors(outcomes);
-            assertThat(data.orderStatus(order)).as("round " + round).isEqualTo("CANCELLED");
-            assertThat(data.cancelRestores(order)).isEqualTo(1);
-            assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(22);
+            assertThat(data.orderStatus(order)).as("round " + round).isEqualTo("CONFIRMED");
+            assertThat(data.cancelRestores(order)).isZero();
+            assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(20);
             assertThat(data.successfulPayments(order)).isEqualTo(1);
-            assertThat(refundedRows(order)).isEqualTo(1);
-            assertThat(data.paymentStatus(order)).isEqualTo("REFUNDED");
-            assertThat(confirmedHistory(order)).isZero();
+            assertThat(refundedRows(order)).isZero();
+            assertThat(data.paymentStatus(order)).isEqualTo("PAID");
+            assertThat(confirmedHistory(order)).isOne();
         }
     }
 
@@ -237,7 +237,7 @@ class PaymentConcurrencyDatabaseIntegrationTest {
 
             assertNoUnexpectedErrors(outcomes);
             assertThat(data.orderStatus(order)).as("round " + round + " " + outcomes).isEqualTo("CANCELLED");
-            assertThat(data.cancelRestores(order)).isEqualTo(1);
+            assertThat(data.cancelRestores(order)).isEqualTo(confirmedHistory(order));
             assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(22);
             assertThat(data.successfulPayments(order)).isLessThanOrEqualTo(1);
             if (data.successfulPayments(order) == 1) {
@@ -351,8 +351,8 @@ class PaymentConcurrencyDatabaseIntegrationTest {
         for (long order : orders) {
             assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
         }
-        assertThat(data.cancelRestores(orders.get(0))).isEqualTo(1);
-        assertThat(data.cancelRestores(orders.get(1))).isEqualTo(1);
+        assertThat(data.cancelRestores(orders.get(0))).isZero();
+        assertThat(data.cancelRestores(orders.get(1))).isZero();
         assertThat(data.cancelRestores(orders.get(2))).isEqualTo(2);
         assertThat(jdbc.queryForObject("select count(*) from order_status_history where order_id in (?, ?, ?) "
                 + "and new_status = 'CANCELLED'", Integer.class, orders.get(0), orders.get(1), orders.get(2)))
@@ -377,11 +377,11 @@ class PaymentConcurrencyDatabaseIntegrationTest {
                 () -> simulate(order, SimulatedResult.SUCCESS)));
 
         assertNoUnexpectedErrors(outcomes);
-        assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
-        assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(22);
+        assertThat(data.orderStatus(order)).isEqualTo("CONFIRMED");
+        assertThat(data.cancelRestores(order)).isZero();
+        assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(20);
         assertThat(data.successfulPayments(order)).isEqualTo(1);
-        assertThat(refundedRows(order)).isEqualTo(1);
+        assertThat(refundedRows(order)).isZero();
     }
 
     // ================================================================== rollback
@@ -393,9 +393,9 @@ class PaymentConcurrencyDatabaseIntegrationTest {
         long second = data.onlinePickup("OS-THUDUC", SHAMPOO, 1);
         data.ageOrder(first, 16);
         data.ageOrder(second, 16);
-        InventoryService behindProxy = AopTestUtils.getUltimateTargetObject(inventoryService);
+        StockReservationService behindProxy = AopTestUtils.getUltimateTargetObject(reservations);
         doThrow(new IllegalStateException("simulated stock failure")).doCallRealMethod()
-                .when(behindProxy).restoreForCancelledOrder(any(), any());
+                .when(behindProxy).release(any(), org.mockito.ArgumentMatchers.eq(true));
         int serum = data.quantityAt(SERUM, "OS-THUDUC");
         int shampoo = data.quantityAt(SHAMPOO, "OS-THUDUC");
 
@@ -413,15 +413,17 @@ class PaymentConcurrencyDatabaseIntegrationTest {
         assertThat(data.cancelRestores(untouched)).isZero();
         long done = untouched == first ? second : first;
         assertThat(data.orderStatus(done)).isEqualTo("CANCELLED");
-        assertThat(data.cancelRestores(done)).isEqualTo(1);
+        assertThat(data.cancelRestores(done)).isZero();
         assertThat(data.quantityAt(SERUM, "OS-THUDUC") + data.quantityAt(SHAMPOO, "OS-THUDUC"))
-                .isEqualTo(serum + shampoo + (untouched == first ? 1 : 2));
+                .isEqualTo(serum + shampoo);
+        assertThat(jdbc.queryForObject("select status from stock_reservations where order_id=?", String.class, untouched))
+                .isEqualTo("ACTIVE");
 
         // the next scan finishes the one that failed, once
         org.mockito.Mockito.reset(behindProxy);
         timeouts.scan();
         assertThat(data.orderStatus(untouched)).isEqualTo("CANCELLED");
-        assertThat(data.cancelRestores(untouched)).isEqualTo(1);
+        assertThat(data.cancelRestores(untouched)).isZero();
     }
 
     @Test
@@ -494,7 +496,7 @@ class PaymentConcurrencyDatabaseIntegrationTest {
         }
 
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertThat(data.cancelRestores(order)).isZero();
     }
 
     /** A second, independent application against the same database (web server on a random port). */

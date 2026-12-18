@@ -87,7 +87,7 @@ class DeliveryDatabaseIntegrationTest extends V3RegressionTestSupport {
     @Test
     void cancelledOnlineOrderCannotRunAnyDeliveryAction() throws Exception {
         long id=online();cancel(id);for(var a:DeliveryAction.values())unchanged(id,()->act(id,deliveryAction(a)),FulfillmentConflictException.class);
-        assertThat(data.cancelRestores(id)).isEqualTo(1);
+        assertThat(data.cancelRestores(id)).isZero();
     }
 
     @Test

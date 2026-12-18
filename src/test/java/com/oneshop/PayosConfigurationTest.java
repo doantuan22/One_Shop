@@ -31,7 +31,7 @@ class PayosConfigurationTest {
         assertThat(resolver.getProperty("oneshop.payment.provider")).isEqualTo("MOCK");
         assertThat(resolver.getProperty("oneshop.payment.mock-gateway-enabled")).isEqualTo("false");
         assertThat(resolver.getProperty("oneshop.checkout.online-enabled")).isEqualTo("false");
-        assertThat(resolver.getProperty("oneshop.payment.timeout-worker-enabled")).isEqualTo("false");
+        assertThat(resolver.getProperty("oneshop.payment.timeout-worker-enabled")).isEqualTo("true");
         assertThat(resolver.getProperty("oneshop.payos.client-id")).isEmpty();
         assertThat(resolver.getProperty("oneshop.payos.api-key")).isEmpty();
         assertThat(resolver.getProperty("oneshop.payos.checksum-key")).isEmpty();

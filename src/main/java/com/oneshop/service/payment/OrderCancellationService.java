@@ -16,6 +16,7 @@ import com.oneshop.repository.OrderFulfillmentRepository;
 import com.oneshop.repository.OrderFulfillmentStatusHistoryRepository;
 import com.oneshop.repository.PaymentRepository;
 import com.oneshop.service.InventoryService;
+import com.oneshop.service.inventory.StockReservationService;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,8 +29,8 @@ import java.util.List;
  * FAILED, a late collection, the customer's cancel and the Admin resolution (plan 5.3 / BE-05 task 7).
  *
  * <p>Inside the caller's transaction, under the Order lock: lock the Fulfillments (ascending id), refuse unless every
- * part is still {@code CONFIRMED}, restore each OrderItem to its own StoreProduct (ascending StoreProduct locks,
- * {@code CANCEL_ORDER} movements), cancel the parts with history, close the pending payment attempts as FAILED and
+ * part is still {@code CONFIRMED}, release stock holds or restore deducted stock (ascending StoreProduct locks,
+ * {@code CANCEL_ORDER} movements only for physical changes), cancel the parts, close pending attempts as FAILED and
  * write the Order status with history. It happens only on the transition into CANCELLED; the guards make a second
  * execution impossible (status check, and a movement check against restoring twice).
  */
@@ -42,11 +43,14 @@ public class OrderCancellationService {
     private final InventoryMovementRepository movements;
     private final PaymentRepository payments;
     private final OrderStatusWriter statusWriter;
+    private final StockReservationService reservations;
 
     public OrderCancellationService(OrderFulfillmentRepository fulfillments,
                                     OrderFulfillmentStatusHistoryRepository fulfillmentHistories,
                                     InventoryService inventory, InventoryMovementRepository movements,
-                                    PaymentRepository payments, OrderStatusWriter statusWriter) {
+                                    PaymentRepository payments, OrderStatusWriter statusWriter,
+                                    StockReservationService reservations) {
+        this.reservations = reservations;
         this.fulfillments = fulfillments;
         this.fulfillmentHistories = fulfillmentHistories;
         this.inventory = inventory;
@@ -63,6 +67,33 @@ public class OrderCancellationService {
         this.linkCanceller = linkCanceller;
     }
 
+    /** Caller holds the order lock. A user cancellation or declined payment is never reopened. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean reopenExpired(Order order, User actor, String note) {
+        if (order.getOrderStatus() != OrderStatus.CANCELLED || order.getPaymentStatus() != OrderPaymentStatus.FAILED) {
+            return false;
+        }
+        var parts = fulfillments.findByOrderIdForUpdate(order.getId());
+        if (parts.size() != 1 || parts.getFirst().getStatus() != OrderFulfillmentStatus.CANCELLED
+                || reservations.consume(order) != StockReservationService.Result.CONSUMED_STOCK) {
+            return false;
+        }
+        var part = parts.getFirst();
+        var entry = new OrderFulfillmentStatusHistory();
+        entry.setFulfillment(part);
+        entry.setOldStatus(part.getStatus());
+        entry.setNewStatus(OrderFulfillmentStatus.CONFIRMED);
+        entry.setChangedBy(actor);
+        entry.setNote(OrderStatusWriter.abbreviate(note));
+        part.setStatus(OrderFulfillmentStatus.CONFIRMED);
+        part.setCancelledAt(null);
+        part.setCancelReason(null);
+        fulfillmentHistories.save(entry);
+        order.setPaymentStatus(OrderPaymentStatus.PAID);
+        statusWriter.reconfirmExpired(order, actor, note);
+        return true;
+    }
+
     /**
      * @param stockNote        movement note ({@code CANCEL_ORDER}); also the Fulfillment cancel reason
      * @param historyNote      note of the Order status history row
@@ -72,6 +103,16 @@ public class OrderCancellationService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void cancelAndRestore(Order lockedOrder, String stockNote, String historyNote, User actor,
                                  OrderPaymentStatus paymentStatusAfter) {
+        cancel(lockedOrder, stockNote, historyNote, actor, paymentStatusAfter, false);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void cancelForTimeout(Order order, String stockNote, String historyNote, User actor) {
+        cancel(order, stockNote, historyNote, actor, OrderPaymentStatus.FAILED, true);
+    }
+
+    private void cancel(Order lockedOrder, String stockNote, String historyNote, User actor,
+                        OrderPaymentStatus paymentStatusAfter, boolean timeout) {
         OrderStatus status = lockedOrder.getOrderStatus();
         if (status == OrderStatus.CANCELLED) {
             throw new BadRequestException("Đơn hàng đã được hủy.");
@@ -91,7 +132,10 @@ public class OrderCancellationService {
                     "Tồn kho của đơn hàng đã được hoàn trước đó.");
         }
 
-        inventory.restoreForCancelledOrder(lockedOrder, stockNote);
+        boolean expired = timeout || (paymentStatusAfter == OrderPaymentStatus.PAID && status != OrderStatus.CONFIRMED);
+        if (!reservations.release(lockedOrder, expired)) {
+            inventory.restoreForCancelledOrder(lockedOrder, stockNote);
+        }
 
         LocalDateTime now = LocalDateTime.now().withNano(0);
         for (OrderFulfillment part : parts) {

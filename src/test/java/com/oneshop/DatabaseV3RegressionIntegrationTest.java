@@ -12,7 +12,7 @@ class DatabaseV3RegressionIntegrationTest extends V3RegressionTestSupport {
 
     @Test void allTablesHaveEnforcedConstraintsAndHibernateOnlyValidates(){
         assertThat(ddl).isEqualTo("validate");
-        assertThat(count("select count(*) from information_schema.tables where table_schema=database() and table_type='BASE TABLE'")).isEqualTo(31);
+        assertThat(count("select count(*) from information_schema.tables where table_schema=database() and table_type='BASE TABLE'")).isEqualTo(32);
         assertThat(count("select @@foreign_key_checks")).isOne();
         for (String type : List.of("FOREIGN KEY", "CHECK")) {
             String constraints = " from information_schema.table_constraints where table_schema=database() and constraint_type=?";
@@ -29,6 +29,7 @@ class DatabaseV3RegressionIntegrationTest extends V3RegressionTestSupport {
                 "select count(*) from payments p left join orders o on o.order_id=p.order_id where o.order_id is null",
                 "select count(*) from inventory_movements m left join store_products p on p.store_product_id=m.store_product_id where p.store_product_id is null or m.quantity_after<>m.quantity_before+m.quantity_change",
                 "select count(*) from store_products where quantity<0 or reserved_quantity<0 or reserved_quantity>quantity",
+                "select count(*) from store_products s where reserved_quantity<>(select coalesce(sum(r.quantity),0) from stock_reservations r where r.store_product_id=s.store_product_id and r.status='ACTIVE')",
                 "select count(*) from (select reference_order_id,store_product_id from inventory_movements where type='CANCEL_ORDER' group by reference_order_id,store_product_id having count(*)>1) d"))
             assertThat(count(sql)).as(sql).isZero();
     }

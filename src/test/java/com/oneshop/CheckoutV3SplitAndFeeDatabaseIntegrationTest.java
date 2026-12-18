@@ -216,7 +216,8 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
         OrderSummaryResponse order = result.orders().get(0);
         assertThat(order.fulfillments()).hasSize(1);
         assertThat(order.storeId()).isEqualTo(storeId(WH_HCM));
-        assertThat(stock(wh)).isZero();
+        assertThat(stock(wh)).isEqualTo(5);
+        assertThat(reserved(wh)).isEqualTo(5);
         assertThat(shippingFee(order.orderId())).isEqualByComparingTo("30000");
         assertThat(total(order.orderId())).isEqualByComparingTo(price(WHIP).multiply(BigDecimal.valueOf(5)).add(new BigDecimal("30000")));
     }

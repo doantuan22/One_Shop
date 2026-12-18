@@ -193,7 +193,9 @@ class StaffInventoryDatabaseIntegrationTest {
         assertThat(scenario.post(cookie, adjustPath(id), "newQuantity=-1&note=Forged").statusCode()).isEqualTo(404);
     }
     @Test void historyIncludesSystemOrderCancellationAndStaffAdjustmentWithAccurateActors() throws Exception {
-        var f = scenario.mixed(); scenario.onlineResult(f, false);
+        var f = scenario.mixed(); scenario.onlineResult(f, true);
+        var cancel = scenario.post(scenario.account(Phase9IntegrationScenario.CUSTOMER), "/orders/" + f.b() + "/cancel", "action=cancel");
+        assertThat(cancel.statusCode()).isEqualTo(302);
         long id = scalar("select store_product_id from order_items where order_id=?", f.b());
         int previous = quantity(id); String note = "Count after cancellation";
         assertThat(as(PEER, () -> inventory.adjust(id, new StockAdjustRequest(previous + 2, note)))).isTrue();

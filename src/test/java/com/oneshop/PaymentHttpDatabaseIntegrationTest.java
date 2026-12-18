@@ -307,11 +307,11 @@ class PaymentHttpDatabaseIntegrationTest {
         HttpResponse<String> settle = postAs(ADMIN, "/admin/payments/" + order + "/gateway", "answer=NOT_COLLECTED");
         assertThat(settle.statusCode()).isEqualTo(302);
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertThat(data.cancelRestores(order)).isZero();
         assertThat(data.quantityAt(SERUM, "OS-THUDUC")).isEqualTo(22);
         assertThat(postAs(ADMIN, "/admin/payments/" + order + "/gateway", "answer=NOT_COLLECTED").statusCode())
                 .isEqualTo(409); // idempotent: the doubt is gone, nothing more to settle
-        assertThat(data.cancelRestores(order)).isEqualTo(1);
+        assertThat(data.cancelRestores(order)).isZero();
     }
 
     @Test

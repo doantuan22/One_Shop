@@ -41,8 +41,8 @@ class PaymentProductionRuntimeConfigDatabaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("BUG-001 prod: the payment timeout worker is not started unless it is switched on explicitly")
-    void timeoutWorkerIsNotStartedByDefault() {
+    @DisplayName("Surefire disables the payment timeout worker even with the prod profile")
+    void timeoutWorkerIsDisabledByTests() {
         assertThat(payment.isTimeoutWorkerEnabled()).isFalse();
         assertThat(context.getBeanNamesForType(PaymentTimeoutWorker.class)).isEmpty();
     }

@@ -2,6 +2,7 @@ package com.oneshop.service.payment;
 
 import com.oneshop.config.PaymentProperties;
 import com.oneshop.repository.OrderRepository;
+import com.oneshop.repository.StockReservationRepository;
 import com.oneshop.service.PaymentDeadlinePolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,9 +35,12 @@ public class PaymentTimeoutService {
     private final PaymentReconciliationService reconciliation;
     private final PaymentProperties properties;
     private final PaymentDeadlinePolicy deadlines;
+    private final StockReservationRepository reservations;
 
     public PaymentTimeoutService(OrderRepository orders, PaymentReconciliationService reconciliation,
-                                 PaymentProperties properties, PaymentDeadlinePolicy deadlines) {
+                                 PaymentProperties properties, PaymentDeadlinePolicy deadlines,
+                                 StockReservationRepository reservations) {
+        this.reservations = reservations;
         this.orders = orders;
         this.reconciliation = reconciliation;
         this.properties = properties;
@@ -53,13 +57,18 @@ public class PaymentTimeoutService {
 
     public ScanResult scan() {
         LocalDateTime cutoff = deadlines.expiredBefore();
+        LocalDateTime now = deadlines.now();
         int batch = properties.getScanBatchSize();
         int examined = 0;
         int changed = 0;
         int failed = 0;
         long afterId = 0;
         while (true) {
-            List<Long> ids = orders.findPaymentCandidateIds(cutoff, afterId, PageRequest.of(0, batch));
+            var page = PageRequest.of(0, batch);
+            List<Long> ids = java.util.stream.Stream.concat(
+                    orders.findPaymentCandidateIds(cutoff, afterId, page).stream(),
+                    reservations.findExpiredOrderIds(now, afterId, page).stream())
+                    .distinct().sorted().limit(batch).toList();
             if (ids.isEmpty()) {
                 break;
             }
@@ -67,6 +76,7 @@ public class PaymentTimeoutService {
                 examined++;
                 try {
                     if (refresher != null && !refresher.refresh(id)) {
+                        reconciliation.expireStock(id);
                         failed++; // the provider could not answer: never cancel on stale evidence, retry next scan
                         afterId = id;
                         continue;
