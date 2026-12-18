@@ -9,7 +9,7 @@
 <!--/* Status of a return request (OrderReturnStatus). */-->
 <span th:fragment="status(status)" class="badge os-soft os-return-status" th:attr="data-status=${status.name()}"
       th:with="name=${status.name()}"
-      th:classappend="${name == 'REJECTED'} ? 'os-soft-danger' : (${name == 'REFUNDED'} ? 'os-soft-success' : 'os-soft-info')"
+      th:classappend="${ {'REQUESTED':'os-soft-warning','APPROVED':'os-soft-info','RECEIVED':'os-soft-purple','INSPECTED':'os-soft-purple','REJECTED':'os-soft-danger','REFUNDED':'os-soft-success'}[name] ?: 'os-soft-neutral' }"
       th:text="${status.label}">Trạng thái</span>
 
 <!--/* What Staff did with one returned line (ReturnDisposition). */-->
@@ -29,7 +29,7 @@
 <!--/* The returned lines of a request with what happened to each. `actors` shows Staff names (Admin only). */-->
 <div th:fragment="lines(orderReturn, actors)" class="table-responsive">
     <table class="table align-middle os-table mb-2">
-        <thead><tr><th>Sản phẩm</th><th>Chi nhánh giao</th><th class="text-end">Số lượng</th>
+        <thead><tr><th>Sản phẩm</th><th>Điểm xuất hàng</th><th class="text-end">Số lượng</th>
             <th class="text-end">Giảm giá</th><th class="text-end">Hoàn phí giao hàng</th>
             <th class="text-end">Tổng hoàn dự kiến</th><th>Xử lý hàng hoàn</th></tr></thead>
         <tbody>
@@ -42,7 +42,10 @@
             <td class="text-end"><span th:replace="~{fragments/components :: price(${line.netRefundAmount})}"></span></td>
             <td>
                 <span th:replace="~{fragments/returns :: disposition(${line.disposition})}"></span>
-                <span th:if="${line.condition != null}" th:text="${line.condition}"></span>
+                <span th:if="${line.condition != null}" class="badge os-soft" th:attr="data-condition=${line.condition}"
+                      th:with="condition=${line.condition.name()}"
+                      th:classappend="${condition == 'SEALED'} ? 'os-soft-success' : (${condition == 'OPENED'} ? 'os-soft-warning' : 'os-soft-danger')"
+                      th:text="${ {'SEALED':'Nguyên niêm phong','OPENED':'Đã mở','DAMAGED':'Hư hỏng'}[condition] }"></span>
                 <div class="small text-secondary" th:if="${actors and line.handlerName != null}"
                      th:text="${line.handlerName} + ' · ' + ${#temporals.format(line.handledAt, 'dd/MM/yyyy HH:mm')}"></div>
                 <div class="small text-secondary" th:if="${actors and line.handleNote != null}" th:text="${line.handleNote}"></div>
@@ -75,7 +78,11 @@
             <div class="alert alert-info small mb-0" th:if="${orderReturn.status.name() == 'REQUESTED'}">
                 Vui lòng chờ duyệt trước khi gửi hàng.</div>
             <div class="alert alert-info small mb-0" th:if="${orderReturn.status.name() == 'APPROVED'}">
-                Vui lòng gửi hàng về chi nhánh đã giao. Kho sẽ kiểm tra trước khi hoàn tiền.</div>
+                Vui lòng gửi hàng theo hướng dẫn của OneShop. Kho sẽ kiểm tra trước khi hoàn tiền.</div>
+            <div class="alert alert-info small mb-0" th:if="${orderReturn.status.name() == 'RECEIVED'}">
+                Kho đã nhận hàng và đang chờ kiểm tra.</div>
+            <div class="alert alert-info small mb-0" th:if="${orderReturn.status.name() == 'INSPECTED'}">
+                Kho đã kiểm tra hàng. Yêu cầu đang chờ xử lý hoàn tiền.</div>
             <div class="alert alert-danger small mb-0" th:if="${orderReturn.status.name() == 'REJECTED'}">
                 Yêu cầu bị từ chối<span th:if="${orderReturn.reviewNote != null}">. Lý do: <span th:text="${orderReturn.reviewNote}"></span></span>.</div>
         </div>

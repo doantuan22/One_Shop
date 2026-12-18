@@ -3,268 +3,27 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Đăng ký - OneShop</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+    <title>Đăng ký</title>
     <link rel="stylesheet" th:href="@{/css/bootstrap-coral.css}">
     <link rel="stylesheet" th:href="@{/css/home.css}">
-    <style>
-        .auth-wrapper {
-            min-height: calc(100vh - 120px);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 2.5rem 1rem;
-        }
-
-        .auth-card {
-            background: #ffffff;
-            border: 1px solid rgba(255, 127, 80, 0.2);
-            border-radius: 24px;
-            box-shadow: 0 16px 40px rgba(255, 127, 80, 0.08);
-            position: relative;
-            overflow: hidden;
-            width: 100%;
-            max-width: 520px;
-        }
-
-        .auth-card::before {
-            content: "";
-            position: absolute;
-            top: -70px;
-            right: -70px;
-            width: 180px;
-            height: 180px;
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(255, 127, 80, 0.15), transparent 70%);
-            pointer-events: none;
-        }
-
-        .auth-card::after {
-            content: "";
-            position: absolute;
-            bottom: -60px;
-            left: -60px;
-            width: 160px;
-            height: 160px;
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(255, 171, 145, 0.18), transparent 70%);
-            pointer-events: none;
-        }
-
-        .auth-header {
-            text-align: center;
-            margin-bottom: 2rem;
-        }
-
-        .auth-header h1 {
-            font-size: 1.85rem;
-            font-weight: 800;
-            color: var(--os-text, #292d32);
-            letter-spacing: -0.03em;
-            margin-bottom: 0.5rem;
-        }
-
-        .auth-header h1 span {
-            color: var(--os-coral-dark, #e86738);
-        }
-
-        .auth-header p {
-            color: var(--os-muted, #707780);
-            font-size: 0.95rem;
-            margin-bottom: 0;
-        }
-
-        .input-group-custom {
-            position: relative;
-        }
-
-        .input-icon-lead {
-            position: absolute;
-            top: 24px;
-            left: 1rem;
-            transform: translateY(-50%);
-            color: #a0a6b1;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            z-index: 4;
-            pointer-events: none;
-            transition: color 0.2s ease;
-        }
-
-        /* ui-system.css loads later and sets .form-control { min-height: 40px }, which made the field 40px tall while the
-           icon is centred for 48px (4px too low): a higher specificity and a fixed height keep one shared centre */
-        .input-group-custom .form-control-icon {
-            padding-left: 2.75rem !important;
-            height: 48px;
-            min-height: 48px;
-            border-radius: 14px;
-            border: 1px solid #f0e6e3;
-            background-color: #fffaf9;
-            font-size: 0.95rem;
-            transition: all 0.2s ease;
-        }
-
-        .form-control-icon:focus {
-            background-color: #ffffff;
-            border-color: var(--bs-primary, #ff7f50) !important;
-            box-shadow: 0 0 0 0.25rem rgba(255, 127, 80, 0.18) !important;
-        }
-
-        .form-control-icon:focus + .input-icon-lead,
-        .input-group-custom:focus-within .input-icon-lead {
-            color: var(--bs-primary, #ff7f50);
-        }
-
-        .form-label {
-            font-size: 0.875rem;
-            font-weight: 600;
-            color: #495057;
-            margin-bottom: 0.4rem;
-        }
-
-        .btn-auth-submit {
-            min-height: 48px;
-            border-radius: 14px;
-            font-weight: 700;
-            font-size: 1rem;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            background: linear-gradient(135deg, #ff7f50, #e86738);
-            border: none;
-            box-shadow: 0 6px 18px rgba(255, 127, 80, 0.25);
-            transition: background 0.2s ease, box-shadow 0.2s ease;
-            transform: none !important;
-        }
-
-        .btn-auth-submit:hover {
-            transform: none !important;
-            box-shadow: 0 8px 22px rgba(255, 127, 80, 0.35);
-            background: linear-gradient(135deg, #e86738, #d65426);
-            color: #ffffff;
-        }
-
-        .auth-footer-link {
-            color: #ff7f50;
-            font-weight: 700;
-            text-decoration: none;
-            transition: color 0.2s ease;
-        }
-
-        .auth-footer-link:hover {
-            color: #e86738;
-            text-decoration: underline;
-        }
-
-        /* Đảm bảo hiển thị dòng text lỗi dưới ô input */
-        .invalid-feedback {
-            display: none;
-            font-size: 0.825rem;
-            color: #dc3545;
-            margin-top: 0.35rem;
-        }
-
-        .was-validated .form-control:invalid ~ .invalid-feedback,
-        .form-control.is-invalid ~ .invalid-feedback {
-            display: block !important;
-        }
-
-        :focus-visible {
-            outline: 3px solid #1f2937;
-            outline-offset: 2px;
-            box-shadow: 0 0 0 5px #ffffff;
-        }
-
-        .pw-toggle {
-            -webkit-appearance: none;
-            appearance: none;
-            position: absolute;
-            top: 24px;
-            right: 0.5rem;
-            transform: translateY(-50%);
-            display: inline-grid;
-            place-items: center;
-            width: 36px;
-            height: 36px;
-            padding: 0;
-            border: 0;
-            border-radius: 10px;
-            background: transparent;
-            color: #64748b;
-            z-index: 5;
-        }
-
-        .pw-toggle:focus {
-            outline: none;
-        }
-
-        .pw-toggle:focus-visible {
-            outline: 2px solid #ff7f50;
-            outline-offset: 0;
-            box-shadow: none;
-        }
-
-        .pw-toggle:hover {
-            color: #e86738;
-            background: transparent;
-        }
-
-        /* Edge draws its own reveal button inside a password field: ours is the only one */
-        input[type="password"]::-ms-reveal,
-        input[type="password"]::-ms-clear {
-            display: none;
-        }
-
-        .pw-toggle svg[hidden] {
-            display: none;
-        }
-
-        /* Bootstrap paints a green tick / red icon at the right edge of a validated input: it ran under the show-password button. */
-        .has-toggle .form-control.form-control-icon:valid,
-        .has-toggle .form-control.form-control-icon:invalid,
-        .has-toggle .form-control.form-control-icon.is-valid,
-        .has-toggle .form-control.form-control-icon.is-invalid,
-        .was-validated .has-toggle .form-control.form-control-icon:valid,
-        .was-validated .has-toggle .form-control.form-control-icon:invalid {
-            background-image: none !important;
-            padding-right: 3rem !important;
-        }
-
-        .has-toggle .form-control-icon {
-            padding-right: 3rem !important;
-        }
-
-        /* the browser's autofill colour must not paint over the field (it did, once the text was shown) */
-        .form-control-icon:-webkit-autofill,
-        .form-control-icon:-webkit-autofill:hover,
-        .form-control-icon:-webkit-autofill:focus {
-            -webkit-text-fill-color: #292d32;
-            -webkit-box-shadow: 0 0 0 1000px #fffaf9 inset;
-            box-shadow: 0 0 0 1000px #fffaf9 inset;
-            caret-color: #292d32;
-            transition: background-color 9999s ease-out 0s;
-        }
-    </style>
 </head>
 <body class="os-home">
 <div class="auth-wrapper">
-    <div class="auth-card p-4 p-sm-5">
+    <div class="auth-card auth-card--wide p-4 p-sm-5">
         <div class="auth-header">
             <div class="os-eyebrow mb-3">
                 <span class="os-eyebrow-dot"></span>
                 ONESHOP · TÀI KHOẢN MỚI
             </div>
-            <h1>Đăng ký <span>Tài khoản</span></h1>
-            <p>Gia nhập hệ thống mua sắm chuỗi cửa hàng<br class="d-none d-sm-inline">mỹ phẩm chính hãng</p>
+            <h1>Đăng ký <span>tài khoản</span></h1>
+            <p>Tạo tài khoản để lưu địa chỉ<br class="d-none d-sm-inline"> và theo dõi đơn hàng.</p>
         </div>
 
         <form th:action="@{/register}" th:object="${registerRequest}" method="post" class="needs-validation" novalidate>
             <div class="mb-3">
                 <label class="form-label" for="fullName">Họ và tên</label>
                 <div class="input-group-custom">
-                    <span class="input-icon-lead">
+                    <span class="input-icon-lead" aria-hidden="true">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
                             <circle cx="12" cy="7" r="4"></circle>
@@ -290,7 +49,7 @@
             <div class="mb-3">
                 <label class="form-label" for="userName">Tên đăng nhập</label>
                 <div class="input-group-custom">
-                    <span class="input-icon-lead">
+                    <span class="input-icon-lead" aria-hidden="true">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="12" cy="12" r="4"></circle>
                             <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"></path>
@@ -319,7 +78,7 @@
             <div class="mb-3">
                 <label class="form-label" for="email">Địa chỉ Email</label>
                 <div class="input-group-custom">
-                    <span class="input-icon-lead">
+                    <span class="input-icon-lead" aria-hidden="true">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="2" y="4" width="20" height="16" rx="2"></rect>
                             <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
@@ -343,7 +102,7 @@
             <div class="mb-3">
                 <label class="form-label" for="phone">Số điện thoại</label>
                 <div class="input-group-custom">
-                    <span class="input-icon-lead">
+                    <span class="input-icon-lead" aria-hidden="true">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
                         </svg>
@@ -367,7 +126,7 @@
             <div class="mb-4">
                 <label class="form-label" for="password">Mật khẩu</label>
                 <div class="input-group-custom has-toggle">
-                    <span class="input-icon-lead">
+                    <span class="input-icon-lead" aria-hidden="true">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
                             <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>

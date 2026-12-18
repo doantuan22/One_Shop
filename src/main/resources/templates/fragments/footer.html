@@ -112,7 +112,7 @@
                         <img th:src="@{/images/One.png}" alt="OneShop Logo" class="footer-logo-img">
                     </a>
                     <p class="footer-desc">
-                        Hệ thống chuỗi cửa hàng mỹ phẩm chính hãng toàn quốc. Trải nghiệm mua sắm đồng bộ và nhận hàng linh hoạt tại từng chi nhánh.
+                        Đơn giao tiêu chuẩn được gửi từ kho tổng. Bạn cũng có thể nhận tại cửa hàng hoặc chọn giao nhanh 2H nếu chi nhánh cùng tỉnh đáp ứng đơn hàng.
                     </p>
                     <div class="d-flex align-items-center gap-2">
                         <span class="tech-stack-pill">
@@ -121,7 +121,7 @@
                         </span>
                         <span class="tech-stack-pill">
                             <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
-                            Giao hàng nhanh
+                            Giao hàng từ kho
                         </span>
                     </div>
                 </div>
@@ -132,7 +132,7 @@
                         <li><a th:href="@{/}">Trang chủ</a></li>
                         <li><a th:href="@{/products}">Danh mục sản phẩm</a></li>
                         <li><a th:href="@{/stores}">Hệ thống cửa hàng</a></li>
-                        <li><a th:href="@{/cart}">Giỏ hàng của bạn</a></li>
+                        <li sec:authorize="!isAuthenticated() or hasRole('CUSTOMER')"><a th:href="@{/cart}">Giỏ hàng của bạn</a></li>
                         <li><a th:href="@{/image-credits}">Ghi công hình ảnh</a></li>
                     </ul>
                 </div>
@@ -140,7 +140,8 @@
                 <div class="col-6 col-md-3 col-lg-2">
                     <h3 class="footer-title">Tài khoản</h3>
                     <ul class="footer-links-list">
-                        <li><a th:href="@{/orders}">Đơn hàng của tôi</a></li>
+                        <li sec:authorize="isAuthenticated()"><a th:href="@{/account}">Thông tin cá nhân</a></li>
+                        <li sec:authorize="hasRole('CUSTOMER')"><a th:href="@{/orders}">Đơn hàng của tôi</a></li>
                         <li sec:authorize="!isAuthenticated()"><a th:href="@{/login}">Đăng nhập</a></li>
                         <li sec:authorize="!isAuthenticated()"><a th:href="@{/register}">Đăng ký thành viên</a></li>
                     </ul>

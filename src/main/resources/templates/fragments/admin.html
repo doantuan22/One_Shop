@@ -51,6 +51,8 @@
                     <div class="text-secondary small" style="font-size: 0.72rem;">Tài khoản quản trị</div>
                     <div class="fw-bold text-dark text-truncate" sec:authentication="name">admin</div>
                 </li>
+                <li><a class="dropdown-item" th:href="@{/account}">Thông tin cá nhân</a></li>
+                <li class="d-md-none"><a class="dropdown-item" th:href="@{/}">Trang bán hàng</a></li>
                 <li>
                     <form th:action="@{/logout}" method="post" class="m-0">
                         <button type="submit" class="dropdown-item d-flex align-items-center gap-2 text-danger">
