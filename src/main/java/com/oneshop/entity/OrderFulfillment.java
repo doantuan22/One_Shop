@@ -46,6 +46,10 @@ public class OrderFulfillment extends TimestampedEntity {
     private FulfillmentType fulfillmentType = FulfillmentType.DELIVERY;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "delivery_mode", nullable = false, length = 20)
+    private DeliveryMode deliveryMode = DeliveryMode.STANDARD;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 30)
     private OrderFulfillmentStatus status = OrderFulfillmentStatus.CONFIRMED;
 
@@ -123,6 +127,14 @@ public class OrderFulfillment extends TimestampedEntity {
 
     public void setFulfillmentType(FulfillmentType fulfillmentType) {
         this.fulfillmentType = fulfillmentType;
+    }
+
+    public DeliveryMode getDeliveryMode() {
+        return deliveryMode;
+    }
+
+    public void setDeliveryMode(DeliveryMode deliveryMode) {
+        this.deliveryMode = deliveryMode;
     }
 
     public OrderFulfillmentStatus getStatus() {
