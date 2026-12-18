@@ -11,6 +11,7 @@ import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,6 +30,7 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.List;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -181,6 +183,28 @@ class OrderNotificationListenerTest {
         });
 
         verify(javaMailSender, times(1)).send(any(MimeMessage.class));
+    }
+
+    @Test
+    void fulfillmentMilestoneTextIsDistinctlyPartial() {
+        ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+        OrderNotificationPublisher direct = new OrderNotificationPublisher(events, true);
+        Order order = order(48L, "khach@example.com", "Khách Hàng");
+
+        direct.publishFulfillmentStatus(order, OrderFulfillmentStatus.SHIPPING);
+        direct.publishFulfillmentStatus(order, OrderFulfillmentStatus.COMPLETED);
+        direct.publishFulfillmentStatus(order, OrderFulfillmentStatus.READY_FOR_PICKUP);
+
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(events, times(3)).publishEvent(captor.capture());
+        List<OrderNotificationEvent> sent = captor.getAllValues().stream()
+                .map(OrderNotificationEvent.class::cast).toList();
+        assertThat(sent).extracting(OrderNotificationEvent::kind)
+                .containsOnly(OrderNotificationEvent.Kind.FULFILLMENT);
+        assertThat(sent).extracting(OrderNotificationEvent::text).containsExactly(
+                "Một phần đơn hàng #48 đang được giao đến quý khách.",
+                "Một phần đơn hàng #48 đã hoàn thành.",
+                "Một phần đơn hàng #48 sẵn sàng để nhận tại cửa hàng.");
     }
 
     static final class NoopTransactionManager extends AbstractPlatformTransactionManager {

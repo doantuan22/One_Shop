@@ -110,12 +110,26 @@ public class DeliveryTransitionService {
         f.setStatus(targetStatus);
         fulfillments.saveAndFlush(f);
         histories.save(entry);
-        settleOrderAfterStep(order, actor, "Tổng hợp từ phần giao #" + f.getId() + ": " + historyNote);
+        OrderStatus orderTarget = settleOrderAfterStep(order, actor,
+                "Tổng hợp từ phần giao #" + f.getId() + ": " + historyNote);
         if (notifications != null && (targetStatus == OrderFulfillmentStatus.READY_FOR_PICKUP
                 || targetStatus == OrderFulfillmentStatus.SHIPPING
-                || targetStatus == OrderFulfillmentStatus.COMPLETED)) {
+                || targetStatus == OrderFulfillmentStatus.COMPLETED)
+                && !coveredByOrderStatus(targetStatus, orderTarget)) {
             notifications.publishFulfillmentStatus(order, targetStatus);
         }
+    }
+
+    /** The order-level event published for this same step already tells the customer about this change. */
+    private static boolean coveredByOrderStatus(OrderFulfillmentStatus fulfillmentStatus, OrderStatus orderStatus) {
+        if (orderStatus == null) {
+            return false;
+        }
+        return switch (fulfillmentStatus) {
+            case SHIPPING -> orderStatus == OrderStatus.SHIPPING;
+            case COMPLETED -> orderStatus == OrderStatus.COMPLETED || orderStatus == OrderStatus.PARTIALLY_COMPLETED;
+            default -> false;
+        };
     }
 
     /** The payment gate: the Order decides whether any of its Fulfillments may move (DEC-15, DEC-17, DEC-21). */
@@ -148,19 +162,19 @@ public class DeliveryTransitionService {
         }
     }
 
-    void settleOrderAfterStep(Order order, User actor, String note) {
+    OrderStatus settleOrderAfterStep(Order order, User actor, String note) {
         if (order.getOrderStatus() == OrderStatus.NEEDS_ATTENTION) {
             OrderStatus target = OrderStatusAggregator.derive(
                     fulfillments.findStatusesByOrderId(order.getId()),
                     order.getPaymentStatus() == OrderPaymentStatus.PAID);
             if (target == null || target == OrderStatus.NEEDS_ATTENTION) {
                 statusWriter.audit(order, actor, note);
-            } else {
-                statusWriter.writeResolved(order, target, actor, note);
+                return null;
             }
-            return;
+            statusWriter.writeResolved(order, target, actor, note);
+            return target;
         }
-        aggregator.recompute(order, actor, note);
+        return aggregator.recompute(order, actor, note);
     }
 
     String blockedCode(Order order) {
