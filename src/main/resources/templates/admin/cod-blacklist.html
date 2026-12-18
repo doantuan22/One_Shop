@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title>Chặn COD</title>
+</head>
+<body>
+<div class="os-page-header mb-4">
+    <div>
+        <h1 class="h3 mb-1">Danh sách chặn COD</h1>
+        <p class="os-muted-text mb-0">Chặn thanh toán khi nhận hàng (COD) theo số điện thoại, địa chỉ nhận hàng (băm SHA-256 chuẩn hóa), hoặc cặp SĐT + địa chỉ. Khách hàng vẫn có thể chọn thanh toán trực tuyến.</p>
+    </div>
+</div>
+
+<div class="alert alert-success" th:if="${param.success != null}" th:switch="${param.success[0]}">
+    <span th:case="'created'">Đã thêm mục chặn COD vào danh sách đen.</span>
+    <span th:case="'deleted'">Đã gỡ mục chặn COD khỏi danh sách đen.</span>
+    <span th:case="*">Đã cập nhật danh sách chặn COD.</span>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-12 col-lg-7">
+        <section class="card shadow-sm h-100">
+            <div class="card-header bg-white fw-semibold">Thêm từ SĐT / địa chỉ</div>
+            <div class="card-body">
+                <form th:object="${form}" th:action="@{/admin/cod-blacklist}" method="post" id="cod-blacklist-manual-form" novalidate>
+                    <div class="alert alert-danger" th:if="${#fields.hasAnyErrors()}">
+                        <ul class="mb-0">
+                            <li th:each="e : ${#fields.allErrors()}" th:text="${e}">Lỗi</li>
+                        </ul>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <label class="form-label" for="blacklist-phone">Số điện thoại</label>
+                            <input id="blacklist-phone" type="text" class="form-control" th:field="*{phone}" maxlength="20"
+                                   placeholder="0912345678 hoặc +84...">
+                            <div class="form-text">Tự chuẩn hóa +84 và bỏ khoảng trắng.</div>
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label" for="blacklist-address">Địa chỉ nhận hàng</label>
+                            <input id="blacklist-address" type="text" class="form-control" th:field="*{address}" maxlength="500"
+                                   placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành">
+                            <div class="form-text">Tự chuẩn hóa dấu, khoảng trắng và lưu dưới dạng SHA-256.</div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="blacklist-reason">Lý do chặn <span class="text-danger">*</span></label>
+                            <input id="blacklist-reason" type="text" class="form-control" th:field="*{reason}" maxlength="500" required
+                                   placeholder="Ví dụ: Bom hàng nhiều lần, địa chỉ ảo">
+                        </div>
+                        <div class="col-12">
+                            <button type="submit" class="btn btn-primary">Thêm vào danh sách chặn</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </div>
+
+    <div class="col-12 col-lg-5">
+        <section class="card shadow-sm h-100">
+            <div class="card-header bg-white fw-semibold">Thêm nhanh từ đơn hàng</div>
+            <div class="card-body">
+                <form th:object="${orderForm}" th:action="@{/admin/cod-blacklist/from-order}" method="post" id="cod-blacklist-order-form" novalidate>
+                    <div class="alert alert-danger" th:if="${#fields.hasAnyErrors()}">
+                        <ul class="mb-0">
+                            <li th:each="e : ${#fields.allErrors()}" th:text="${e}">Lỗi</li>
+                        </ul>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <label class="form-label" for="blacklist-order-id">Mã đơn hàng <span class="text-danger">*</span></label>
+                            <input id="blacklist-order-id" type="number" min="1" class="form-control" th:field="*{orderId}" required
+                                   placeholder="Ví dụ: 1024">
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="blacklist-order-scope">Phạm vi chặn</label>
+                            <select id="blacklist-order-scope" class="form-select" th:field="*{scope}">
+                                <option value="BOTH">SĐT + Địa chỉ (mặc định)</option>
+                                <option value="PHONE">Chỉ SĐT người nhận</option>
+                                <option value="ADDRESS">Chỉ địa chỉ giao hàng</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="blacklist-order-reason">Lý do chặn <span class="text-danger">*</span></label>
+                            <input id="blacklist-order-reason" type="text" class="form-control" th:field="*{reason}" maxlength="500" required
+                                   placeholder="Ví dụ: Từ chối nhận hàng đơn #1024">
+                        </div>
+                        <div class="col-12">
+                            <button type="submit" class="btn btn-outline-primary">Chặn theo đơn hàng</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </div>
+</div>
+
+<form method="get" th:action="@{/admin/cod-blacklist}" class="os-filter card mb-4" id="cod-blacklist-filter" role="search">
+    <div class="card-body">
+        <div class="os-filter-grid">
+            <div class="os-filter-field">
+                <label class="form-label" for="blacklist-q">Tìm kiếm</label>
+                <input id="blacklist-q" name="q" type="search" class="form-control form-control-sm" th:value="${q}"
+                       maxlength="100" placeholder="Số điện thoại, mã băm SHA-256 hoặc lý do">
+            </div>
+            <div class="os-filter-field d-flex align-items-end gap-2 pb-1">
+                <button type="submit" class="btn btn-primary btn-sm flex-shrink-0">Áp dụng</button>
+                <a class="btn btn-outline-secondary btn-sm flex-shrink-0" th:href="@{/admin/cod-blacklist}">Xóa lọc</a>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div class="card shadow-sm">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle os-table mb-0" id="cod-blacklist-table">
+            <thead class="table-light">
+            <tr>
+                <th scope="col">Phạm vi</th>
+                <th scope="col">Số điện thoại</th>
+                <th scope="col">Mã băm địa chỉ (SHA-256)</th>
+                <th scope="col">Lý do</th>
+                <th scope="col">Người tạo</th>
+                <th scope="col">Ngày tạo</th>
+                <th scope="col" class="os-col-actions text-end">Thao tác</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="e : ${entries.content}" th:attr="data-blacklist-id=${e.id}">
+                <td>
+                    <span class="badge os-soft"
+                          th:classappend="${e.phone != null and e.addressHash != null} ? 'os-soft-danger' : (${e.phone != null} ? 'os-soft-warning' : 'os-soft-info')"
+                          th:text="${e.scopeLabel()}">Chỉ SĐT</span>
+                </td>
+                <td>
+                    <span class="fw-semibold font-monospace" th:if="${e.phone != null}" th:text="${e.phone}">0912345678</span>
+                    <span class="text-secondary" th:if="${e.phone == null}">—</span>
+                </td>
+                <td>
+                    <code class="small text-break" th:if="${e.addressHash != null}" th:text="${e.addressHash}">hash</code>
+                    <span class="text-secondary" th:if="${e.addressHash == null}">—</span>
+                </td>
+                <td th:text="${e.reason}">Lý do</td>
+                <td>
+                    <span class="os-cell-main" th:text="${e.createdByName != null ? e.createdByName : 'Admin'}">Admin</span>
+                    <span class="os-cell-sub" th:if="${e.createdByEmail != null}" th:text="${e.createdByEmail}">admin@example.com</span>
+                </td>
+                <td class="text-nowrap small" th:text="${e.createdAt != null ? #temporals.format(e.createdAt, 'dd/MM/yyyy HH:mm') : '—'}">18/12/2026 10:00</td>
+                <td class="os-col-actions text-end">
+                    <form method="post" th:action="@{/admin/cod-blacklist/{id}/delete(id=${e.id})}" class="d-inline"
+                          onsubmit="return confirm('Gỡ mục chặn COD này?');">
+                        <input type="hidden" name="q" th:value="${q}">
+                        <input type="hidden" name="page" th:value="${entries.number}">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Gỡ chặn</button>
+                    </form>
+                </td>
+            </tr>
+            <tr th:if="${entries.empty}">
+                <td colspan="7" class="text-center text-secondary py-5">
+                    Chưa có mục chặn COD nào khớp bộ lọc.
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <nav class="os-pagination" th:if="${entries.totalPages > 1}" aria-label="Phân trang chặn COD">
+        <span class="os-page-info">
+            Trang <strong th:text="${entries.number + 1}">1</strong> /
+            <strong th:text="${entries.totalPages}">2</strong> ·
+            <span th:text="${entries.totalElements}">25</span> mục
+        </span>
+        <ul class="pagination mb-0">
+            <li class="page-item" th:classappend="${entries.first} ? 'disabled'">
+                <a class="page-link" th:href="@{/admin/cod-blacklist(page=${entries.number - 1}, q=${q})}">Trước</a>
+            </li>
+            <li class="page-item" th:classappend="${entries.last} ? 'disabled'">
+                <a class="page-link" th:href="@{/admin/cod-blacklist(page=${entries.number + 1}, q=${q})}">Sau</a>
+            </li>
+        </ul>
+    </nav>
+</div>
+</body>
+</html>
