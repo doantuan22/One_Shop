@@ -5,6 +5,7 @@ import com.oneshop.dto.response.FulfillmentHistoryResponse;
 import com.oneshop.dto.response.FulfillmentQueueItemResponse;
 import com.oneshop.dto.response.OrderItemResponse;
 import com.oneshop.entity.ActiveStatus;
+import com.oneshop.entity.DeliveryMode;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.Order;
 import com.oneshop.entity.OrderFulfillment;
@@ -161,7 +162,7 @@ public class StaffFulfillmentService {
         var words = com.oneshop.service.search.TextSearch.words(customer);
         if (!words.isEmpty()) {
             var matched = fulfillments.searchForStaff(storeIds, statuses, types,
-                            f.orderId() == null ? 0L : f.orderId(), from, to, "",
+                            f.orderId() == null ? 0L : f.orderId(), from, to, f.deliveryMode(), f.storeArea(), "",
                             org.springframework.data.domain.Pageable.unpaged())
                     .getContent().stream()
                     .filter(row -> com.oneshop.service.search.TextSearch.matchesAll(words, row.getOrder().getUser().getFullName(),
@@ -172,7 +173,7 @@ public class StaffFulfillmentService {
         }
         String pattern = likePattern(customer);
         Page<OrderFulfillment> rows = fulfillments.searchForStaff(storeIds, statuses, types,
-                f.orderId() == null ? 0L : f.orderId(), from, to,
+                f.orderId() == null ? 0L : f.orderId(), from, to, f.deliveryMode(), f.storeArea(),
                 pattern, com.oneshop.service.query.Paging.page(page, PAGE_SIZE));
         return toQueueItems(rows);
     }
@@ -597,7 +598,8 @@ public class StaffFulfillmentService {
                 order.getPaymentMethod(), order.getPaymentStatus(), order.getUser().getFullName(),
                 order.getReceiverName(), lines.size(), lines.stream().mapToInt(OrderItem::getQuantity).sum(),
                 f.getAssignedAt(), actions, blockedCode == null ? null : blockedMessage(blockedCode),
-                f.getDeliveryAttempts(), f.getMaxDeliveryAttempts());
+                f.getDeliveryAttempts(), f.getMaxDeliveryAttempts(),
+                f.getDeliveryMode() == null ? DeliveryMode.STANDARD : f.getDeliveryMode());
     }
 
     /** Open statuses, for counters and tests. */

@@ -1,7 +1,9 @@
 package com.oneshop.controller.client;
 
 import com.oneshop.dto.request.PlaceOrderRequest;
+import com.oneshop.dto.response.CheckoutPreviewResponse;
 import com.oneshop.dto.response.CheckoutResultResponse;
+import com.oneshop.entity.AddressCodes;
 import com.oneshop.entity.DeliveryMode;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.PaymentMethod;
@@ -68,12 +70,16 @@ public class CheckoutController {
                        @RequestParam(required = false) String districtCode,
                        @RequestParam(required = false) String wardCode,
                        @RequestParam(required = false) Boolean saveAddress,
+                       @RequestParam(name = "deliveryMode", required = false) DeliveryMode deliveryMode,
                        Principal principal, Model model, HttpServletResponse response) {
+        DeliveryMode effectiveMode = fulfillmentType == FulfillmentType.STORE_PICKUP
+                ? DeliveryMode.STANDARD : deliveryMode;
         PlaceOrderRequest edited = receiverName == null && receiverPhone == null && provinceCode == null ? null
                 : new PlaceOrderRequest(cartItemIds, fulfillmentType, paymentMethod, receiverName, receiverPhone,
-                shippingAddress, pickupStoreId, null, null, promotionCode, provinceCode, districtCode, wardCode, null, saveAddress);
+                shippingAddress, pickupStoreId, null, null, promotionCode, provinceCode, districtCode, wardCode, null,
+                saveAddress, effectiveMode);
         return checkoutPage(principal, model, response, cartItemIds, fulfillmentType, paymentMethod, pickupStoreId,
-                shippingAddress, promotionCode, edited, null, null);
+                shippingAddress, promotionCode, edited, effectiveMode, null, null);
     }
 
     /** Places the order. On any refusal nothing was created and the page says why, with a fresh preview. */
@@ -109,7 +115,7 @@ public class CheckoutController {
                 request == null ? null : request.paymentMethod(),
                 request == null ? null : request.pickupStoreId(),
                 request == null ? null : request.shippingAddress(), request == null ? null : request.promotionCode(),
-                request, error, code);
+                request, request == null ? null : request.deliveryMode(), error, code);
     }
 
     /** What a checkout created: its Order(s), and for each Order the Fulfillment of every supplying Store. */
@@ -127,12 +133,13 @@ public class CheckoutController {
     private String checkoutPage(Principal principal, Model model, HttpServletResponse response,
                                 List<Long> cartItemIds, FulfillmentType fulfillmentType, PaymentMethod paymentMethod,
                                 Long pickupStoreId, String shippingAddress, String promotionCode,
-                                PlaceOrderRequest submitted, String error, String errorCode) {
+                                PlaceOrderRequest submitted, DeliveryMode deliveryMode, String error, String errorCode) {
         try {
-            var preview = checkoutService.preview(principal.getName(), cartItemIds, fulfillmentType, paymentMethod,
-                    pickupStoreId, shippingAddress, promotionCode,
-                    submitted == null ? null : submitted.codes(),
-                    submitted == null ? DeliveryMode.STANDARD : submitted.deliveryMode(),
+            AddressCodes codes = submitted == null ? null : submitted.codes();
+            DeliveryMode mode = deliveryMode == DeliveryMode.EXPRESS_2H && fulfillmentType != FulfillmentType.STORE_PICKUP
+                    ? DeliveryMode.EXPRESS_2H : DeliveryMode.STANDARD;
+            CheckoutPreviewResponse preview = checkoutService.preview(principal.getName(), cartItemIds,
+                    fulfillmentType, paymentMethod, pickupStoreId, shippingAddress, promotionCode, codes, mode,
                     submitted == null ? null : submitted.receiverPhone());
             model.addAttribute("preview", preview);
             model.addAttribute("provinces", catalogue.provinces());

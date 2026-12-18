@@ -71,4 +71,12 @@ class CheckoutTemplateContractTest {
         assertThat(checkout).contains("id=\"receiverPhone\" name=\"receiverPhone\" class=\"form-control-pro os-refresh\"");
         assertThat(checkout).contains("var otpCsrf = el(\"cod-otp-csrf\")");
     }
+
+    @Test
+    void expressOptionShowsWhenAvailableWithFeeEtaAndDeliveryModeHiddenField() throws Exception {
+        String checkout = Files.readString(CHECKOUT_TEMPLATE, StandardCharsets.UTF_8);
+
+        assertThat(checkout).contains("name=\"deliveryMode\"", "id=\"express-delivery-options\"",
+                "value=\"EXPRESS_2H\"", "preview.expressAvailable", "preview.expressFee", "preview.expressEta");
+    }
 }

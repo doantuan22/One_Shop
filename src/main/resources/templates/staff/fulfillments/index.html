@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <title th:text="${fixedType == null} ? 'Đơn cần xử lý của chi nhánh' : 'Đơn cần xử lý · ' + (${fixedType.name() == 'STORE_PICKUP'} ? 'Nhận tại cửa hàng' : 'Giao tận nơi')">Đơn cần xử lý của chi nhánh</title>
+    <title th:text="${fixedType == null} ? 'Đơn cần xử lý của chi nhánh' : 'Đơn cần xử lý · ' + (${fixedType.name() == 'STORE_PICKUP'} ? 'Nhận tại cửa hàng' : (${fixedExpress == true} ? 'Giao nhanh 2H' : 'Giao tận nơi'))">Đơn cần xử lý của chi nhánh</title>
 </head>
 <body>
 <div class="os-staff-fulfillments">
-    <div th:replace="~{fragments/components :: pageHeader(${fixedType == null ? (basePath == '/staff/orders' ? 'Đơn hàng của chi nhánh' : 'Đơn cần xử lý của chi nhánh') : (fixedType.name() == 'STORE_PICKUP' ? 'Đơn cần xử lý · nhận tại cửa hàng' : 'Đơn cần xử lý · giao tận nơi')}, (${fixedType == null and basePath == '/staff/orders'} ? 'Các phần giao thuộc chi nhánh được phân công. Mở một dòng để xem chi tiết đơn và xử lý bước tiếp theo.' : 'Mỗi dòng là phần hàng chi nhánh của bạn phải chuẩn bị. Đơn nhiều chi nhánh được tách thành từng phần, mỗi chi nhánh chỉ thấy và xử lý phần của mình.'))}"></div>
+    <div th:replace="~{fragments/components :: pageHeader(${fixedType == null ? (basePath == '/staff/orders' ? 'Đơn hàng của chi nhánh' : 'Đơn cần xử lý của chi nhánh') : (fixedType.name() == 'STORE_PICKUP' ? 'Đơn cần xử lý · nhận tại cửa hàng' : (fixedExpress == true ? 'Đơn cần xử lý · giao nhanh 2H' : 'Đơn cần xử lý · giao tận nơi'))}, (${fixedType == null and basePath == '/staff/orders'} ? 'Các phần giao thuộc chi nhánh được phân công. Mở một dòng để xem chi tiết đơn và xử lý bước tiếp theo.' : 'Mỗi dòng là phần hàng chi nhánh của bạn phải chuẩn bị. Đơn nhiều chi nhánh được tách thành từng phần, mỗi chi nhánh chỉ thấy và xử lý phần của mình.'))}"></div>
 
     <form method="get" th:action="@{${basePath}}" id="fulfillment-filter" class="os-filter card mb-4"
           th:classappend="${fixedType == null} ? '' : 'os-filter--fixed'">
@@ -38,7 +38,8 @@
                     <label class="form-label" for="f-type">Hình thức</label>
                     <select class="form-select form-select-sm" id="f-type" name="type">
                         <option value="">Tất cả</option>
-                        <option value="DELIVERY" th:selected="${filter.type != null and filter.type.name() == 'DELIVERY'}">Giao tận nơi</option>
+                        <option value="DELIVERY" th:selected="${filter.type != null and filter.type.name() == 'DELIVERY'}"
+                                th:text="${storeArea == true} ? 'Giao nhanh 2H' : 'Giao tận nơi'">Giao tận nơi</option>
                         <option value="STORE_PICKUP" th:selected="${filter.type != null and filter.type.name() == 'STORE_PICKUP'}">Nhận tại cửa hàng</option>
                     </select>
                 </div>

@@ -9,6 +9,7 @@ import com.oneshop.dto.response.CheckoutPreviewResponse;
 import com.oneshop.dto.response.CheckoutResultResponse;
 import com.oneshop.dto.response.PickupStoreOption;
 import com.oneshop.entity.CheckoutStatus;
+import com.oneshop.entity.DeliveryMode;
 import com.oneshop.entity.FulfillmentType;
 import com.oneshop.entity.PaymentMethod;
 import com.oneshop.entity.Role;
@@ -344,5 +345,65 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
         assertThat(post("/checkout", FORM, delivery(), "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).statusCode()).isEqualTo(403);
 
         verify(checkoutService, never()).placeOrder(any(), any(PlaceOrderRequest.class));
+    }
+
+    @Test
+    void expressOptionRendersWhenAvailableAndRePreviewsSelectedExpressMode() throws Exception {
+        CheckoutPreviewResponse base = preview(FulfillmentType.DELIVERY, PaymentMethod.ONLINE, true, true);
+        CheckoutPreviewResponse withExpressAvailable = new CheckoutPreviewResponse(
+                base.selection(), base.receiverName(), base.receiverPhone(), base.shippingAddress(),
+                base.fulfillmentType(), base.paymentMethod(), base.pickupStoreId(), base.onlineEnabled(),
+                base.deliveryAvailable(), base.deliveryBlockedReason(), base.pickupStores(), base.plan(),
+                base.planProblem(), base.shippingFeePerOrder(), base.orderCount(), base.grandTotal(),
+                base.paymentTimeoutMinutes(), null, null, List.of(), BigDecimal.ZERO, null, null,
+                java.util.Map.of(), null, null, DeliveryMode.STANDARD,
+                true, new BigDecimal("45000"), "Giao trong vòng 2 giờ");
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
+                .thenReturn(withExpressAvailable);
+
+        String standardHtml = get("/checkout?cartItemIds=11&cartItemIds=12",
+                "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).body();
+        assertThat(standardHtml).contains("id=\"express-delivery-options\"", "value=\"EXPRESS_2H\"",
+                "45.000", "Giao trong vòng 2 giờ", "name=\"deliveryMode\" value=\"STANDARD\"");
+
+        CheckoutPreviewResponse expressSelected = new CheckoutPreviewResponse(
+                base.selection(), base.receiverName(), base.receiverPhone(), base.shippingAddress(),
+                base.fulfillmentType(), base.paymentMethod(), base.pickupStoreId(), base.onlineEnabled(),
+                base.deliveryAvailable(), base.deliveryBlockedReason(), base.pickupStores(), base.plan(),
+                base.planProblem(), new BigDecimal("45000"), 1, new BigDecimal("398000"),
+                base.paymentTimeoutMinutes(), null, null, List.of(), BigDecimal.ZERO, null, null,
+                java.util.Map.of(), null, null, DeliveryMode.EXPRESS_2H,
+                true, new BigDecimal("45000"), "Giao trong vòng 2 giờ");
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), eq(DeliveryMode.EXPRESS_2H)))
+                .thenReturn(expressSelected);
+
+        String expressHtml = get("/checkout?cartItemIds=11&cartItemIds=12&fulfillmentType=DELIVERY&deliveryMode=EXPRESS_2H",
+                "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).body();
+        assertThat(expressHtml).contains("name=\"deliveryMode\" value=\"EXPRESS_2H\"", "398.000",
+                "id=\"summary-delivery-mode\"", "Giao nhanh 2H");
+        verify(checkoutService).preview(CUSTOMER, List.of(11L, 12L), FulfillmentType.DELIVERY, null, null, null, null,
+                null, DeliveryMode.EXPRESS_2H);
+
+        when(checkoutService.placeOrder(eq(CUSTOMER), any(PlaceOrderRequest.class)))
+                .thenThrow(new CheckoutConflictException(CheckoutConflictException.CODE_PLAN_CHANGED,
+                        "Nguồn hàng của đơn đã thay đổi."));
+        HttpResponse<String> conflict = postAs(cookieOf(CUSTOMER, RoleName.CUSTOMER),
+                delivery() + "&deliveryMode=EXPRESS_2H");
+        assertThat(conflict.statusCode()).isEqualTo(400);
+        assertThat(conflict.body()).contains("name=\"deliveryMode\" value=\"EXPRESS_2H\"");
+        ArgumentCaptor<PlaceOrderRequest> captor = ArgumentCaptor.forClass(PlaceOrderRequest.class);
+        verify(checkoutService).placeOrder(eq(CUSTOMER), captor.capture());
+        assertThat(captor.getValue().deliveryMode()).isEqualTo(DeliveryMode.EXPRESS_2H);
+    }
+
+    @Test
+    void expressOptionIsHiddenWhenUnavailable() throws Exception {
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any()))
+                .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true));
+
+        String html = get("/checkout?cartItemIds=11&cartItemIds=12",
+                "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).body();
+        assertThat(html).contains("name=\"deliveryMode\" value=\"STANDARD\"")
+                .doesNotContain("id=\"express-delivery-options\"", "value=\"EXPRESS_2H\"");
     }
 }
