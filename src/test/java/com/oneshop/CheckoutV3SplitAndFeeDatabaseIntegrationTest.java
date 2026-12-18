@@ -317,14 +317,17 @@ class CheckoutV3SplitAndFeeDatabaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("Deterministic warehouse tie-break: largest available stock wins, then smallest storeId")
+    @DisplayName("Region-matched warehouse wins deterministically; still 1 Order, 1 Fulfillment")
     void f09_planIsDeterministic() {
         setWarehouseStock(WHIP, 5);
         long whNorthId = addTempWarehouse("WH-NORTH", "NORTH", WHIP, 20);
         Map<String, Long> lines = cart(ALICE, WHIP, 3);
+        String haNoiAddress = "12 Tràng Tiền, Phường Tràng Tiền, Quận Hoàn Kiếm, Hà Nội";
 
-        CheckoutPreviewResponse first = preview(ALICE, lines.values(), FulfillmentType.DELIVERY, PaymentMethod.ONLINE, null);
-        CheckoutPreviewResponse second = preview(ALICE, lines.values(), FulfillmentType.DELIVERY, PaymentMethod.ONLINE, null);
+        CheckoutPreviewResponse first = checkoutService.preview(ALICE, lines.values(), FulfillmentType.DELIVERY,
+                PaymentMethod.ONLINE, null, haNoiAddress, null);
+        CheckoutPreviewResponse second = checkoutService.preview(ALICE, lines.values(), FulfillmentType.DELIVERY,
+                PaymentMethod.ONLINE, null, haNoiAddress, null);
 
         assertThat(second.plan().signature()).isEqualTo(first.plan().signature());
         assertThat(first.plan().parts()).hasSize(1);

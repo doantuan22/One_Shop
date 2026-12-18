@@ -7,6 +7,6 @@ import com.oneshop.entity.StoreType;
  * (never attaches Store or StoreProduct entities into the JPA persistence context before PESSIMISTIC_WRITE).
  */
 public record CheckoutOfferRow(Long storeProductId, Long storeId, StoreType storeType,
-                               boolean deliveryEnabled, boolean pickupEnabled,
+                               boolean deliveryEnabled, boolean pickupEnabled, String shippingRegion,
                                Long productId, int availableQuantity) {
 }

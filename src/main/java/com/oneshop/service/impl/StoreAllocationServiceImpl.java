@@ -9,6 +9,7 @@ import com.oneshop.entity.VisibilityStatus;
 import com.oneshop.repository.CheckoutOfferRow;
 import com.oneshop.repository.StoreProductRepository;
 import com.oneshop.service.StoreAllocationService;
+import com.oneshop.service.allocation.AddressCatalogue;
 import com.oneshop.service.allocation.AllocationDemand;
 import com.oneshop.service.allocation.AllocationEngine;
 import com.oneshop.service.allocation.AllocationFailure;
@@ -32,11 +33,13 @@ public class StoreAllocationServiceImpl implements StoreAllocationService {
 
     private final StoreProductRepository storeProductRepository;
     private final DeliveryServiceAreaPolicy areaPolicy;
+    private final AddressCatalogue addressCatalogue;
 
     public StoreAllocationServiceImpl(StoreProductRepository storeProductRepository,
-                                      DeliveryServiceAreaPolicy areaPolicy) {
+                                      DeliveryServiceAreaPolicy areaPolicy, AddressCatalogue addressCatalogue) {
         this.storeProductRepository = storeProductRepository;
         this.areaPolicy = areaPolicy;
+        this.addressCatalogue = addressCatalogue;
     }
 
     @Override
@@ -48,7 +51,8 @@ public class StoreAllocationServiceImpl implements StoreAllocationService {
             return AllocationResult.failure(AllocationFailure.NO_DEMAND, List.of());
         }
         List<StoreProduct> candidates = storeProductRepository.findCheckoutCandidatesByProductIds(productIds);
-        return allocateFromEntities(demands, candidates, type, pickupStoreId, shippingAddress);
+        return allocateFromEntities(demands, candidates, type, pickupStoreId, shippingAddress,
+                addressCatalogue.regionFromAddress(shippingAddress));
     }
 
     @Override
@@ -65,7 +69,7 @@ public class StoreAllocationServiceImpl implements StoreAllocationService {
                 .filter(store -> store.isRetailStore() && store.isPickupEnabled())
                 .sorted(Comparator.comparing(Store::getName).thenComparing(Store::getId))
                 .filter(store -> allocateFromEntities(
-                        demands, candidates, FulfillmentType.STORE_PICKUP, store.getId(), null).success())
+                        demands, candidates, FulfillmentType.STORE_PICKUP, store.getId(), null, null).success())
                 .toList();
     }
 
@@ -79,7 +83,10 @@ public class StoreAllocationServiceImpl implements StoreAllocationService {
         }
         // Step 1: pick ONE source using scalar projection only (no entities cached before lock).
         List<CheckoutOfferRow> rows = storeProductRepository.findCheckoutOfferRowsByProductIds(productIds);
-        AllocationResult initial = allocateFromRows(demands, rows, type, pickupStoreId, shippingAddress);
+        String destinationRegion = type == FulfillmentType.STORE_PICKUP ? null
+                : addressCatalogue.regionFromAddress(shippingAddress);
+        AllocationResult initial = allocateFromRows(demands, rows, type, pickupStoreId, shippingAddress,
+                destinationRegion);
         if (!initial.success()) {
             return new LockedAllocation(initial, Map.of());
         }
@@ -97,29 +104,47 @@ public class StoreAllocationServiceImpl implements StoreAllocationService {
                         && sp.getProduct().getBrand().getStatus() == VisibilityStatus.ACTIVE)
                 .toList();
         return new LockedAllocation(
-                allocateFromEntities(demands, stillSellable, type, pickupStoreId, shippingAddress), locked);
+                allocateFromEntities(demands, stillSellable, type, pickupStoreId, shippingAddress, destinationRegion),
+                locked);
     }
 
     private AllocationResult allocateFromRows(Collection<AllocationDemand> demands, List<CheckoutOfferRow> rows,
-                                              FulfillmentType type, Long pickupStoreId, String shippingAddress) {
+                                              FulfillmentType type, Long pickupStoreId, String shippingAddress,
+                                              String destinationRegion) {
         List<StockOffer> offers = rows.stream()
                 .filter(row -> servesFulfillment(row.storeType(), row.deliveryEnabled(), row.pickupEnabled(),
                         true, type, shippingAddress))
                 .map(row -> new StockOffer(row.storeProductId(), row.storeId(), row.productId(),
-                        row.availableQuantity()))
+                        row.availableQuantity(), regionRank(row.shippingRegion(), destinationRegion, type)))
                 .toList();
         return runAllocation(demands, offers, type, pickupStoreId);
     }
 
     private AllocationResult allocateFromEntities(Collection<AllocationDemand> demands, List<StoreProduct> candidates,
-                                                  FulfillmentType type, Long pickupStoreId, String shippingAddress) {
+                                                  FulfillmentType type, Long pickupStoreId, String shippingAddress,
+                                                  String destinationRegion) {
         List<StockOffer> offers = candidates.stream()
                 .filter(sp -> servesFulfillment(sp.getStore().getStoreType(), sp.getStore().isDeliveryEnabled(),
                         sp.getStore().isPickupEnabled(), sp.getStore().isActive(), type, shippingAddress))
                 .map(sp -> new StockOffer(sp.getId(), sp.getStore().getId(), sp.getProduct().getId(),
-                        sp.getAvailableQuantity()))
+                        sp.getAvailableQuantity(),
+                        regionRank(sp.getStore().getShippingRegion(), destinationRegion, type)))
                 .toList();
         return runAllocation(demands, offers, type, pickupStoreId);
+    }
+
+    /**
+     * DELIVERY prefers the warehouse in the destination region, then walks SOUTH &lt;-&gt; CENTRAL &lt;-&gt; NORTH.
+     * Pickup has no region preference; a warehouse without a known region is the last resort.
+     */
+    private static int regionRank(String storeRegion, String destinationRegion, FulfillmentType type) {
+        if (type == FulfillmentType.STORE_PICKUP) return 0;
+        List<String> order = List.of("SOUTH", "CENTRAL", "NORTH");
+        if (storeRegion == null || destinationRegion == null) return order.size();
+        int destination = order.indexOf(destinationRegion);
+        int source = order.indexOf(storeRegion);
+        if (destination < 0) return 0;
+        return source < 0 ? order.size() : Math.abs(source - destination);
     }
 
     private static AllocationResult runAllocation(Collection<AllocationDemand> demands, List<StockOffer> offers,

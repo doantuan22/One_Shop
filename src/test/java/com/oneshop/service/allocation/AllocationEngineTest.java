@@ -29,6 +29,10 @@ class AllocationEngineTest {
         return new StockOffer(spId++, store, product, available);
     }
 
+    private static StockOffer rankedOffer(long store, long product, int available, int rank) {
+        return new StockOffer(spId++, store, product, available, rank);
+    }
+
     private static AllocationDemand want(long product, int quantity) {
         return new AllocationDemand(product, quantity);
     }
@@ -71,6 +75,17 @@ class AllocationEngineTest {
         AllocationResult reversed = AllocationEngine.allocate(demand, offers);
         assertThat(byStore(forward)).containsOnlyKeys(2L);
         assertThat(reversed.signature()).isEqualTo(forward.signature());
+    }
+
+    @Test
+    @DisplayName("Region rank beats stock size; equal-rank sources keep the largest-stock tie-break")
+    void regionRankDecidesBeforeStock() {
+        List<AllocationDemand> demand = List.of(want(A, 1));
+        AllocationResult result = AllocationEngine.allocate(demand, List.of(
+                rankedOffer(1, A, 100, 2), rankedOffer(2, A, 5, 0), rankedOffer(3, A, 80, 1)));
+
+        assertThat(byStore(result)).containsOnlyKeys(2L);
+        assertThat(result.singleStore()).isTrue();
     }
 
     @Test
