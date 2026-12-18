@@ -37,7 +37,7 @@ INSERT INTO roles (role_id, name, description) VALUES
  (4, 'WAREHOUSE_MANAGER', 'Quản lý kho tổng'),
  (5, 'WAREHOUSE_STAFF',   'Nhân viên kho tổng'),
  (6, 'STORE_MANAGER',     'Quản lý chi nhánh cửa hàng'),
- (7, 'CS_AGENT',          'Chăm sóc khách hàng (dự kiến P2, chưa kích hoạt)');
+ (7, 'CS_AGENT',          'Chăm sóc khách hàng');
 
 /* ============================================================================
    2. users (Mat khau mac dinh cho tat ca tai khoan: OneShop@123)

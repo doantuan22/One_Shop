@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS image_cleanup_tasks (
 
 /* ============================================================================
    1. roles  - CUSTOMER / ADMIN / WAREHOUSE_MANAGER / WAREHOUSE_STAFF / STORE_MANAGER / STORE_STAFF / CS_AGENT
-   (CS_AGENT is reserved for P2 and stays inactive; the old STAFF role migrated to STORE_STAFF.)
+   (CS_AGENT works chain-wide; the old STAFF role migrated to STORE_STAFF.)
    ========================================================================== */
 CREATE TABLE IF NOT EXISTS roles (
     role_id     BIGINT       NOT NULL AUTO_INCREMENT,

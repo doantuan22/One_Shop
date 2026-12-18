@@ -65,6 +65,9 @@ public class AuthController {
         if (auth.roles().contains("ROLE_ADMIN")) {
             return "/admin";
         }
+        if (auth.roles().contains("ROLE_CS_AGENT")) {
+            return "/cs";
+        }
         if (auth.roles().contains("ROLE_WAREHOUSE_MANAGER") || auth.roles().contains("ROLE_WAREHOUSE_STAFF")) {
             return "/warehouse";
         }

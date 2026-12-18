@@ -44,6 +44,10 @@ public class SiteMeshConfig {
             builder.setIncludeErrorPages(true);
             builder.setDecoratorPrefix("")
                     .addDecoratorPath("/*", CLIENT_DECORATOR_PATH)
+                    // CS uses the shared account navbar, without staff or admin controls.
+                    .addDecoratorPath("/cs", CLIENT_DECORATOR_PATH)
+                    .addDecoratorPath("/cs/*", CLIENT_DECORATOR_PATH)
+                    .addDecoratorPath("/cs/**", CLIENT_DECORATOR_PATH)
                     .addDecoratorPath("/staff", STAFF_DECORATOR_PATH)
                     .addDecoratorPath("/staff/*", STAFF_DECORATOR_PATH)
                     .addDecoratorPath("/staff/**", STAFF_DECORATOR_PATH)

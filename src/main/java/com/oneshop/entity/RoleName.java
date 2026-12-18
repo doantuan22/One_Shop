@@ -8,7 +8,7 @@ import java.util.Optional;
  * Values of {@code roles.name}. Spring Security authorities add the {@code ROLE_} prefix.
  *
  * <p>P0 role restructure: the old {@code STAFF} role was migrated to {@code STORE_STAFF}. Warehouse roles work in
- * {@code /warehouse/**}, store roles in {@code /store/**}; {@code CS_AGENT} is reserved for P2 and stays inactive.
+ * {@code /warehouse/**}, store roles in {@code /store/**}; {@code CS_AGENT} works chain-wide in {@code /cs/**}.
  */
 public enum RoleName {
     CUSTOMER(false),
@@ -17,7 +17,6 @@ public enum RoleName {
     WAREHOUSE_STAFF(true),
     STORE_MANAGER(true),
     STORE_STAFF(true),
-    /** Reserved for P2; the role row exists but no account may hold it yet. */
     CS_AGENT(false);
 
     public static final String WAREHOUSE_STORE_TYPE = "WAREHOUSE";
@@ -71,8 +70,8 @@ public enum RoleName {
         return fromAuthority(authority).map(RoleName::isStaff).orElse(false);
     }
 
-    /** Roles an Admin may put on an account; CS_AGENT stays reserved/inactive until P2. */
+    /** Roles an Admin may put on an account. */
     public static List<RoleName> selectable() {
-        return Arrays.stream(values()).filter(role -> role != CS_AGENT).toList();
+        return List.of(values());
     }
 }

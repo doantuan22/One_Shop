@@ -643,6 +643,7 @@
                                 <div class="mt-1">
                                     <span class="badge badge-coral-subtle rounded-pill" sec:authorize="hasRole('CUSTOMER')">Khách hàng</span>
                                     <span class="badge bg-primary-subtle text-primary rounded-pill" sec:authorize="hasAnyRole('STORE_STAFF','STORE_MANAGER','WAREHOUSE_STAFF','WAREHOUSE_MANAGER')">Nhân viên</span>
+                                    <span class="badge bg-primary-subtle text-primary rounded-pill" sec:authorize="hasRole('CS_AGENT')">CSKH</span>
                                     <span class="badge bg-danger-subtle text-danger rounded-pill" sec:authorize="hasRole('ADMIN')">Quản trị viên</span>
                                 </div>
                             </div>
@@ -681,6 +682,9 @@
                             </a>
                         </li>
 
+                        <li sec:authorize="hasRole('CS_AGENT')">
+                            <a class="os-account-menu-item" th:href="@{/cs}">Chăm sóc khách hàng</a>
+                        </li>
                         <!-- Menu Item: Trang quản trị (Admin) -->
                         <li sec:authorize="hasRole('ADMIN')">
                             <a class="os-account-menu-item" th:href="@{/admin}">
@@ -747,6 +751,7 @@
                             <div class="mt-1">
                                 <span class="badge badge-coral-subtle rounded-pill" sec:authorize="hasRole('CUSTOMER')">Khách hàng</span>
                                 <span class="badge bg-primary-subtle text-primary rounded-pill" sec:authorize="hasAnyRole('STORE_STAFF','STORE_MANAGER','WAREHOUSE_STAFF','WAREHOUSE_MANAGER')">Nhân viên</span>
+                                <span class="badge bg-primary-subtle text-primary rounded-pill" sec:authorize="hasRole('CS_AGENT')">CSKH</span>
                                 <span class="badge bg-danger-subtle text-danger rounded-pill" sec:authorize="hasRole('ADMIN')">Quản trị viên</span>
                             </div>
                         </div>
@@ -777,6 +782,9 @@
                             </svg>
                             <span>Khu vực nhân viên</span>
                         </a>
+                    </li>
+                    <li sec:authorize="hasRole('CS_AGENT')">
+                        <a class="os-account-menu-item" th:href="@{/cs}">Chăm sóc khách hàng</a>
                     </li>
                     <li sec:authorize="hasRole('ADMIN')">
                         <a class="os-account-menu-item" th:href="@{/admin}">
@@ -868,6 +876,7 @@
                         <a class="nav-role-badge nav-role-staff justify-content-center" th:href="@{/staff}" sec:authorize="hasAnyRole('STORE_STAFF','STORE_MANAGER','WAREHOUSE_STAFF','WAREHOUSE_MANAGER')">
                             <span>Khu vực nhân viên</span>
                         </a>
+                        <a class="nav-role-badge nav-role-staff justify-content-center" th:href="@{/cs}" sec:authorize="hasRole('CS_AGENT')">CSKH</a>
                         <a class="nav-role-badge nav-role-admin justify-content-center" th:href="@{/admin}" sec:authorize="hasRole('ADMIN')">
                             <span>Quản trị</span>
                         </a>

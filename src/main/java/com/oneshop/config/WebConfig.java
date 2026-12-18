@@ -28,6 +28,7 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addInterceptor(selectedStoreInterceptor)
                 .addPathPatterns("/**")
                 .excludePathPatterns("/admin", "/admin/**", "/staff", "/staff/**",
+                        "/cs", "/cs/**",
                         "/warehouse", "/warehouse/**", "/store", "/store/**", "/api/**", "/decorators/**",
                         "/health", "/css/**", "/js/**", "/images/**", "/vendor/**");
         // Runs after Spring Security has authenticated the request and checked the staff-area role.

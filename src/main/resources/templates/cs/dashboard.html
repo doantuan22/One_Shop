@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><title>Chăm sóc khách hàng</title></head>
+<body>
+<h1 class="h3">Chăm sóc khách hàng</h1>
+<section class="card card-body mt-3">
+    <h2 class="h5">Tra cứu đơn hàng</h2>
+    <p>Toàn hệ thống có <strong th:text="${orderCount}"></strong> đơn hàng.</p>
+    <div><a class="btn btn-primary" th:href="@{/cs/orders}">Xem danh sách đơn hàng</a></div>
+</section>
+</body></html>

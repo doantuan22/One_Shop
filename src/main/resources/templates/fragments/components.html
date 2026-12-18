@@ -51,15 +51,17 @@
 <!--/* Account role (RoleName enum) in Vietnamese: badge ("roleBadge") and plain label ("roleLabel"). */-->
 <span th:fragment="roleBadge(role)" class="badge" th:with="name=${role.name()}"
       th:classappend="${name == 'ADMIN'} ? 'os-soft-danger' : (${name == 'STORE_STAFF' or name == 'STORE_MANAGER' or name == 'WAREHOUSE_STAFF' or name == 'WAREHOUSE_MANAGER'} ? 'os-soft-coral' : 'os-soft-neutral')"
-      th:switch="${name}">
-    <span th:case="'ADMIN'">Quản trị viên</span>
-    <span th:case="'WAREHOUSE_MANAGER'">Quản lý kho tổng</span>
-    <span th:case="'WAREHOUSE_STAFF'">Nhân viên kho tổng</span>
-    <span th:case="'STORE_MANAGER'">Quản lý cửa hàng</span>
-    <span th:case="'STORE_STAFF'">Nhân viên cửa hàng</span>
-    <span th:case="'CS_AGENT'">CSKH (chưa kích hoạt)</span>
-    <span th:case="*">Khách hàng</span>
+      th:insert="~{fragments/components :: roleLabel(${role})}">
 </span>
+<th:block th:fragment="roleLabel(role)" th:switch="${role.name()}">
+    <th:block th:case="'ADMIN'">Quản trị viên</th:block>
+    <th:block th:case="'WAREHOUSE_MANAGER'">Quản lý kho tổng</th:block>
+    <th:block th:case="'WAREHOUSE_STAFF'">Nhân viên kho tổng</th:block>
+    <th:block th:case="'STORE_MANAGER'">Quản lý cửa hàng</th:block>
+    <th:block th:case="'STORE_STAFF'">Nhân viên cửa hàng</th:block>
+    <th:block th:case="'CS_AGENT'">Chăm sóc khách hàng</th:block>
+    <th:block th:case="*">Khách hàng</th:block>
+</th:block>
 
 <!--/* One Staff-Store assignment row (ACTIVE / INACTIVE) in plain Vietnamese. */-->
 <span th:fragment="assignmentStatusBadge(status)" class="badge" th:with="name=${status.name()}"
