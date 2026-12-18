@@ -417,6 +417,7 @@ class PromotionDatabaseIntegrationTest {
     private String returnStaff(long itemId) {
         String store = jdbc.queryForObject("select s.code from stores s join order_return_items i on "
                 + "s.store_id=i.store_id where i.return_item_id=?", String.class, itemId);
+        if ("WH-HCM".equals(store)) return FulfillmentFixtures.STAFF_WH;
         return "OS-THUDUC".equals(store) ? STAFF_THUDUC : STAFF_GOVAP;
     }
 

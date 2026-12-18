@@ -457,8 +457,8 @@ class OrderReturnDatabaseIntegrationTest {
 
     @Test
     void partialCodProratesDiscountAndExcludesShipping() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 3);
-        completeDelivery(STAFF_THUDUC, data.onlyFulfillment(order));
+        long order = data.codDelivery(FulfillmentFixtures.WH_HCM, SERUM, 3);
+        completeDelivery(FulfillmentFixtures.STAFF_WH, data.onlyFulfillment(order));
         long id = jdbc.queryForObject("select order_item_id from order_items where order_id=?", Long.class, order);
         jdbc.update("update order_items set discount_amount=3000 where order_item_id=?", id);
         assertThatThrownBy(() -> asCustomer(ALICE, () -> customer.request(ALICE, order, "Wrong size", List.of(photo()),
@@ -469,23 +469,23 @@ class OrderReturnDatabaseIntegrationTest {
         assertThat(made.items().getFirst().discountAmount()).isEqualByComparingTo("1000");
         asAdmin(() -> admin.approve(made.returnId(), ADMIN));
         long item = made.items().getFirst().returnItemId();
-        data.asStaff(STAFF_THUDUC, () -> staffReturns.receive(item, STAFF_THUDUC));
-        inspect(STAFF_THUDUC, item, OrderReturnCondition.OPENED);
+        data.asStaff(FulfillmentFixtures.STAFF_WH, () -> staffReturns.receive(item, FulfillmentFixtures.STAFF_WH));
+        inspect(FulfillmentFixtures.STAFF_WH, item, OrderReturnCondition.OPENED);
         org.mockito.Mockito.verifyNoInteractions(refundSimulator);
         assertThat(asAdmin(() -> manual.pending(order)).getFirst().amount()).isEqualByComparingTo(made.refundAmount());
     }
 
     @Test
     void rejectedInspectionNeverPaysOrRestocksDamagedItem() {
-        long order = data.codDelivery("OS-THUDUC", SERUM, 1);
-        completeDelivery(STAFF_THUDUC, data.onlyFulfillment(order));
+        long order = data.codDelivery(FulfillmentFixtures.WH_HCM, SERUM, 1);
+        completeDelivery(FulfillmentFixtures.STAFF_WH, data.onlyFulfillment(order));
         var made = request(ALICE, order, "Wrong product");
         asAdmin(() -> admin.approve(made.returnId(), ADMIN));
         long item = made.items().getFirst().returnItemId();
         int stock = quantityOf(item);
-        data.asStaff(STAFF_THUDUC, () -> staffReturns.receive(item, STAFF_THUDUC));
-        data.asStaff(STAFF_THUDUC, () -> staffReturns.inspect(item, OrderReturnCondition.DAMAGED, true,
-                "Different product received", STAFF_THUDUC));
+        data.asStaff(FulfillmentFixtures.STAFF_WH, () -> staffReturns.receive(item, FulfillmentFixtures.STAFF_WH));
+        data.asStaff(FulfillmentFixtures.STAFF_WH, () -> staffReturns.inspect(item, OrderReturnCondition.DAMAGED, true,
+                "Different product received", FulfillmentFixtures.STAFF_WH));
         assertThat(asAdmin(() -> admin.get(made.returnId())).status()).isEqualTo(OrderReturnStatus.REJECTED);
         assertThat(ledger(order, "RETURN")).isZero();
         assertThat(quantityOf(item)).isEqualTo(stock);
