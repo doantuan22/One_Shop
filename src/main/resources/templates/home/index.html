@@ -3,8 +3,9 @@
 <head>
     <title>Mỹ phẩm chính hãng, một giá online toàn hệ thống</title>
     <meta name="description"
-          content="OneShop: mỹ phẩm chính hãng, một giá online chung cho cả hệ thống. Đặt hàng online, nhận tại cửa hàng hoặc giao tận nơi.">
+          content="OneShop: mỹ phẩm chính hãng, một giá online chung cho cả hệ thống. Đặt hàng online, nhận tại cửa hàng hoặc giao hàng từ kho tổng.">
     <link rel="stylesheet" th:href="@{/css/home.css}">
+    <link rel="stylesheet" th:href="@{/css/area-customer.css}">
     <script th:src="@{/js/home-reveal.js}"></script>
 </head>
 <body>
@@ -126,7 +127,7 @@
         <div class="home-section__head">
             <div>
                 <h2 id="home-stores-title">Hệ thống cửa hàng</h2>
-                <p>Tra cứu địa chỉ, giờ mở cửa và dịch vụ của từng cửa hàng.</p>
+                <p>Tra cứu địa chỉ, giờ mở cửa của từng chi nhánh bán lẻ. Chi nhánh nhận hàng tại cửa hàng; đơn giao hàng được phát từ kho tổng.</p>
             </div>
             <a class="home-link" th:href="@{/stores}">Xem tất cả cửa hàng</a>
         </div>
@@ -157,10 +158,10 @@
             </picture>
             <div class="home-cta__overlay" aria-hidden="true"></div>
             <div class="home-cta__inner">
-                <h2 id="home-cta-title">Nhận tại cửa hàng hoặc giao tận nơi</h2>
+                <h2 id="home-cta-title">Nhận tại cửa hàng hoặc giao hàng từ kho tổng</h2>
                 <ol class="home-cta__steps">
                     <li>Chọn sản phẩm</li>
-                    <li>Chọn cách nhận hàng</li>
+                    <li>Chọn cách nhận hàng: nhận tại cửa hàng hoặc giao về địa chỉ</li>
                     <li>Nhận hàng</li>
                 </ol>
                 <a class="btn btn-primary" th:href="@{/products}">Mua sắm ngay</a>

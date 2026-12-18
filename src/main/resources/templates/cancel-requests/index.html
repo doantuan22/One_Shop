@@ -2,29 +2,30 @@
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head>
     <title>Yêu cầu hủy đơn hàng</title>
+    <link rel="stylesheet" th:href="@{/css/area-customer.css}">
 </head>
 <body>
 <div class="os-page-header mb-4">
     <div>
         <h1 class="h3 mb-1">Yêu cầu hủy đơn hàng</h1>
-        <p class="os-muted-text mb-0">Duyệt hoặc từ chối yêu cầu hủy của khách sau khi cửa hàng đã bắt đầu chuẩn bị hàng.
-            Người duyệt luôn phải khác người gửi yêu cầu (nguyên tắc bốn mắt).</p>
+        <p class="os-muted-text mb-0">Duyệt hoặc từ chối yêu cầu hủy của khách sau khi kho tổng hoặc cửa hàng đã bắt đầu chuẩn bị hàng.
+            Người duyệt luôn phải khác người gửi yêu cầu (nguyên tắc bốn mắt). Đơn đã thanh toán trực tuyến được hoàn tiền và nhả voucher khi duyệt hủy.</p>
     </div>
 </div>
 
-<div class="alert alert-success border-0 rounded-4 shadow-sm py-3 px-4 mb-4"
+<div class="alert alert-success border-0 rounded-4 shadow-sm py-3 px-4 mb-4" role="status"
      th:if="${param.result != null and #strings.startsWith(param.result[0], 'approved')}">
     Đã duyệt yêu cầu hủy đơn hàng.
 </div>
-<div class="alert alert-secondary border-0 rounded-4 shadow-sm py-3 px-4 mb-4"
+<div class="alert alert-secondary border-0 rounded-4 shadow-sm py-3 px-4 mb-4" role="status"
      th:if="${param.result != null and #strings.startsWith(param.result[0], 'rejected')}">
     Đã từ chối yêu cầu hủy đơn hàng.
 </div>
-<div class="alert alert-warning border-0 rounded-4 shadow-sm py-3 px-4 mb-4"
+<div class="alert alert-warning border-0 rounded-4 shadow-sm py-3 px-4 mb-4" role="alert"
      th:if="${param.result != null and #strings.startsWith(param.result[0], 'refused')}">
     Không thể xử lý yêu cầu hủy này ở trạng thái hiện tại.
 </div>
-<div class="alert alert-danger border-0 rounded-4 shadow-sm py-3 px-4 mb-4"
+<div class="alert alert-danger border-0 rounded-4 shadow-sm py-3 px-4 mb-4" role="alert"
      th:if="${param.result != null and #strings.startsWith(param.result[0], 'invalid')}">
     Dữ liệu gửi lên không hợp lệ.
 </div>
@@ -36,11 +37,11 @@
     </div>
     <div class="os-kpi-chip">
         <div class="os-kpi-chip__label">Bộ lọc</div>
-        <strong class="os-kpi-chip__value" th:text="${status == 'ALL' ? 'Tất cả' : status}">CANCEL_REQUESTED</strong>
+        <strong class="os-kpi-chip__value" th:text="${status == 'ALL' ? 'Tất cả' : (status == 'CANCEL_REQUESTED' ? 'Chờ duyệt' : (status == 'APPROVED' ? 'Đã duyệt' : (status == 'REJECTED' ? 'Từ chối' : status)))}">CANCEL_REQUESTED</strong>
     </div>
 </div>
 
-<div class="d-flex flex-wrap gap-2 mb-3" id="cancel-request-filters">
+<div class="d-flex flex-wrap gap-2 mb-3" id="cancel-request-filters" role="navigation" aria-label="Bộ lọc trạng thái yêu cầu hủy">
     <a class="btn btn-sm" th:classappend="${status == 'CANCEL_REQUESTED'} ? 'btn-primary' : 'btn-outline-secondary'"
        th:href="@{${basePath}(status='CANCEL_REQUESTED')}">Chờ duyệt</a>
     <a class="btn btn-sm" th:classappend="${status == 'APPROVED'} ? 'btn-primary' : 'btn-outline-secondary'"
@@ -51,7 +52,7 @@
        th:href="@{${basePath}(status='ALL')}">Tất cả</a>
 </div>
 
-<div class="card shadow-sm">
+<div class="card shadow-sm ac-cancel-queue">
     <div class="table-responsive">
         <table class="table table-hover align-middle os-table mb-0" id="cancel-request-table">
             <thead class="table-light">
@@ -71,7 +72,7 @@
                 <td class="os-col-code" th:text="${'#' + r.orderId}">#10</td>
                 <td>
                     <span class="os-cell-main" th:text="${r.requestedBy}">Khách</span>
-                    <span class="os-cell-sub d-block" th:text="${r.reason}">Yêu cầu hủy</span>
+                    <p class="ac-cancel-reason" th:if="${r.reason != null and !#strings.isEmpty(r.reason)}" th:text="${r.reason}">Yêu cầu hủy</p>
                 </td>
                 <td>
                     <span th:text="${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}">01/01/2026 10:00</span>
@@ -82,23 +83,26 @@
                     </span>
                 </td>
                 <td>
-                    <span class="badge os-soft-warning" th:if="${r.status.name() == 'CANCEL_REQUESTED'}">Chờ duyệt</span>
-                    <span class="badge os-soft-success" th:if="${r.status.name() == 'APPROVED'}">Đã duyệt</span>
-                    <span class="badge os-soft-danger" th:if="${r.status.name() == 'REJECTED'}">Từ chối</span>
+                    <span class="badge os-soft os-soft-warning" th:if="${r.status.name() == 'CANCEL_REQUESTED'}">Chờ duyệt</span>
+                    <span class="badge os-soft os-soft-success" th:if="${r.status.name() == 'APPROVED'}">Đã duyệt</span>
+                    <span class="badge os-soft os-soft-danger" th:if="${r.status.name() == 'REJECTED'}">Từ chối</span>
                 </td>
                 <td>
-                    <div th:if="${r.status.name() == 'CANCEL_REQUESTED'}" class="d-flex flex-column gap-2">
-                        <form method="post" th:action="@{${basePath + '/' + r.id + '/approve'}}" class="d-flex gap-2">
+                    <div th:if="${r.status.name() == 'CANCEL_REQUESTED'}" class="ac-cancel-actions">
+                        <form method="post" th:action="@{${basePath + '/' + r.id + '/approve'}}">
+                            <label class="visually-hidden" th:for="'approve-note-' + ${r.id}">Ghi chú duyệt</label>
                             <input type="text" name="note" class="form-control form-control-sm" maxlength="500"
-                                   placeholder="Ghi chú duyệt (tùy chọn)">
-                            <button type="submit" class="btn btn-primary btn-sm flex-shrink-0">Duyệt hủy</button>
+                                   th:id="'approve-note-' + ${r.id}" placeholder="Ghi chú duyệt (tùy chọn)">
+                            <button type="submit" class="btn btn-primary btn-sm">Duyệt hủy</button>
                         </form>
-                        <form method="post" th:action="@{${basePath + '/' + r.id + '/reject'}}" class="d-flex gap-2">
+                        <form method="post" th:action="@{${basePath + '/' + r.id + '/reject'}}">
+                            <label class="visually-hidden" th:for="'reject-note-' + ${r.id}">Lý do từ chối</label>
                             <input type="text" name="note" class="form-control form-control-sm" maxlength="500"
-                                   placeholder="Lý do từ chối (tùy chọn)">
-                            <button type="submit" class="btn btn-outline-danger btn-sm flex-shrink-0">Từ chối</button>
+                                   th:id="'reject-note-' + ${r.id}" placeholder="Lý do từ chối (tùy chọn)">
+                            <button type="submit" class="btn btn-outline-danger btn-sm">Từ chối</button>
                         </form>
                     </div>
+                    <span class="small text-secondary" th:if="${r.status.name() != 'CANCEL_REQUESTED'}">—</span>
                 </td>
             </tr>
             <tr th:if="${requests.isEmpty()}">

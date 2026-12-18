@@ -1,66 +1,140 @@
 <!DOCTYPE html>
-<html lang="vi" xmlns:th="http://www.thymeleaf.org"><head><title>Yêu cầu trả hàng</title></head><body>
-<a class="btn btn-outline-secondary btn-sm mb-3" th:href="@{/orders/{id}(id=${orderId})}">Quay lại đơn hàng</a>
-<h1 class="h3 mb-3" th:text="'Trả hàng - đơn #' + ${orderNumber ?: orderId}">Trả hàng</h1>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="'Yêu cầu trả hàng - đơn #' + ${orderNumber ?: orderId} + ' - OneShop'">Yêu cầu trả hàng - OneShop</title>
+    <link rel="stylesheet" th:href="@{/css/bootstrap-coral.css}">
+    <link rel="stylesheet" th:href="@{/css/home.css}">
+    <link rel="stylesheet" th:href="@{/css/area-customer.css}">
+</head>
+<body class="os-home">
+<div class="container py-4">
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb mb-0 small">
+            <li class="breadcrumb-item"><a th:href="@{/}">Trang chủ</a></li>
+            <li class="breadcrumb-item"><a th:href="@{/orders}">Đơn hàng của tôi</a></li>
+            <li class="breadcrumb-item"><a th:href="@{/orders/{id}(id=${orderId})}" th:text="'Đơn #' + ${orderNumber ?: orderId}">Đơn #1</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Yêu cầu trả hàng</li>
+        </ol>
+    </nav>
 
-<div class="alert alert-danger" role="alert" th:if="${param.error != null}" th:switch="${param.error[0]}">
-    <span th:case="'reason'" th:text="'Vui lòng nhập lý do trả hàng từ ' + ${minReason} + ' đến ' + ${maxReason} + ' ký tự.'"></span>
-    <span th:case="'images'" th:text="'Vui lòng đính kèm từ 1 đến ' + ${maxImages} + ' hình ảnh.'"></span>
-    <span th:case="'size'">Ảnh quá lớn. Mỗi ảnh tối đa 5MB và tổng dung lượng tối đa 6MB.</span>
-    <span th:case="'upload'">Không thể tải ảnh lên lúc này. Vui lòng thử lại sau.</span>
-    <span th:case="'items'">Kiểm tra số lượng và chọn ít nhất một sản phẩm có giá trị hoàn tiền.</span>
-    <span th:case="'bank'">Vui lòng nhập đầy đủ thông tin tài khoản ngân hàng nhận hoàn tiền (ngân hàng, số tài khoản, chủ tài khoản).</span>
-    <span th:case="*">Không thể gửi yêu cầu trả hàng. Đơn hàng có thể đã hết hạn trả hoặc đã có yêu cầu; vui lòng kiểm tra lại.</span>
-</div>
-
-<div class="alert alert-warning" id="return-blocked" th:unless="${eligibility.allowed}" th:text="${eligibility.message}">Không thể trả hàng</div>
-
-<form th:if="${eligibility.allowed}" method="post" enctype="multipart/form-data"
-      th:action="@{/orders/{id}/return(id=${orderId})}" class="card shadow-sm" id="return-form">
-    <div class="card-body">
-        <p>Chọn số lượng trả cho từng sản phẩm (0 nếu muốn giữ lại). Mỗi đơn chỉ gửi yêu cầu một lần. Hạn gửi:
-            <strong th:text="${#temporals.format(eligibility.deadline, 'dd/MM/yyyy HH:mm')}"></strong>
-            (<span th:text="${windowDays}">7</span> ngày kể từ khi nhận hàng).</p>
-        <p>Kho kiểm tra hàng trước khi hoàn tiền theo giá đã giảm. Phí giao hàng chỉ được hoàn khi bạn trả tất cả sản phẩm do lỗi của cửa hàng hoặc vận chuyển. Nếu bạn đổi ý và trả một phần làm giá trị hàng giữ lại dưới ngưỡng mã khuyến mãi, phần chênh lệch giảm giá sẽ được khấu trừ vào tiền hoàn.</p>
-        <div class="mb-3" th:each="line : ${eligibility.lines}">
-            <label class="form-label" th:for="|quantity_${line.id}|">
-                <span th:text="${line.productName}"></span> · <span th:text="|Đã nhận ${line.quantity} · |"></span>
-                <span th:replace="~{fragments/components :: price(${line.netSubtotal})}"></span>
-            </label>
-            <input class="form-control" type="number" required min="0" th:max="${line.quantity}" th:value="${line.quantity}"
-                   th:id="|quantity_${line.id}|" th:name="|quantity_${line.id}|">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+            <h1 class="h3 mb-1" th:text="'Yêu cầu trả hàng - đơn #' + ${orderNumber ?: orderId}">Yêu cầu trả hàng</h1>
+            <p class="text-secondary small mb-0">Gửi yêu cầu trong 7 ngày kể từ khi nhận hàng. Chỉ hoàn tiền sau khi kho nhận và kiểm tra hàng.</p>
         </div>
-        <div class="mb-3" th:if="${eligibility.requiresBankAccount}" id="refund-bank-section">
-            <p class="small text-secondary mb-2">Đơn hàng thanh toán khi nhận hàng (COD) hoặc hoàn tiền thủ công: vui lòng nhập tài khoản ngân hàng để cửa hàng chuyển tiền hoàn.</p>
-            <label class="form-label" for="refundBankName">Ngân hàng <span class="text-danger">*</span></label>
-            <input class="form-control mb-2" id="refundBankName" name="refundBankName" required minlength="2" maxlength="100"
-                   placeholder="Ví dụ: Vietcombank">
-            <label class="form-label" for="refundAccountNumber">Số tài khoản <span class="text-danger">*</span></label>
-            <input class="form-control mb-2" id="refundAccountNumber" name="refundAccountNumber" required minlength="4" maxlength="50"
-                   pattern="[0-9A-Za-z ]{4,50}" placeholder="Ví dụ: 0123456789">
-            <label class="form-label" for="refundAccountHolder">Chủ tài khoản <span class="text-danger">*</span></label>
-            <input class="form-control" id="refundAccountHolder" name="refundAccountHolder" required minlength="2" maxlength="150"
-                   placeholder="Tên chủ tài khoản như trên thẻ/ngân hàng">
-        </div>
-        <label class="form-label" for="reasonCode">Nhóm lý do</label>
-        <select class="form-select mb-3" id="reasonCode" name="reasonCode" required>
-            <option value="">Chọn lý do</option>
-            <option th:each="r : ${reasons}" th:value="${r}" th:text="${r.label}"></option>
-        </select>
-        <div class="mb-3">
-            <label class="form-label" for="return-reason">Lý do trả hàng <span class="text-danger">*</span></label>
-            <textarea class="form-control" id="return-reason" name="reason" rows="4" required
-                      th:minlength="${minReason}" th:maxlength="${maxReason}"
-                      placeholder="Ví dụ: sản phẩm bị lỗi, giao sai hàng, không đúng mô tả..."></textarea>
-        </div>
-        <div class="mb-3">
-            <label class="form-label" for="return-images">Hình ảnh minh chứng <span class="text-danger">*</span></label>
-            <input class="form-control" type="file" id="return-images" name="images" multiple required
-                   accept="image/jpeg,image/png,image/webp">
-            <div class="form-text" th:text="'Từ 1 đến ' + ${maxImages} + ' ảnh JPEG, PNG hoặc WebP; mỗi ảnh tối đa 5MB, tổng tối đa 6MB.'"></div>
-        </div>
-        <button class="btn btn-danger" type="submit">Gửi yêu cầu trả hàng</button>
-        <a class="btn btn-outline-secondary ms-2" th:href="@{/orders/{id}(id=${orderId})}">Hủy</a>
+        <a class="btn btn-outline-secondary btn-sm" th:href="@{/orders/{id}(id=${orderId})}">Quay lại đơn hàng</a>
     </div>
-</form>
-</body></html>
+
+    <div class="alert alert-danger" role="alert" th:if="${param.error != null}" th:switch="${param.error[0]}">
+        <span th:case="'reason'" th:text="'Vui lòng nhập lý do trả hàng từ ' + ${minReason} + ' đến ' + ${maxReason} + ' ký tự.'"></span>
+        <span th:case="'images'" th:text="'Vui lòng đính kèm từ 1 đến ' + ${maxImages} + ' hình ảnh.'"></span>
+        <span th:case="'size'">Ảnh quá lớn. Mỗi ảnh tối đa 5MB và tổng dung lượng tối đa 6MB.</span>
+        <span th:case="'upload'">Không thể tải ảnh lên lúc này. Vui lòng thử lại sau.</span>
+        <span th:case="'items'">Kiểm tra số lượng và chọn ít nhất một sản phẩm có giá trị hoàn tiền.</span>
+        <span th:case="'voucher'">Giá trị hoàn tiền bằng 0 sau khi khấu trừ phần chênh lệch mã khuyến mãi (voucher) do phần hàng giữ lại dưới ngưỡng áp dụng. Hãy trả thêm sản phẩm hoặc chọn lý do khác.</span>
+        <span th:case="'bank'">Vui lòng nhập đầy đủ thông tin tài khoản ngân hàng nhận hoàn tiền (ngân hàng, số tài khoản, chủ tài khoản).</span>
+        <span th:case="*">Không thể gửi yêu cầu trả hàng. Đơn hàng có thể đã hết hạn trả hoặc đã có yêu cầu; vui lòng kiểm tra lại.</span>
+    </div>
+
+    <div class="alert alert-warning" id="return-blocked" role="alert" th:unless="${eligibility.allowed}" th:text="${eligibility.message}">Không thể trả hàng</div>
+
+    <div class="ac-page-note mb-3" th:if="${eligibility.allowed}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="1 4 1 10 7 10"></polyline>
+            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+        </svg>
+        <span>Quy trình: Gửi yêu cầu → Được duyệt → Gửi hàng về kho/điểm xuất → Kho nhận và kiểm tra → Hoàn tiền. Hạn gửi:
+            <strong th:text="${#temporals.format(eligibility.deadline, 'dd/MM/yyyy HH:mm')}"></strong>
+            (<span th:text="${windowDays}">7</span> ngày kể từ khi nhận hàng).</span>
+    </div>
+
+    <form th:if="${eligibility.allowed}" method="post" enctype="multipart/form-data"
+          th:action="@{/orders/{id}/return(id=${orderId})}" class="ac-return-form" id="return-form">
+        <div class="ac-return-form__head">
+            <h2 class="ac-return-form__title">Chọn sản phẩm trả lại</h2>
+            <p class="ac-return-form__desc">Chọn số lượng trả cho từng sản phẩm (nhập 0 nếu muốn giữ lại). Mỗi đơn chỉ gửi một yêu cầu trả hàng.</p>
+        </div>
+        <div class="ac-return-form__body">
+            <div class="mb-3" th:each="line : ${eligibility.lines}">
+                <div class="ac-return-item">
+                    <div>
+                        <label class="ac-return-item__name mb-0" th:for="|quantity_${line.id}|">
+                            <span th:text="${line.productName}"></span>
+                        </label>
+                        <div class="ac-return-item__meta">
+                            Đã nhận <strong th:text="${line.quantity}">1</strong> ·
+                            Giá trị hoàn dự kiến: <span th:replace="~{fragments/components :: price(${line.netSubtotal})}"></span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="visually-hidden" th:for="|quantity_${line.id}|" th:text="'Số lượng trả cho ' + ${line.productName}">Số lượng</label>
+                        <input class="form-control" type="number" required min="0" th:max="${line.quantity}" th:value="${line.quantity}"
+                               th:id="|quantity_${line.id}|" th:name="|quantity_${line.id}|">
+                    </div>
+                </div>
+            </div>
+
+            <div class="mb-3" th:if="${eligibility.requiresBankAccount}" id="refund-bank-section">
+                <div class="alert alert-info small mb-3">
+                    Đơn hàng thanh toán khi nhận hàng (COD), tại cửa hàng hoặc hoàn tiền thủ công: vui lòng nhập tài khoản ngân hàng để cửa hàng chuyển tiền hoàn sau khi kiểm hàng.
+                </div>
+                <div class="row g-3">
+                    <div class="col-12 col-md-4">
+                        <label class="form-label" for="refundBankName">Ngân hàng <span class="text-danger">*</span></label>
+                        <input class="form-control" id="refundBankName" name="refundBankName" required minlength="2" maxlength="100"
+                               placeholder="Ví dụ: Vietcombank">
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label" for="refundAccountNumber">Số tài khoản <span class="text-danger">*</span></label>
+                        <input class="form-control" id="refundAccountNumber" name="refundAccountNumber" required minlength="4" maxlength="50"
+                               pattern="[0-9A-Za-z ]{4,50}" placeholder="Ví dụ: 0123456789">
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label" for="refundAccountHolder">Chủ tài khoản <span class="text-danger">*</span></label>
+                        <input class="form-control" id="refundAccountHolder" name="refundAccountHolder" required minlength="2" maxlength="150"
+                               placeholder="Tên chủ tài khoản như trên thẻ/ngân hàng">
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-3">
+                <div class="col-12 col-md-5">
+                    <label class="form-label" for="reasonCode">Nhóm lý do <span class="text-danger">*</span></label>
+                    <select class="form-select" id="reasonCode" name="reasonCode" required>
+                        <option value="">Chọn lý do</option>
+                        <option th:each="r : ${reasons}" th:value="${r}" th:text="${r.label}"></option>
+                    </select>
+                    <div class="form-text">
+                        Lỗi sản phẩm/vận chuyển hoặc giao sai/thiếu: hoàn phí giao khi trả toàn bộ. Đổi ý: không hoàn phí giao và có thể truy thu chênh lệch voucher.
+                    </div>
+                </div>
+                <div class="col-12 col-md-7">
+                    <label class="form-label" for="return-images">Hình ảnh minh chứng <span class="text-danger">*</span></label>
+                    <input class="form-control" type="file" id="return-images" name="images" multiple required
+                           accept="image/jpeg,image/png,image/webp">
+                    <div class="form-text" th:text="'Từ 1 đến ' + ${maxImages} + ' ảnh JPEG, PNG hoặc WebP; mỗi ảnh tối đa 5MB, tổng tối đa 6MB.'"></div>
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="return-reason">Lý do trả hàng <span class="text-danger">*</span></label>
+                    <textarea class="form-control" id="return-reason" name="reason" rows="4" required
+                              th:minlength="${minReason}" th:maxlength="${maxReason}"
+                              placeholder="Ví dụ: sản phẩm bị lỗi, giao sai hàng, không đúng mô tả..."></textarea>
+                </div>
+            </div>
+
+            <p class="ac-note-line">
+                Kho kiểm tra hàng trước khi hoàn tiền theo giá đã giảm. Phí giao hàng chỉ được hoàn khi bạn trả tất cả sản phẩm do lỗi của cửa hàng hoặc vận chuyển.
+                Nếu bạn đổi ý và trả một phần làm giá trị hàng giữ lại dưới ngưỡng mã khuyến mãi, phần chênh lệch giảm giá (voucher) sẽ được khấu trừ vào tiền hoàn.
+            </p>
+
+            <div class="ac-return-form__actions">
+                <button class="btn btn-danger" type="submit">Gửi yêu cầu trả hàng</button>
+                <a class="btn btn-outline-secondary" th:href="@{/orders/{id}(id=${orderId})}">Hủy</a>
+            </div>
+        </div>
+    </form>
+</div>
+</body>
+</html>

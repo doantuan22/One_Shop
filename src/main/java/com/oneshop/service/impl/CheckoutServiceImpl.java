@@ -850,7 +850,9 @@ public class CheckoutServiceImpl implements CheckoutService {
                     f.getId(), f.getStore().getId(), f.getStore().getName(), f.getStore().getAddress(),
                     f.getFulfillmentType(), f.getStatus(),
                     allItems.stream().filter(item -> item.getFulfillment().getId().equals(f.getId()))
-                            .map(CheckoutServiceImpl::itemOf).toList())).toList();
+                            .map(CheckoutServiceImpl::itemOf).toList(), f.getTrackingCode(), null, f.getReadyAt(),
+                    f.getCompletedAt(), f.getDeliveryMode(), f.getDeliveryAttempts(),
+                    f.getMaxDeliveryAttempts())).toList();
             Store single = fulfillments.size() == 1 ? fulfillments.get(0).getStore() : null;
             summaries.add(new OrderSummaryResponse(order.getId(), single == null ? null : single.getId(),
                     single != null ? single.getName() : "Nhiều chi nhánh (" + fulfillments.size() + ")",

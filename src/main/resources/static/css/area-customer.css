@@ -1,0 +1,610 @@
+/*
+ * Customer area layer (home, catalog, store finder, cart, checkout, payment, orders, returns).
+ * Additive only: every rule is namespaced under .ac-* so shared stylesheets (ui-system.css,
+ * status-badge.css, home.css) stay untouched. Loaded per page through the SiteMesh head block.
+ */
+
+:root {
+    --ac-brand: #ff7f50;
+    --ac-brand-dark: #d65426;
+    --ac-brand-soft: #fff5f1;
+    --ac-ink: #0f172a;
+    --ac-text: #334155;
+    --ac-muted: #64748b;
+    --ac-faint: #94a3b8;
+    --ac-line: #e2e8f0;
+    --ac-line-soft: #f1f5f9;
+    --ac-surface: #ffffff;
+    --ac-bg: #f8fafc;
+    --ac-success: #15803d;
+    --ac-warning: #b45309;
+    --ac-danger: #b91c1c;
+    --ac-info: #1d6fb8;
+}
+
+/* Informative page-level note about the current operating rules. */
+.ac-page-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    margin: 0.85rem 0 0;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid var(--ac-line);
+    border-radius: 12px;
+    background: #fbfdff;
+    font-size: 0.82rem;
+    line-height: 1.55;
+    color: var(--ac-text);
+}
+
+.ac-page-note svg {
+    flex: none;
+    margin-top: 0.15rem;
+    color: var(--ac-brand-dark);
+}
+
+.ac-page-note--plain {
+    border-style: dashed;
+    background: transparent;
+    color: var(--ac-muted);
+}
+
+.ac-note-line {
+    margin: 0.35rem 0 0;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: var(--ac-muted);
+}
+
+.ac-note-line strong {
+    color: var(--ac-text);
+    font-weight: 700;
+}
+
+.ac-inline-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 127, 80, 0.28);
+    background: var(--ac-brand-soft);
+    color: var(--ac-brand-dark);
+    font-size: 0.72rem;
+    font-weight: 750;
+    white-space: nowrap;
+}
+
+.ac-inline-tag--info {
+    border-color: rgba(29, 111, 184, 0.25);
+    background: #eff6ff;
+    color: var(--ac-info);
+}
+
+.ac-inline-tag--success {
+    border-color: rgba(21, 128, 61, 0.22);
+    background: #f0fdf4;
+    color: var(--ac-success);
+}
+
+.ac-inline-tag--warning {
+    border-color: #fde68a;
+    background: #fffbeb;
+    color: var(--ac-warning);
+}
+
+.ac-inline-tag--danger {
+    border-color: #fecaca;
+    background: #fef2f2;
+    color: var(--ac-danger);
+}
+
+.ac-focusable:focus-visible,
+.ac-link:focus-visible {
+    outline: 3px solid rgba(255, 127, 80, 0.5);
+    outline-offset: 2px;
+    border-radius: 6px;
+}
+
+/* Checkout channel / freeship helpers. */
+.ac-stock-channels {
+    margin-top: 0.15rem;
+}
+
+.ac-delivery-channel-note {
+    margin-top: 0.55rem;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: var(--ac-muted);
+}
+
+.ac-express-hint {
+    display: block;
+    margin-top: 0.15rem;
+    font-size: 0.78rem;
+    color: var(--ac-muted);
+}
+
+.ac-freeship-box {
+    margin-bottom: 1rem;
+    padding: 0.75rem 0.85rem;
+    border: 1px solid var(--ac-line-soft);
+    border-radius: 12px;
+    background: #fcfdfe;
+}
+
+.ac-freeship-box__title {
+    margin: 0 0 0.35rem;
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--ac-muted);
+}
+
+.ac-freeship-box progress {
+    width: 100%;
+    height: 0.55rem;
+    border: 0;
+    border-radius: 999px;
+    overflow: hidden;
+    accent-color: var(--ac-brand);
+}
+
+.ac-summary-help {
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: var(--ac-muted);
+    text-align: center;
+    margin: 0.85rem 0 0;
+}
+
+.ac-order-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: center;
+}
+
+/* Order detail: delivery progress, re-delivery and RTS. */
+.ac-fulfillment-extra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.65rem;
+    margin: 0.45rem 0 0;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: var(--ac-muted);
+}
+
+.ac-fulfillment-extra strong {
+    color: var(--ac-text);
+    font-weight: 700;
+}
+
+.ac-rts-note {
+    margin: 0.4rem 0 0;
+    padding: 0.5rem 0.7rem;
+    border: 1px solid #fde68a;
+    border-radius: 10px;
+    background: #fffbeb;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: #78350f;
+}
+
+.ac-rts-note--danger {
+    border-color: #fecaca;
+    background: #fef2f2;
+    color: #991b1b;
+}
+
+/* Customer return (RMA) panel on the order page. */
+.ac-return-panel {
+    background: var(--ac-surface);
+    border: 1px solid var(--ac-line);
+    border-radius: 18px;
+    padding: 1.35rem 1.5rem;
+    margin-bottom: 1.5rem;
+}
+
+.ac-return-panel__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.9rem;
+}
+
+.ac-return-panel__title {
+    margin: 0;
+    font-size: 1.02rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: var(--ac-ink);
+}
+
+.ac-return-steps {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.35rem;
+    margin: 0 0 1rem;
+    padding: 0;
+    list-style: none;
+}
+
+.ac-return-step {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+    padding-top: 0.1rem;
+    text-align: center;
+    font-size: 0.72rem;
+    font-weight: 650;
+    line-height: 1.3;
+    color: var(--ac-faint);
+}
+
+.ac-return-step::before {
+    content: "";
+    position: absolute;
+    top: 12px;
+    right: 50%;
+    width: 100%;
+    height: 2px;
+    background: var(--ac-line);
+}
+
+.ac-return-step:first-child::before {
+    display: none;
+}
+
+.ac-return-step__dot {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid var(--ac-line);
+    background: #ffffff;
+    color: #ffffff;
+    font-size: 0.68rem;
+    font-weight: 800;
+}
+
+.ac-return-step.is-done {
+    color: var(--ac-text);
+}
+
+.ac-return-step.is-done::before,
+.ac-return-step.is-current::before {
+    background: var(--ac-brand);
+}
+
+.ac-return-step.is-done .ac-return-step__dot {
+    border-color: var(--ac-brand);
+    background: var(--ac-brand);
+}
+
+.ac-return-step.is-current {
+    color: var(--ac-ink);
+    font-weight: 800;
+}
+
+.ac-return-step.is-current .ac-return-step__dot {
+    border-color: var(--ac-brand);
+    box-shadow: 0 0 0 4px rgba(255, 127, 80, 0.18);
+}
+
+.ac-return-step.is-rejected {
+    color: var(--ac-danger);
+    font-weight: 800;
+}
+
+.ac-return-step.is-rejected .ac-return-step__dot {
+    border-color: var(--ac-danger);
+    background: var(--ac-danger);
+}
+
+.ac-return-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 0.65rem 1.25rem;
+    margin: 0 0 0.9rem;
+    font-size: 0.86rem;
+}
+
+.ac-return-meta dt {
+    margin: 0 0 0.1rem;
+    font-size: 0.7rem;
+    font-weight: 750;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ac-faint);
+}
+
+.ac-return-meta dd {
+    margin: 0;
+    font-weight: 650;
+    line-height: 1.5;
+    color: var(--ac-ink);
+    overflow-wrap: anywhere;
+}
+
+.ac-return-reason {
+    margin: 0 0 0.85rem;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid var(--ac-line-soft);
+    border-radius: 12px;
+    background: #fcfdfe;
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--ac-text);
+    white-space: pre-line;
+}
+
+.ac-return-table {
+    margin-bottom: 0.85rem;
+    font-size: 0.84rem;
+}
+
+.ac-return-table thead th {
+    background: #f8fafc;
+    color: var(--ac-muted);
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.ac-return-bank {
+    margin: 0.4rem 0 0.9rem;
+    font-size: 0.82rem;
+    color: var(--ac-muted);
+}
+
+.ac-return-guidance {
+    margin: 0;
+    padding: 0.7rem 0.85rem;
+    border-radius: 12px;
+    border: 1px solid var(--ac-line);
+    background: #f8fafc;
+    font-size: 0.84rem;
+    line-height: 1.55;
+    color: var(--ac-text);
+}
+
+.ac-return-guidance--info {
+    border-color: #bfdbfe;
+    background: #eff6ff;
+    color: #1e3a8a;
+}
+
+.ac-return-guidance--danger {
+    border-color: #fecaca;
+    background: #fef2f2;
+    color: #991b1b;
+}
+
+.ac-return-guidance--success {
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+    color: #14532d;
+}
+
+.ac-return-start-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+    margin-top: 0.85rem;
+}
+
+.ac-return-deadline {
+    font-size: 0.84rem;
+    color: var(--ac-muted);
+}
+
+/* Return request form. */
+.ac-return-form {
+    background: var(--ac-surface);
+    border: 1px solid var(--ac-line);
+    border-radius: 18px;
+    overflow: hidden;
+}
+
+.ac-return-form__head {
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid var(--ac-line-soft);
+}
+
+.ac-return-form__title {
+    margin: 0 0 0.25rem;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--ac-ink);
+}
+
+.ac-return-form__desc {
+    margin: 0;
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--ac-muted);
+}
+
+.ac-return-form__body {
+    padding: 1.25rem 1.5rem 1.5rem;
+}
+
+.ac-return-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 130px;
+    gap: 0.5rem 1rem;
+    align-items: center;
+    padding: 0.8rem 0.9rem;
+    border: 1px solid var(--ac-line);
+    border-radius: 12px;
+    background: #fcfdfe;
+}
+
+.ac-return-item + .ac-return-item {
+    margin-top: 0.6rem;
+}
+
+.ac-return-item__name {
+    font-weight: 700;
+    color: var(--ac-ink);
+    line-height: 1.4;
+}
+
+.ac-return-item__meta {
+    margin-top: 0.15rem;
+    font-size: 0.8rem;
+    color: var(--ac-muted);
+}
+
+.ac-return-form__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: 1.25rem;
+}
+
+/* Payment page: provider + attempt metadata. */
+.ac-provider-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.12rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid var(--ac-line);
+    background: #f8fafc;
+    font-size: 0.72rem;
+    font-weight: 750;
+    color: var(--ac-text);
+}
+
+.ac-payment-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem 1.25rem;
+    margin-top: 1rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--ac-line-soft);
+}
+
+.ac-qr-meta {
+    margin: 0.45rem 0;
+    font-size: 0.82rem;
+    color: var(--ac-muted);
+}
+
+/* Order list / store finder business notes. */
+.ac-store-rule {
+    margin: 0 0 1.25rem;
+}
+
+.ac-empty-note {
+    margin: 0;
+    font-size: 0.86rem;
+    color: var(--ac-muted);
+}
+
+/* Cancel-request queue: decision forms stay readable on small screens. */
+.ac-cancel-queue .ac-cancel-reason {
+    margin: 0.15rem 0 0;
+    font-size: 0.82rem;
+    color: var(--ac-text);
+    overflow-wrap: anywhere;
+}
+
+.ac-cancel-queue .ac-cancel-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    min-width: 15rem;
+}
+
+.ac-cancel-queue .ac-cancel-actions form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0;
+}
+
+.ac-cancel-queue .ac-cancel-actions .form-control {
+    flex: 1 1 9rem;
+    min-width: 0;
+}
+
+.ac-cancel-queue .ac-cancel-actions .btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+@media (max-width: 767.98px) {
+    .ac-cancel-queue .ac-cancel-actions {
+        min-width: 0;
+    }
+}
+
+/* Responsive adjustments for the customer layer. */
+@media (max-width: 767.98px) {
+    .ac-return-steps {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.15rem;
+    }
+
+    .ac-return-step {
+        font-size: 0.62rem;
+    }
+
+    .ac-return-step__dot {
+        width: 20px;
+        height: 20px;
+    }
+
+    .ac-return-step::before {
+        top: 10px;
+    }
+
+    .ac-return-panel,
+    .ac-return-form__head,
+    .ac-return-form__body {
+        padding: 1.05rem;
+    }
+
+    .ac-return-item {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .ac-return-form__actions > * {
+        flex: 1 1 100%;
+        justify-content: center;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .ac-return-step {
+        font-size: 0.58rem;
+    }
+
+    .ac-return-panel {
+        border-radius: 16px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ac-page-note,
+    .ac-return-panel {
+        transition: none;
+    }
+}

@@ -4,9 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Đặt hàng - OneShop</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
     <link rel="stylesheet" th:href="@{/css/bootstrap-coral.css}">
     <link rel="stylesheet" th:href="@{/css/home.css}">
+    <link rel="stylesheet" th:href="@{/css/area-customer.css}">
     <style>
         :root {
             --os-coral: #ff7f50;
@@ -565,14 +565,14 @@
                                 </svg>
                                 <span>Sản phẩm đã chọn mua</span>
                             </h2>
-                            <div class="checkout-card-subtitle">Áp dụng một mức giá online chung toàn hệ thống OneShop</div>
+                            <div class="checkout-card-subtitle">Một mức giá online chung toàn hệ thống OneShop. Giao hàng được xuất từ kho tổng; nhận tại cửa hàng chỉ từ chi nhánh bán lẻ.</div>
                         </div>
                     </div>
                     <div class="order-items-wrapper">
                         <div class="order-item-row" th:each="item : ${preview.selection.items}" th:attr="data-cart-item-id=${item.cartItemId}">
                             <div>
                                 <div class="order-item-name" th:text="${item.productName}">Tên sản phẩm</div>
-                                <div class="small text-secondary" th:with="stock=${preview.stock[item.productId]}">
+                                <div class="small text-secondary ac-stock-channels" th:with="stock=${preview.stock[item.productId]}">
                                     <span th:if="${stock != null}" th:text="${'Tồn kho giao tận nơi: ' + stock.delivery
                                         + (preview.pickupStoreId == null ? ' · Nhận tại cửa hàng (tối đa mỗi nơi): ' : ' · Chi nhánh đã chọn: ')
                                         + stock.pickup}"></span>
@@ -621,8 +621,8 @@
                                            th:checked="${preview.fulfillmentType.name() == 'DELIVERY'}"
                                            th:disabled="${!preview.deliveryAvailable}" />
                                     <span class="selection-tile-content">
-                                        <span class="selection-tile-label">Giao hàng tận nơi</span>
-                                        <span class="small text-secondary">Nhận kiện hàng chuyển phát tại địa chỉ của bạn</span>
+                                        <span class="selection-tile-label">Giao hàng từ kho tổng</span>
+                                        <span class="small text-secondary">Kho tổng phù hợp vùng của bạn đóng gói và giao trọn đơn đến địa chỉ</span>
                                     </span>
                                 </label>
                                 <div class="small text-danger mb-2 fw-semibold" id="delivery-blocked" th:if="${!preview.deliveryAvailable}"
@@ -634,15 +634,15 @@
                                            th:disabled="${preview.pickupStores.isEmpty()}" />
                                     <span class="selection-tile-content">
                                         <span class="selection-tile-label">Nhận tại cửa hàng</span>
-                                        <span class="small text-secondary">Đến lấy trực tiếp tại quầy chi nhánh gần bạn</span>
+                                        <span class="small text-secondary">Lấy trực tiếp tại chi nhánh bán lẻ còn đủ toàn bộ giỏ hàng</span>
                                     </span>
                                 </label>
                                 <div class="small text-secondary" th:if="${preview.pickupStores.isEmpty()}">
                                     Chưa có chi nhánh nào đủ toàn bộ sản phẩm để nhận tại cửa hàng.
                                 </div>
                                 <div class="alert alert-info small" th:if="${preview.suggestedPickup != null}">
-                                    Kho tổng thiếu hàng. Nhận toàn bộ đơn tại
-                                    <button type="button" id="switch-pickup" class="btn btn-link p-0"
+                                    Kho tổng không đủ toàn bộ giỏ hàng. Chuyển cả đơn sang <strong>nhận tại cửa hàng</strong>:
+                                    <button type="button" id="switch-pickup" class="btn btn-link p-0 align-baseline"
                                             th:attr="data-store=${preview.suggestedPickup.storeId}"
                                             th:text="${preview.suggestedPickup.name}"></button>
                                 </div>
@@ -656,7 +656,7 @@
                                                th:checked="${preview.deliveryMode == null or preview.deliveryMode.name() == 'STANDARD'}" />
                                         <span class="selection-tile-content">
                                             <span class="selection-tile-label">Giao hàng tiêu chuẩn</span>
-                                            <span class="small text-secondary">Điều phối từ kho tổng theo khu vực</span>
+                                            <span class="small text-secondary">Điều phối từ kho tổng theo khu vực của địa chỉ nhận</span>
                                         </span>
                                     </label>
                                     <label class="selection-tile" id="express-option">
@@ -669,6 +669,7 @@
                                                 <span class="badge bg-warning-subtle text-warning-emphasis ms-1"
                                                       th:if="${preview.expressEta != null}" th:text="${preview.expressEta}">Giao trong vòng 2 giờ</span>
                                             </span>
+                                            <span class="small text-secondary">Từ chi nhánh bán lẻ cùng tỉnh còn đủ hàng, trước giờ chốt giao nhanh</span>
                                             <span class="small text-secondary">
                                                 Phí vận chuyển:
                                                 <strong class="text-dark" th:if="${preview.expressFee != null}">
@@ -699,7 +700,7 @@
                                            th:checked="${preview.paymentMethod.name() == 'COD'}" />
                                     <span class="selection-tile-content">
                                         <span class="selection-tile-label">Thanh toán khi nhận hàng (COD)</span>
-                                        <span class="small text-secondary">Thanh toán tiền mặt cho shipper</span>
+                                        <span class="small text-secondary">Tiền mặt cho đơn vị giao hàng; đơn giá trị cao hoặc COD lần đầu cần xác minh OTP</span>
                                     </span>
                                 </label>
                                 <div class="small text-danger mb-2 fw-semibold" id="cod-blocked"
@@ -711,7 +712,7 @@
                                            th:checked="${preview.paymentMethod.name() == 'PAY_AT_STORE'}" />
                                     <span class="selection-tile-content">
                                         <span class="selection-tile-label">Thanh toán tại quầy chi nhánh</span>
-                                        <span class="small text-secondary">Tiền mặt, thẻ ngân hàng hoặc ví điện tử</span>
+                                        <span class="small text-secondary">Tiền mặt, thẻ ngân hàng hoặc ví điện tử khi nhận hàng tại chi nhánh</span>
                                     </span>
                                 </label>
 
@@ -721,7 +722,7 @@
                                            th:disabled="${!preview.onlineEnabled}" />
                                     <span class="selection-tile-content">
                                         <span class="selection-tile-label">Thanh toán trực tuyến</span>
-                                        <span class="small text-secondary">Thanh toán qua cổng thanh toán điện tử</span>
+                                        <span class="small text-secondary">payOS hoặc MoMo/VNPay mô phỏng (giữ chỗ tồn kho trong <span th:text="${preview.paymentTimeoutMinutes}">15</span> phút)</span>
                                     </span>
                                 </label>
 
@@ -759,8 +760,8 @@
                             <input type="hidden" id="cod-otp-csrf" th:value="${_csrf.token}" />
                             <div class="config-section-title mb-2">Xác minh OTP cho đơn COD</div>
                             <p class="small text-secondary mb-2">
-                                Đơn COD vượt hạn mức hoặc đơn COD lần đầu của tài khoản cần xác minh mã OTP gửi tới email
-                                tài khoản của bạn. Mã có hiệu lực trong ít phút và chỉ dùng cho lần đặt hàng này.
+                                Đơn COD vượt hạn mức hoặc đơn COD lần đầu của tài khoản cần xác minh mã OTP 6 chữ số gửi tới
+                                email tài khoản của bạn. Mã có hiệu lực trong ít phút và chỉ dùng cho lần đặt hàng này.
                             </p>
                             <div class="d-flex flex-wrap gap-2 align-items-center">
                                 <button type="button" id="cod-otp-send" class="btn btn-outline-secondary btn-sm">Gửi mã OTP</button>
@@ -798,6 +799,7 @@
                                        th:value="${form?.receiverPhone != null ? form.receiverPhone : preview.receiverPhone}" />
                             </div>
                             <div class="col-12" th:if="${preview.fulfillmentType.name() == 'DELIVERY'}">
+                                <p class="ac-note-line mb-2">Địa chỉ theo danh mục Tỉnh/Thành – Quận/Huyện – Phường/Xã; phí giao hàng vùng được xác nhận theo tỉnh/thành nhận hàng.</p>
                                 <div class="row g-2 mb-3">
                                     <label class="col-md-4 field-label">Tỉnh/Thành
                                         <select name="provinceCode" class="form-select os-refresh" required>
@@ -896,10 +898,10 @@
                                     <path d="M5 21V7l8-4v18"/>
                                     <path d="M19 21V11l-6-4"/>
                                 </svg>
-                                <span>Điều phối nguồn hàng xuất kho</span>
+                                <span>Điểm xuất hàng</span>
                             </h2>
                             <div class="checkout-card-subtitle" th:if="${preview.plan != null}">
-                                Xuất trọn vẹn từ <strong>một nguồn hàng duy nhất</strong>
+                                Xuất trọn vẹn từ <strong>một điểm xuất duy nhất</strong> (kho tổng hoặc chi nhánh nhận tại cửa hàng)
                             </div>
                         </div>
                     </div>
@@ -939,7 +941,10 @@
             <div class="col-12 col-lg-4">
                 <section class="order-summary-card os-cart-summary">
                     <div class="order-summary-title">Tóm tắt thanh toán</div>
-                    <div th:replace="~{fragments/freeship :: bar}"></div>
+                    <div class="ac-freeship-box">
+                        <p class="ac-freeship-box__title">Tiến độ miễn phí giao hàng</p>
+                        <div th:replace="~{fragments/freeship :: bar}"></div>
+                    </div>
 
                     <div class="summary-metric-row">
                         <span>Số đơn hàng tạo thành</span>
@@ -990,8 +995,8 @@
                         <span>Xác nhận đặt hàng</span>
                     </button>
 
-                    <p class="small text-secondary mt-3 mb-0 text-center" id="checkout-submit-help" style="font-size: 0.78rem; line-height: 1.45;">
-                        Giá, tồn kho và nguồn hàng được kiểm tra lại ngay khi tạo đơn. Sản phẩm được trừ khỏi kho của chi nhánh cấp hàng ngay khi đơn được tạo.
+                    <p class="small text-secondary mt-3 mb-0 text-center ac-summary-help" id="checkout-submit-help">
+                        Giá, tồn kho và điểm xuất được kiểm tra lại ngay khi tạo đơn. Tồn kho được giữ chỗ khi đặt hàng và chỉ bị trừ khi thanh toán thành công; đơn trực tuyến chưa thanh toán tự hủy sau <span th:text="${preview.paymentTimeoutMinutes}">15</span> phút.
                     </p>
                     <p class="small text-coral fw-bold mt-2 mb-0 text-center" id="checkout-submitting" role="status" aria-live="polite" hidden>
                         Đang đối soát kho hàng và hoàn tất đơn... Vui lòng đợi.
