@@ -70,7 +70,7 @@
 
 <div class="card shadow-sm">
     <div class="table-responsive" tabindex="0">
-        <table class="table table-hover align-middle os-table mb-0">
+        <table aria-label="Tồn kho theo SKU" class="table table-hover align-middle os-table mb-0">
             <thead class="table-light">
             <tr>
                 <th scope="col" class="os-col-code">Điểm lưu kho</th>
@@ -152,9 +152,9 @@
                             <div class="form-text" th:text="|Tồn sau kiểm kê không được thấp hơn số đang giữ chỗ (${item.reservedQuantity}).|"></div>
                             <div class="os-qty-preview mt-2" aria-live="polite" data-qty-preview
                                  th:attr="data-qty-before=${item.quantity}">
-                                <span>Sau lưu:</span>
+                                <span>Tồn sau khi lưu:</span>
                                 <strong data-qty-after th:text="${item.quantity}">40</strong>
-                                <span class="badge ms-1" data-qty-delta>không đổi</span>
+                                <span class="badge os-delta-neutral ms-1" data-qty-delta>không đổi</span>
                                 <div class="form-text d-none" data-qty-warned
                                      data-qty-warned-text="Khớp số lượng hiện tại: hệ thống không ghi biến động mới."></div>
                             </div>

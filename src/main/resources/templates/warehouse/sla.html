@@ -6,9 +6,9 @@
 </head>
 <body>
 <div class="wh-workspace">
-<div th:replace="~{fragments/components :: pageHeader('Giám sát SLA kho tổng', 'Theo dõi tiến độ xử lý giao hàng và các đơn quá hạn tại kho được phân công.')}"></div>
+<div th:replace="~{fragments/components :: pageHeader('Giám sát SLA kho tổng', 'Theo dõi thời hạn chuẩn bị, đóng gói, bàn giao và giao hàng tại kho được phân công.')}"></div>
 
-<a class="btn btn-outline-primary mb-3" th:href="@{${areaBase + '/fulfillments'}}">Mở hàng đợi giao hàng</a>
+<a class="btn btn-outline-primary mb-3" th:href="@{${areaBase + '/fulfillments'}}">Mở hàng đợi giao từ kho</a>
 <th:block th:replace="~{fragments/sla :: dashboardBody(${sla}, false)}"></th:block>
 </div>
 </body>

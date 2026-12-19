@@ -59,7 +59,7 @@
 
                 <div class="os-qty-preview mt-2" aria-live="polite" data-qty-preview th:attr="data-qty-before=${stock.quantity}">
                     Tồn sau khi lưu: <strong data-qty-after th:text="${stock.quantity}">20</strong>
-                    <span class="badge ms-1" data-qty-delta>không đổi</span>
+                    <span class="badge os-delta-neutral ms-1" data-qty-delta>không đổi</span>
                     <div class="form-text d-none" data-qty-warned
                          data-qty-warned-text="Số lượng không thay đổi: hệ thống sẽ không ghi biến động mới."></div>
                 </div>
@@ -70,7 +70,7 @@
                 <div class="form-text">Lý do (5–500 ký tự) lưu vào nhật ký biến động và hiện trên lịch sử của SKU.</div>
 
                 <button class="btn btn-primary mt-3" type="submit">Lưu điều chỉnh</button>
-                <div class="form-text">Lưu điều chỉnh sẽ ghi một biến động tồn, không thể sửa lại.</div>
+                <div class="form-text">Khi số lượng thay đổi, hệ thống ghi một biến động tồn không thể sửa lại.</div>
             </div>
         </form>
     </div>

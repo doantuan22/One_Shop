@@ -24,12 +24,12 @@
 <div class="os-quick-chips mb-3">
     <ul class="nav nav-pills os-tabs" id="return-lines-views" aria-label="Lọc dòng hàng hoàn">
         <li class="nav-item"><a class="nav-link" th:classappend="${view == 'pending'} ? 'active'" th:href="@{${returnsBase}}">
-            Chờ xử lý <span class="badge text-bg-light border ms-1" id="return-waiting" th:text="${waiting}">0</span></a></li>
+            Chờ xử lý <span class="badge os-soft os-soft-warning ms-1" id="return-waiting" th:text="${waiting}">0</span></a></li>
         <li class="nav-item"><a class="nav-link" th:classappend="${view == 'all'} ? 'active'" th:href="@{${returnsBase}(view='all')}">Tất cả</a></li>
     </ul>
 </div>
 
-<div class="alert alert-secondary" th:if="${lines.empty}">Không có dòng hàng hoàn nào.</div>
+<div class="card card-body text-center text-secondary py-4" role="status" th:if="${lines.empty}">Không có hàng khách trả trong danh sách này.</div>
 <div class="card shadow-sm mb-3" th:each="l : ${lines.content}" th:attr="data-return-item=${l.returnItemId}">
     <div class="card-body">
         <div class="d-flex flex-wrap justify-content-between gap-2">
@@ -47,11 +47,11 @@
             <span th:replace="~{fragments/returns :: disposition(${l.disposition})}"></span>
             </div>
         </div>
-        <p class="small mb-1 mt-2"><span class="text-secondary">Lý do của khách:</span> <span style="white-space: pre-line" th:text="${l.reason}"></span></p>
+        <p class="small mb-1 mt-2"><span class="text-secondary">Lý do của khách:</span> <span class="wh-reason" th:text="${l.reason}"></span></p>
         <div class="mb-2" th:replace="~{fragments/returns :: photos(${l.imageUrls})}"></div>
         <p class="small text-secondary mb-2" th:text="'Tồn hiện tại: ' + ${l.currentStock}"></p>
 
-        <div th:if="${l.pending}" class="d-flex flex-wrap gap-3 align-items-start">
+        <div th:if="${l.pending}" class="d-flex flex-wrap gap-3 align-items-start border-top pt-3 mt-3">
             <form method="post" th:if="${l.receivedAt == null}" th:action="@{${returnsBase + '/items/' + l.returnItemId + '/receive'}}">
                 <button class="btn btn-primary btn-sm" type="submit">Xác nhận đã nhận hàng</button>
             </form>
@@ -59,7 +59,7 @@
             <form method="post" class="flex-grow-1" th:id="'return-form-' + ${l.returnItemId}"
                   th:if="${l.status.name() == 'RECEIVED'}" th:action="@{${returnsBase + '/items/' + l.returnItemId + '/inspect'}}">
                 <label class="form-label" th:for="'condition-' + ${l.returnItemId}">Tình trạng khi kiểm tra</label>
-                <select class="form-select mb-2" th:id="'condition-' + ${l.returnItemId}" name="condition" required>
+                <select class="form-select form-select-sm mb-2" th:id="'condition-' + ${l.returnItemId}" name="condition" required>
                     <option value="">Chọn tình trạng</option>
                     <option value="SEALED">Nguyên niêm phong — nhập lại nếu đủ hạn bán</option>
                     <option value="OPENED">Đã mở — không cộng tồn bán được</option>
@@ -69,7 +69,7 @@
                 <input class="form-control form-control-sm mb-2" type="text" th:id="'return-note-' + ${l.returnItemId}" name="note" th:maxlength="${maxNote}">
                 <div class="d-flex flex-wrap gap-2">
                     <button class="btn btn-success btn-sm" type="submit">Xác nhận kiểm tra</button>
-                    <button class="btn btn-outline-danger btn-sm" type="submit" name="reject" value="true">Từ chối hoàn tiền khi kiểm tra dòng cuối (cần lý do)</button>
+                    <button class="btn btn-outline-danger btn-sm" type="submit" name="reject" value="true">Từ chối hoàn tiền ở dòng cuối (cần lý do)</button>
                 </div>
             </form>
         </div>
@@ -81,7 +81,7 @@
         </div>
     </div>
 </div>
-<nav aria-label="Phân trang hàng hoàn" class="d-flex align-items-center gap-3" th:if="${lines.totalPages > 1}">
+<nav aria-label="Phân trang hàng hoàn" class="os-pagination d-flex align-items-center gap-3" th:if="${lines.totalPages > 1}">
     <a class="btn btn-outline-secondary" th:if="${lines.hasPrevious()}" th:href="@{${returnsBase}(view=${view}, page=${lines.number - 1})}">Trang trước</a>
     <span th:text="'Trang ' + ${lines.number + 1} + ' / ' + ${lines.totalPages}"></span>
     <a class="btn btn-outline-secondary" th:if="${lines.hasNext()}" th:href="@{${returnsBase}(view=${view}, page=${lines.number + 1})}">Trang sau</a>

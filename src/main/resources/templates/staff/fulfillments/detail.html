@@ -26,8 +26,8 @@
                  labels=${ {'CONFIRMED':'Chờ chuẩn bị','PREPARING':'Đang chuẩn bị','PACKED':'Đã đóng gói','SHIPPING':'Đang giao','READY_FOR_PICKUP':'Sẵn sàng cho khách nhận','COMPLETED':'Hoàn tất'} },
                  at=${path.indexOf(s.status.name())}"
         th:if="${at >= 0}">
-        <li th:each="step, row : ${path}" class="badge rounded-pill border px-3 py-2"
-            th:classappend="${row.index < at} ? 'text-bg-success' : (${row.index == at} ? 'text-bg-warning' : 'text-bg-light text-secondary')"
+        <li th:each="step, row : ${path}" class="badge os-soft"
+            th:classappend="${row.index < at} ? 'os-soft-success' : (${row.index == at} ? 'os-soft-warning' : 'os-soft-neutral')"
             th:attr="aria-current=${row.index == at} ? 'step'">
             <span th:text="${row.count} + '. ' + ${labels[step]}">1. Chờ chuẩn bị</span>
         </li>
@@ -76,12 +76,12 @@
         <dd class="col-sm-8" th:if="${detail.cancelReason}" th:text="${detail.cancelReason}"></dd>
     </dl>
 
-    <h2 class="h5">Sản phẩm trong đơn</h2>
+    <h2 class="h5">Sản phẩm trong phần giao</h2>
     <p class="wh-hint" th:if="${s.status.name() == 'PREPARING'}">
         Soạn theo FEFO: chọn lô nguyên niêm phong đủ hạn bán, ưu tiên hạn sử dụng (HSD) gần nhất.
     </p>
     <div class="table-responsive" tabindex="0">
-        <table class="table os-table align-middle">
+        <table class="table table-hover os-table align-middle mb-0" aria-label="Sản phẩm trong phần giao">
             <thead><tr><th scope="col">Sản phẩm</th><th scope="col">Đơn giá</th><th scope="col">Số lượng</th><th scope="col">Thành tiền</th></tr></thead>
             <tbody>
             <tr th:each="item : ${detail.items}">
@@ -102,7 +102,7 @@
     </div>
 
     <div class="card card-body mt-3 os-fulfillment-card" id="fulfillment-action">
-        <h2 class="h5">Xử lý đơn</h2>
+        <h2 class="h5">Xử lý phần giao</h2>
         <p class="wh-hint" th:if="${s.status.name() == 'RETURNING'}">Hoàn kho (RTS) do giao không thành công. Chỉ xác nhận khi đã nhận lại và kiểm tra cả kiện hàng.</p>
         <p class="wh-hint" th:if="${s.status.name() == 'SHIPPING' and s.deliveryAttempts >= s.maxDeliveryAttempts}">Đây là lần giao cuối. Nếu giao thất bại, xử lý hoàn kho (RTS).</p>
         <form method="post" th:each="a : ${s.actions}"
@@ -160,7 +160,7 @@
                 <textarea th:id="'reason-' + ${a.path}" name="reason" class="form-control" rows="2" minlength="5" maxlength="500"
                           required></textarea>
                 <p class="small text-secondary mb-0" th:if="${a.failure}">Ghi rõ lý do để xử lý tiếp. Chỉ nhập lại hàng hoàn sau khi kiểm tra.</p>
-                <p class="small text-secondary mb-0" th:if="${a.name() == 'START_RTS'}">Kiện hàng sẽ chuyển sang Đang hoàn kho (RTS) để chờ kho xác nhận nhận lại và kiểm hàng.</p>
+                <p class="small text-secondary mb-0" th:if="${a.name() == 'START_RTS'}">Kiện hàng sẽ chuyển sang Đang hoàn kho (RTS) để chờ kho nhận lại và kiểm hàng.</p>
             </div>
             <button type="submit" class="btn mb-2"
                     th:classappend="${a.requiresReason()} ? 'btn-outline-danger' : (${a.name() == 'COMPLETE_RTS'} ? 'btn-warning' : 'btn-primary')"

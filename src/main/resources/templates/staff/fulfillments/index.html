@@ -9,7 +9,7 @@
 <div class="os-staff-fulfillments">
     <div th:replace="~{fragments/components :: pageHeader(
         ${fixedType == null ? 'Đơn cần xử lý' : (fixedType.name() == 'STORE_PICKUP' ? 'Đơn cần xử lý · nhận tại cửa hàng' : (fixedExpress == true ? 'Đơn cần xử lý · giao nhanh 2H' : 'Đơn cần xử lý · giao tận nơi'))},
-        ${storeArea ? 'Chi nhánh chuẩn bị đơn nhận tại cửa hàng và giao nhanh 2H.' : (areaBase == '/warehouse' ? 'Mỗi đơn giao tận nơi xuất từ một kho tổng. Mở đơn để soạn hàng, bàn giao hoặc xử lý hoàn kho.' : 'Mỗi đơn có một điểm xuất. Chọn đơn để xem bước xử lý tiếp theo.')})}"></div>
+        ${storeArea ? 'Chi nhánh chuẩn bị đơn nhận tại cửa hàng và giao nhanh 2H.' : (areaBase == '/warehouse' ? 'Mở phần giao từ kho tổng để soạn hàng, bàn giao vận chuyển hoặc nhận lại hàng giao thất bại (RTS).' : 'Mỗi đơn có một điểm xuất. Chọn đơn để xem bước xử lý tiếp theo.')})}"></div>
 
     <form method="get" th:action="@{${basePath}}" id="fulfillment-filter" class="os-filter card mb-4"
           th:classappend="${fixedType == null} ? '' : 'os-filter--fixed'">
@@ -70,8 +70,8 @@
     </form>
 
     <div class="os-table-toolbar">
-        <span class="os-muted-text">Tổng số đơn: <strong id="fulfillment-count" th:text="${queue.totalElements}">0</strong></span>
-        <span class="os-muted-text small" th:if="${filter.openOnly}">Chỉ hiển thị đơn đang xử lý; chọn trạng thái cụ thể để xem thêm.</span>
+        <span class="os-muted-text">Tổng số phần giao: <strong id="fulfillment-count" th:text="${queue.totalElements}">0</strong></span>
+        <span class="os-muted-text small" th:if="${filter.openOnly}">Đang hiển thị các phần giao cần xử lý. Chọn trạng thái để xem từng nhóm.</span>
     </div>
 
     <div th:replace="~{staff/fulfillments/fragments :: table(${queue.content})}"></div>

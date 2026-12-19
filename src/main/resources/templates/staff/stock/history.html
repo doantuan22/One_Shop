@@ -61,14 +61,15 @@
             <div class="card-body">
                 <h2 class="h6 text-secondary text-uppercase fw-semibold mb-3">Xuất theo lô (FEFO)</h2>
                 <p class="text-secondary mb-0 small">
-                    Biến động xuất bán làm giảm tồn, hoàn kho khi hủy đơn, nhận hàng trả, điều chuyển và kiểm kê (nhân viên nhập) làm
-                    thay đổi trực tiếp số tồn thực tế. Tổng biến động luôn khớp với lịch sử của SKU qua từng lần ghi.
+                    Ưu tiên xuất lô đủ hạn bán có hạn sử dụng gần nhất. Đối chiếu mã lô, hạn sử dụng và số lượng trước và sau mỗi biến động.
                 </p>
                 <div class="mt-3 d-flex flex-wrap gap-2">
                     <span class="badge os-soft os-soft-info">Xuất bán</span>
-                    <span class="badge os-soft os-soft-purple">Hoàn kho</span>
+                    <span class="badge os-soft os-soft-purple">Hoàn kho do hủy đơn</span>
                     <span class="badge os-soft os-soft-coral">Điều chỉnh kiểm kê</span>
-                    <span class="badge os-soft os-soft-neutral">Người ghi nhận: nhân viên hoặc Hệ thống</span>
+                    <span class="badge os-soft os-soft-neutral">Nhận hàng trả</span>
+                    <span class="badge os-soft os-soft-warning">Xuất điều chuyển</span>
+                    <span class="badge os-soft os-soft-success">Nhập điều chuyển</span>
                 </div>
             </div>
         </div>
@@ -77,7 +78,7 @@
 
 <div class="card shadow-sm">
     <div class="table-responsive" tabindex="0">
-        <table class="table table-hover align-middle os-table mb-0">
+        <table aria-label="Biến động tồn kho của SKU" class="table table-hover align-middle os-table mb-0">
             <thead class="table-light">
             <tr>
                 <th scope="col" class="os-col-code">Thời gian</th>
@@ -98,7 +99,7 @@
                 <td th:switch="${movement.type.name()}">
                     <span class="badge os-soft os-soft-info" th:case="'ORDER'">Xuất bán</span>
                     <span class="badge os-soft os-soft-purple" th:case="'CANCEL_ORDER'">Hoàn kho do hủy đơn</span>
-                    <span class="badge os-soft os-soft-coral" th:case="'STOCK_ADJUST'">Điều chỉnh tồn kho</span>
+                    <span class="badge os-soft os-soft-coral" th:case="'STOCK_ADJUST'">Điều chỉnh kiểm kê</span>
                     <span class="badge os-soft os-soft-neutral" th:case="'RETURN_ORDER'">Nhận hàng trả</span>
                     <span class="badge os-soft os-soft-warning" th:case="'TRANSFER_OUT'">Xuất điều chuyển</span>
                     <span class="badge os-soft os-soft-success" th:case="'TRANSFER_IN'">Nhập điều chuyển</span>
@@ -119,8 +120,7 @@
                     <span class="badge os-delta-neutral" th:if="${movement.quantityChange == 0}">0</span>
                 </td>
                 <td th:text="${movement.staffName}">Nhân viên A</td>
-                <td style="max-width: 260px;"><span
-                        style="display:block; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"
+                <td><span class="wh-reason"
                         th:title="${movement.note}" th:text="${movement.note}">Ghi chú</span></td>
             </tr>
             <tr th:if="${movements.isEmpty()}">
