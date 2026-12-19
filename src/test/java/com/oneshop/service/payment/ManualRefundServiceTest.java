@@ -139,6 +139,24 @@ class ManualRefundServiceTest {
     }
 
     @Test
+    void confirmingCancellationBalanceBeforeGoodsDoesNotClosePayment() {
+        refund.setAmount(new BigDecimal("50000.00"));
+        when(ledger.sumByPaymentAndStatus(anyLong(), any())).thenReturn(refund.getAmount());
+        PaymentRefund goods = new PaymentRefund();
+        ReflectionTestUtils.setField(goods, "id", 10L);
+        goods.setPayment(payment);
+        goods.setOrder(order);
+        goods.setComponent(PaymentRefundComponent.GOODS);
+        goods.setAmount(new BigDecimal("150000.00"));
+        goods.setStatus(PaymentRefundStatus.MANUAL_REQUESTED);
+        when(ledger.findByPaymentId(payment.getId())).thenReturn(List.of(refund, goods));
+
+        service.confirm(7L, 9L, "FT26300077", null);
+        assertThat(payment.getRefundStatus()).isEqualTo(PaymentRefundStatus.MANUAL_REQUESTED);
+        assertThat(order.getPaymentStatus()).isEqualTo(OrderPaymentStatus.PAID);
+    }
+
+    @Test
     void aPartialRefundFinishesThePaymentOnlyWhenAllTheMoneyIsOut() {
         refund.setComponent(PaymentRefundComponent.GOODS);
         refund.setAmount(new BigDecimal("150000.00"));

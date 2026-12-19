@@ -147,8 +147,13 @@ public class ManualRefundService {
     private void rollUp(Order order, Payment payment, PaymentRefund confirmed, LocalDateTime now) {
         BigDecimal paidOut = ledger.sumByPaymentAndStatus(payment.getId(), PaymentRefundStatus.REFUNDED);
         boolean whole = confirmed.getComponent() == PaymentRefundComponent.WHOLE_ORDER;
-        boolean allOut = whole || (payment.getStatus() == PaymentStatus.SUCCESS
-                && paidOut.compareTo(payment.getAmount()) >= 0);
+        boolean hasOutstanding = ledger.findByPaymentId(payment.getId()).stream()
+                .anyMatch(r -> !r.getId().equals(confirmed.getId())
+                        && (r.getStatus() == PaymentRefundStatus.MANUAL_REQUESTED
+                        || r.getStatus() == PaymentRefundStatus.PENDING_SIMULATION
+                        || r.getStatus() == PaymentRefundStatus.SIMULATION_FAILED));
+        boolean allOut = (whole && !hasOutstanding) || (payment.getStatus() == PaymentStatus.SUCCESS
+                && !hasOutstanding && paidOut.compareTo(payment.getAmount()) >= 0);
         if (!allOut) {
             return;
         }
