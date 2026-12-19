@@ -89,12 +89,13 @@ public class StaffInventoryService {
     public StockStats stockStats() {
         List<Long> storeIds = scope.getAssignedStoreIds();
         int threshold = StaffOperationsService.LOW_STOCK_THRESHOLD;
-        long low = 0, out = 0;
+        long low = 0, out = 0, total = 0;
         for (Long storeId : storeIds) {
+            total += products.countByStoreIdAndStatusAndQuantityBetween(storeId,
+                    com.oneshop.entity.ActiveStatus.ACTIVE, 0, Integer.MAX_VALUE);
             low += products.countLowByStoreId(storeId, threshold);
             out += products.countOutByStoreId(storeId);
         }
-        long total = storeIds.isEmpty() ? 0 : products.countByStoreIdIn(storeIds);
         return new StockStats(total, low, out, threshold);
     }
 

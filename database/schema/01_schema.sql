@@ -788,7 +788,8 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
     CONSTRAINT CK_inventory_movements_by_type CHECK (
         (type = 'ORDER'        AND quantity_change < 0 AND reference_order_id IS NOT NULL) OR
         (type = 'CANCEL_ORDER' AND quantity_change > 0 AND reference_order_id IS NOT NULL) OR
-        (type = 'STOCK_ADJUST' AND quantity_change <> 0 AND staff_id IS NOT NULL) OR
+        (type = 'STOCK_ADJUST' AND quantity_change <> 0 AND (staff_id IS NOT NULL OR
+            (quantity_change < 0 AND reference_order_id IS NULL AND note IS NOT NULL AND note LIKE 'FEFO:%'))) OR
         (type = 'RETURN_ORDER' AND quantity_change > 0 AND reference_order_id IS NOT NULL AND staff_id IS NOT NULL) OR
         (type = 'TRANSFER_OUT' AND quantity_change < 0 AND reference_order_id IS NULL AND staff_id IS NOT NULL) OR
         (type = 'TRANSFER_IN'  AND quantity_change > 0 AND reference_order_id IS NULL AND staff_id IS NOT NULL)),

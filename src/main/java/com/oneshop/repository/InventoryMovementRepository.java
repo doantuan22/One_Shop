@@ -24,6 +24,15 @@ public interface InventoryMovementRepository extends JpaRepository<InventoryMove
             + "where reference_order_id=:orderId and type='CANCEL_ORDER' for update skip locked)", nativeQuery = true)
     int restorationExists(@Param("orderId") Long orderId);
 
+    /** Split orders can already have CANCEL_ORDER movements for a different, closed part. */
+    @Query(value = """
+            select exists (select 1 from inventory_movements m
+            join order_items i on i.order_id = m.reference_order_id and i.store_product_id = m.store_product_id
+            where m.reference_order_id = :orderId and m.type = 'CANCEL_ORDER'
+              and i.fulfillment_id in (:liveIds) for update)
+            """, nativeQuery = true)
+    int restorationForParts(@Param("orderId") Long orderId, @Param("liveIds") Collection<Long> liveIds);
+
     long countByReferenceOrderIdAndType(Long orderId, com.oneshop.entity.InventoryMovementType type);
 
     /** Inventory history of one StoreProduct, newest first. */

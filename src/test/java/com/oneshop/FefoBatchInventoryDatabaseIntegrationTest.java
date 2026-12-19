@@ -12,6 +12,7 @@ import com.oneshop.repository.StoreProductBatchRepository;
 import com.oneshop.repository.StoreProductRepository;
 import com.oneshop.repository.UserRepository;
 import com.oneshop.service.InventoryService;
+import com.oneshop.service.inventory.StockReservationService;
 import com.oneshop.service.inventory.batch.BatchAllocation;
 import com.oneshop.service.inventory.batch.BatchInventoryService;
 import com.oneshop.service.inventory.batch.BatchExpirySweepJob;
@@ -66,6 +67,7 @@ class FefoBatchInventoryDatabaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired BatchExpirySweepJob sweep;
+    @Autowired StockReservationService reservations;
     @Autowired OrderItemRepository items;
 
     @Test
@@ -131,6 +133,26 @@ class FefoBatchInventoryDatabaseIntegrationTest {
     }
 
     @Test
+    void lastReservedLotFallsBelowShelfLifeBeforePayment() {
+        var batch = batches.addBatch(BATCHED_SP, "LAST", batches.minimumSellableExpiryDate(), 2);
+        var stock = lock(BATCHED_SP);
+        var order = order();
+        reservations.reserve(order, stock, 2, order.getCreatedAt().plusMinutes(30));
+        batch.setExpiryDate(batches.minimumSellableExpiryDate().minusDays(1));
+        long before = maxMovement();
+        assertThat(reservations.consume(order, () -> {
+            throw new AssertionError("No promotion recovery before stock validation");
+        })).isEqualTo(StockReservationService.Result.UNAVAILABLE);
+        assertThat(stock.getReservedQuantity()).isEqualTo(2);
+        assertThat(stock.getQuantity()).isEqualTo(2);
+        assertThat(batch.getQty()).isEqualTo(2);
+        assertThat(maxMovement()).isEqualTo(before);
+        assertThat(reservations.release(order, true)).isTrue();
+        assertThat(reservations.consume(order)).isEqualTo(StockReservationService.Result.UNAVAILABLE);
+        assertThat(stock.getReservedQuantity()).isZero();
+    }
+
+    @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void sweepSkipsReservedShortfallAndCommitsOtherProduct() {
         var guard = new SeedGuardV3(jdbc);
@@ -143,7 +165,17 @@ class FefoBatchInventoryDatabaseIntegrationTest {
                         today(), id);
             }
             jdbc.update("update store_products set reserved_quantity = 3 where store_product_id = ?", BATCHED_SP);
+            long before = maxMovement();
             sweep.sweep();
+            sweep.sweep();
+            assertThat(jdbc.queryForList("""
+                    select store_product_id, type, quantity_before, quantity_change, quantity_after, staff_id, note
+                    from inventory_movements where movement_id > ?""", before)).singleElement().satisfies(row -> {
+                assertThat(row).containsEntry("store_product_id", LEGACY_SP).containsEntry("type", "STOCK_ADJUST")
+                        .containsEntry("quantity_before", 6).containsEntry("quantity_change", -4)
+                        .containsEntry("quantity_after", 2).containsEntry("staff_id", null);
+                assertThat(row.get("note").toString()).startsWith("FEFO:");
+            });
             assertThat(stores.findById(BATCHED_SP).orElseThrow().getQuantity()).isEqualTo(6);
             assertThat(stores.findById(LEGACY_SP).orElseThrow().getQuantity()).isEqualTo(2);
             assertThat(batches.findQuantityMismatches()).contains(BATCHED_SP).doesNotContain(LEGACY_SP);

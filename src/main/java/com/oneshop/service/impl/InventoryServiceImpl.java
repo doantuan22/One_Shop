@@ -3,6 +3,7 @@ package com.oneshop.service.impl;
 import com.oneshop.entity.InventoryMovement;
 import com.oneshop.entity.InventoryMovementType;
 import com.oneshop.entity.Order;
+import com.oneshop.entity.OrderFulfillmentStatus;
 import com.oneshop.entity.OrderItem;
 import com.oneshop.entity.StoreProduct;
 import com.oneshop.entity.StoreProductBatch;
@@ -139,7 +140,17 @@ public class InventoryServiceImpl implements InventoryService {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void restoreForCancelledOrder(Order order, String note) {
-        restoreLines(order, orderItemRepository.findByOrderId(order.getId()), note, null);
+        restoreForCancelledOrder(order, note, null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void restoreForCancelledOrder(Order order, String note, User approver) {
+        var live = orderItemRepository.findByOrderId(order.getId()).stream()
+                .filter(item -> item.getFulfillment() == null
+                        || item.getFulfillment().getStatus() != OrderFulfillmentStatus.CANCELLED)
+                .toList();
+        restoreLines(order, live, note, approver);
     }
 
     @Override

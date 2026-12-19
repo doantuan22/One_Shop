@@ -43,12 +43,15 @@ public interface InventoryService {
      */
     void deductForOrder(StoreProduct lockedStoreProduct, int quantity, Order order);
 
-    /** Restore every snapshot line under ascending StoreProduct write locks, with CANCEL_ORDER movements.
+    /** Restore live snapshot lines under ascending StoreProduct write locks, with CANCEL_ORDER movements.
      * Caller holds the Order lock and validates its transition; shares that transaction without committing. */
     void restoreForCancelledOrder(Order lockedOrder);
 
     /** Same restoration/audit primitive with a server-supplied cancellation reason. */
     void restoreForCancelledOrder(Order lockedOrder, String note);
+
+    /** Same restoration with the cancellation approver recorded on physical movements. */
+    void restoreForCancelledOrder(Order lockedOrder, String note, com.oneshop.entity.User approver);
 
     /**
      * OPEN-10: puts back ONLY the lines of one Fulfillment that an Administrator confirmed as undeliverable, and whose
