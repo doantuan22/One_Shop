@@ -81,8 +81,8 @@
 }
 .branch-ops .ops-filter-nav .btn.active {
     color: #fff;
-    background: var(--os-action, var(--bs-primary));
-    border-color: var(--os-action, var(--bs-primary));
+    background: var(--os-action-gradient, var(--bs-primary));
+    border-color: transparent;
 }
 .branch-ops .ops-tools .form-control {
     flex: 1 1 12rem;
@@ -663,8 +663,8 @@
 .branch-ops .page-item.disabled .page-link { pointer-events: none; }
 
 /* Review polish: back link follows the coral link colour; filter chips are lighter until active. */
-.branch-ops .ops-back { color: var(--bs-link-color, #99502d); }
-.branch-ops .ops-back:hover { color: var(--bs-link-hover-color, var(--bs-link-color, #99502d)); }
+.branch-ops .ops-back { color: var(--bs-link-color, #c2461a); }
+.branch-ops .ops-back:hover { color: var(--bs-link-hover-color, var(--bs-link-color, #c2461a)); }
 .branch-ops .ops-filter-nav .btn:not(.active) {
     color: var(--bs-body-color);
     background: var(--bs-body-bg);
@@ -673,7 +673,7 @@
 }
 .branch-ops .ops-filter-nav .btn:not(.active):hover {
     border-color: var(--os-action, var(--bs-primary));
-    color: var(--bs-link-color, #99502d);
+    color: var(--bs-link-color, #c2461a);
 }
 @media (max-width: 575.98px) {
     .branch-ops .ops-filter-nav { flex-wrap: nowrap; overflow-x: auto; padding-bottom: .25rem; }

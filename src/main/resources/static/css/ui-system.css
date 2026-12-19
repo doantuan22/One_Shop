@@ -7,8 +7,10 @@
     --os-brand-soft: #fff5f2;
     --os-brand-border: #ffd5c7;
     --os-brand-text: #c2461a;
-    --os-action: #b63f17;
-    --os-action-hover: #983311;
+    --os-action: #f06437;
+    --os-action-gradient: linear-gradient(135deg, #ff7f50, #f06437);
+    --os-action-gradient-hover: linear-gradient(135deg, #f06437, #df5124);
+    --os-action-hover: #df5124;
 
     /* Surface & ink tokens */
     --os-canvas: #f8f9fb;
@@ -219,9 +221,11 @@ body {
 .btn-coral-save:hover,
 .btn-order-online,
 .btn-order-online:hover {
-    background: var(--os-action) !important;
-    border-color: var(--os-action) !important;
+    background: var(--os-action-gradient) !important;
+    border-color: transparent !important;
     color: #fff !important;
+    font-weight: 700;
+    box-shadow: 0 4px 12px rgba(255, 127, 80, .22);
 }
 .btn-primary:hover,
 .btn-primary:active,
@@ -235,8 +239,9 @@ body {
 .btn-checkout-submit:hover,
 .btn-coral-save:hover,
 .btn-order-online:hover {
-    background: var(--os-action-hover) !important;
-    border-color: var(--os-action-hover) !important;
+    background: var(--os-action-gradient-hover) !important;
+    border-color: transparent !important;
+    box-shadow: 0 6px 16px rgba(255, 127, 80, .32);
 }
 
 /* Authentication and account surfaces retain the brand while avoiding promotional decoration. */
@@ -1122,3 +1127,19 @@ input[type="password"]::-ms-clear { display: none; }
     border-radius: var(--os-radius-lg);
     box-shadow: var(--os-shadow-card);
 }
+
+
+/* Unified button shape and label across every area (colour tokens unchanged). */
+.btn {
+    border-radius: .65rem;
+    font-weight: 600;
+    letter-spacing: .005em;
+    transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease, color .18s ease, transform .18s ease;
+}
+.btn-sm { border-radius: .55rem; }
+.btn-outline-primary,
+.btn-outline-secondary { background: var(--bs-body-bg, #fff); }
+.btn-outline-primary { color: var(--os-brand-text, #c2461a); border-color: var(--os-brand-border, #ffd5c7); }
+.btn-outline-primary:hover,
+.btn-outline-primary:focus-visible { color: #fff; background: var(--os-action-gradient); border-color: transparent; }
+@media (prefers-reduced-motion: reduce) { .btn { transition: none; } }

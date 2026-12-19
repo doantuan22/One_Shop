@@ -22,7 +22,7 @@
 
 .wh-workspace :focus-visible,
 .os-app--staff :is(.os-appbar, .os-sidebar) :focus-visible {
-    outline: 3px solid var(--bs-link-color, #99502d);
+    outline: 3px solid var(--bs-link-color, #c2461a);
     outline-offset: 2px;
 }
 
