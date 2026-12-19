@@ -3,6 +3,7 @@ package com.oneshop.service.payment;
 import com.oneshop.entity.Order;
 import com.oneshop.entity.Payment;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -18,6 +19,14 @@ public interface PaymentGateway {
     /** True while ONLINE checkout can really be settled by this gateway (configured and permitted). */
     default boolean onlineAvailable() {
         return enabled();
+    }
+
+    /**
+     * Validates that a positive checkout total satisfies this gateway's limits.
+     *
+     * @throws com.oneshop.exception.BadRequestException when the amount cannot be processed by this gateway
+     */
+    default void validateAmount(BigDecimal amount) {
     }
 
     /**

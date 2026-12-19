@@ -130,9 +130,38 @@ class PayosWebhookServiceTest {
     @Test
     void twoDeliveriesRacingOnTheUniqueKeyCollapseToOne() {
         when(api.verifyWebhook("raw")).thenReturn(event(555L, 200000, "link-abc", "FT1"));
+        String key = PayosWebhookService.eventKey(event(555L, 200000, "link-abc", "FT1"));
+        PaymentProviderEvent committed = new PaymentProviderEvent();
+        committed.setEventKey(key);
+        when(events.findByProviderAndEventKey(PaymentProvider.PAYOS, key))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(committed));
         org.mockito.Mockito.doThrow(new DataIntegrityViolationException("UQ_payment_provider_events_key")).when(events).saveAndFlush(any());
 
         assertThat(service.handle("raw")).isEqualTo(Result.DUPLICATE);
+    }
+
+    @Test
+    void integrityErrorAfterJournalRollbackRethrowsInsteadOfReportingDuplicate() {
+        when(api.verifyWebhook("raw")).thenReturn(event(555L, 200000, "link-abc", "FT1"));
+        org.mockito.Mockito.doThrow(new DataIntegrityViolationException("CK_payments_amount")).when(payments).saveAndFlush(any());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.handle("raw"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void secondDistinctReferenceOnAlreadyPaidRowPreservesOriginalAndTriggersSync() {
+        when(api.verifyWebhook("raw-1")).thenReturn(event(555L, 200000, "link-abc", "FT1"));
+        when(api.verifyWebhook("raw-2")).thenReturn(event(555L, 200000, "link-abc", "FT2"));
+
+        assertThat(service.handle("raw-1")).isEqualTo(Result.ACCEPTED);
+        assertThat(service.handle("raw-2")).isEqualTo(Result.ACCEPTED);
+
+        assertThat(row.getProviderReference()).isEqualTo("FT1");
+        assertThat(journal).hasSize(2);
+        assertThat(journal.get(1).getOutcome()).isEqualTo(PaymentProviderEvent.Outcome.TRIGGERED_SYNC);
+        verify(flow).sync(7L, Trigger.PROVIDER_WEBHOOK);
     }
 
     @Test

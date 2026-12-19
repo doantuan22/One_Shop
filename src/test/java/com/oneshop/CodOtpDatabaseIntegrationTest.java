@@ -20,9 +20,18 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -251,5 +260,92 @@ class CodOtpDatabaseIntegrationTest {
 
         codOtps.verify(ALICE, KEY, code);
         assertThat(codOtps.requireVerified(ALICE, KEY, PHONE).getId()).isEqualTo(latest(ALICE, KEY).getId());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("Concurrent issue at 4/5 hourly cap allows only one more code; concurrent verify serializes attempts at 5")
+    void concurrentIssueAndVerifyEnforceLimitsStrictly() throws Exception {
+        SeedGuardV3 guard = new SeedGuardV3(jdbc);
+        guard.remember();
+        try {
+            long aliceId = userId(ALICE);
+            LocalDateTime base = LocalDateTime.now().minusMinutes(5);
+            for (int i = 1; i <= 4; i++) {
+                jdbc.update("insert into order_otp_verifications(user_id, checkout_ref, phone, code_hash, expires_at, "
+                                + "attempts, created_at) values (?, ?, ?, ?, ?, 0, ?)",
+                        aliceId, "race-seed-" + i, CANONICAL_PHONE, "hash", base.plusMinutes(10), base);
+            }
+
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            try {
+                CountDownLatch issueReady = new CountDownLatch(2);
+                CountDownLatch issueGo = new CountDownLatch(1);
+                AtomicInteger issuedOk = new AtomicInteger();
+                List<Future<?>> issueFutures = new ArrayList<>();
+                for (int i = 0; i < 2; i++) {
+                    String raceKey = "race-issue-" + i;
+                    issueFutures.add(pool.submit(() -> {
+                        issueReady.countDown();
+                        issueGo.await(5, TimeUnit.SECONDS);
+                        try {
+                            codOtps.issue(ALICE, raceKey, PHONE);
+                            issuedOk.incrementAndGet();
+                        } catch (BadRequestException ignored) {
+                        }
+                        return null;
+                    }));
+                }
+                assertThat(issueReady.await(5, TimeUnit.SECONDS)).isTrue();
+                issueGo.countDown();
+                for (Future<?> f : issueFutures) {
+                    f.get(10, TimeUnit.SECONDS);
+                }
+                assertThat(issuedOk.get()).isEqualTo(1);
+                assertThat(jdbc.queryForObject("select count(*) from order_otp_verifications where user_id = ?",
+                        Integer.class, aliceId)).isEqualTo(5);
+
+                // Seed a fresh OTP row at 4/5 failed attempts and race two wrong verifies.
+                String verifyKey = "race-verify-key";
+                jdbc.update("insert into order_otp_verifications(user_id, checkout_ref, phone, code_hash, expires_at, "
+                                + "attempts, created_at) values (?, ?, ?, ?, ?, 4, ?)",
+                        aliceId, verifyKey, CANONICAL_PHONE, encoder.encode("654321"),
+                        LocalDateTime.now().plusMinutes(10), LocalDateTime.now().minusMinutes(1));
+
+                CountDownLatch verifyReady = new CountDownLatch(2);
+                CountDownLatch verifyGo = new CountDownLatch(1);
+                AtomicInteger verifyOk = new AtomicInteger();
+                List<Future<?>> verifyFutures = new ArrayList<>();
+                for (String guess : List.of("000000", "111111")) {
+                    verifyFutures.add(pool.submit(() -> {
+                        verifyReady.countDown();
+                        verifyGo.await(5, TimeUnit.SECONDS);
+                        try {
+                            codOtps.verify(ALICE, verifyKey, guess);
+                            verifyOk.incrementAndGet();
+                        } catch (BadRequestException ignored) {
+                        }
+                        return null;
+                    }));
+                }
+                assertThat(verifyReady.await(5, TimeUnit.SECONDS)).isTrue();
+                verifyGo.countDown();
+                for (Future<?> f : verifyFutures) {
+                    f.get(10, TimeUnit.SECONDS);
+                }
+
+                var finalRow = jdbc.queryForMap(
+                        "select attempts, verified_at from order_otp_verifications where checkout_ref = ?", verifyKey);
+                assertThat(verifyOk.get()).isZero();
+                assertThat(((Number) finalRow.get("attempts")).intValue()).isEqualTo(5);
+                assertThat(finalRow.get("verified_at")).isNull();
+                assertThatThrownBy(() -> codOtps.verify(ALICE, verifyKey, "654321"))
+                        .isInstanceOf(BadRequestException.class).hasMessageContaining("quá nhiều lần");
+            } finally {
+                pool.shutdownNow();
+            }
+        } finally {
+            guard.restore();
+        }
     }
 }

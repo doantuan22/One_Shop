@@ -307,6 +307,32 @@ class PayosPaymentFlowTest {
     }
 
     @Test
+    void mismatchingLinkAnswerMakesRefreshIncompleteSoStalePendingEvidenceIsNotUsed() {
+        table.add(payos(100, order, 555L));
+        when(api.getLink(555L)).thenReturn(new PayosApi.LinkInfo("l", 555L, 100000, 0, 100000, "PENDING", List.of()));
+
+        assertThat(flow.refresh(7L)).isFalse();
+        assertThat(flow.sync(7L, Trigger.TIMEOUT_SCAN)).isEqualTo(PaymentOutcome.RECONCILING);
+        verify(reconciliation, never()).reconcile(anyLong(), any());
+    }
+
+    @Test
+    void refreshQueriesAllAttemptsEvenWhenMoreThanFiveExist() {
+        for (int i = 1; i <= 6; i++) {
+            Payment row = payos(100L + i, order, 500L + i);
+            table.add(row);
+            when(api.getLink(500L + i)).thenReturn(new PayosApi.LinkInfo("l-" + i, 500L + i, 200000, 0, 200000,
+                    "EXPIRED", List.of()));
+        }
+
+        assertThat(flow.refresh(7L)).isTrue();
+
+        for (int i = 1; i <= 6; i++) {
+            verify(api).getLink(500L + i);
+        }
+    }
+
+    @Test
     void closingALinkAfterCancellationIsQuietEvenWhenPayosRefuses() {
         Payment row = payos(100, order, 555L);
         when(api.cancelLink(anyLong(), anyString())).thenThrow(new PayosException.Rejected("already paid", null));

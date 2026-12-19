@@ -15,6 +15,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
@@ -72,6 +73,7 @@ public class PayosWebhookService {
         this.clock = clock;
         this.properties = properties;
         this.tx = new TransactionTemplate(transactionManager);
+        this.tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         this.tx.setTimeout(15);
     }
 
@@ -87,9 +89,12 @@ public class PayosWebhookService {
         Processed processed;
         try {
             processed = tx.execute(status -> process(event, key));
-        } catch (DataIntegrityViolationException duplicate) {
-            // two deliveries raced; the other one committed the same event
-            return Result.DUPLICATE;
+        } catch (DataIntegrityViolationException ex) {
+            // Re-check after rollback: only a concurrent delivery that actually committed this event key is a duplicate.
+            if (events.findByProviderAndEventKey(PaymentProvider.PAYOS, key).isPresent()) {
+                return Result.DUPLICATE;
+            }
+            throw ex;
         }
         if (processed.duplicate()) {
             return Result.DUPLICATE;

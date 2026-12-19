@@ -26,6 +26,8 @@ import com.oneshop.service.ProductService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -68,6 +70,8 @@ public class CartServiceImpl implements CartService {
         this.userRepository = userRepository;
         this.productService = productService;
         this.transaction = new TransactionTemplate(transactionManager);
+        // After acquiring the cart lock, reads must see the winner's committed line quantity on MySQL.
+        this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     public CartServiceImpl(CartRepository cartRepository, CartItemRepository cartItemRepository,
@@ -211,7 +215,7 @@ public class CartServiceImpl implements CartService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void updateItemQuantity(String customerEmail, Long cartItemId, int quantity) {
         requirePositive(quantity);
         CartItem item = ownItem(customerEmail, cartItemId);
@@ -234,7 +238,7 @@ public class CartServiceImpl implements CartService {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void removeItem(String customerEmail, Long cartItemId) {
         cartItemRepository.delete(ownItem(customerEmail, cartItemId));
     }

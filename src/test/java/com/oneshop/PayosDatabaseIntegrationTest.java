@@ -97,6 +97,8 @@ class PayosDatabaseIntegrationTest {
     @Autowired ProductRepository productRepository;
     @Autowired StoreRepository storeRepository;
     @Autowired StoreProductRepository storeProductRepository;
+    @Autowired com.oneshop.config.PaymentProperties paymentProperties;
+    @Autowired com.oneshop.service.inventory.batch.BatchInventoryService batchInventory;
     @Autowired JdbcTemplate jdbc;
 
     private SeedGuardV3 guard;
@@ -572,6 +574,98 @@ class PayosDatabaseIntegrationTest {
                 assertThat(ledger(order)).isZero();
             }
             verify(simulator, never()).simulate(any());
+        }
+    }
+
+    @Test
+    @DisplayName("PAYOS-12 FEFO batch expiry after reservation cancels and requests real refund instead of rolling back")
+    void expiredBatchAfterReservationCancelsAndRequestsRealRefund() {
+        long spId = data.storeProduct(SERUM, "OS-THUDUC");
+        // Ensure clean batch state on this StoreProduct and add a single unit expiring right at the sellable cutoff.
+        jdbc.update("delete from store_product_batches where store_product_id = ?", spId);
+        var cutoff = batchInventory.minimumSellableExpiryDate();
+        batchInventory.addBatch(spId, "LAST-LOT", cutoff, 1);
+
+        long order = data.onlinePickup("OS-THUDUC", SERUM, 1);
+        start(order);
+
+        // Simulate midnight passing: batch expiry is now 1 day below minimumSellableExpiryDate() while reserved=1.
+        jdbc.update("update store_product_batches set expiry_date = ? where store_product_id = ? and lot_no = 'LAST-LOT'",
+                cutoff.minusDays(1), spId);
+
+        LocalDateTime paidAt = created(order).plusMinutes(5);
+        payos.pay(code(order), total(order), paidAt);
+        assertThat(deliver("raw-fefo-" + order, webhookFor(order, total(order), "FT-FEFO-" + order, paidAt)))
+                .isEqualTo(PayosWebhookService.Result.ACCEPTED);
+
+        assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
+        assertThat(data.paymentStatus(order)).isEqualTo("PAID");
+        assertThat(row(order).get("status")).isEqualTo("SUCCESS");
+        assertThat(row(order).get("refund_status")).isEqualTo("MANUAL_REQUESTED");
+        assertThat(ledger(order)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select status from stock_reservations where order_id = ?", String.class, order))
+                .isEqualTo("EXPIRED");
+        assertThat(jdbc.queryForObject("select reserved_quantity from store_products where store_product_id = ?",
+                Integer.class, spId)).isZero();
+    }
+
+    @Test
+    @DisplayName("PAYOS-13 checkout rejects ONLINE orders below payOS 2000 VND minimum before saving, while 0 VND succeeds")
+    void checkoutRejectsSubMinimumWhenOnlyPayosAvailableWhileZeroVndSucceeds() {
+        boolean prevMock = paymentProperties.isMockGatewayEnabled();
+        boolean prevMomo = paymentProperties.isMomoMockEnabled();
+        boolean prevVnpay = paymentProperties.isVnpayMockEnabled();
+        paymentProperties.setMockGatewayEnabled(false);
+        paymentProperties.setMomoMockEnabled(false);
+        paymentProperties.setVnpayMockEnabled(false);
+        try {
+            data.isolate(SERUM, "OS-THUDUC", 5);
+            long storeId = data.storeId("OS-THUDUC");
+            long productId = data.productId(SERUM);
+            java.math.BigDecimal price = productRepository.findById(productId).orElseThrow().getPrice();
+
+            String subMinPromo = "SUBMIN" + System.nanoTime();
+            jdbc.update("""
+                    insert into promotions(code, name, discount_type, discount_value, min_order_amount,
+                                           usage_limit, used_count, per_user_limit, status)
+                    values (?, ?, 'FIXED', ?, 0, 10, 0, 10, 'ACTIVE')
+                    """, subMinPromo, subMinPromo, price.subtract(new java.math.BigDecimal("1000")));
+
+            long line = data.addToCart(ALICE, SERUM, 1);
+            int ordersBefore = jdbc.queryForObject("select count(*) from orders", Integer.class);
+            int resBefore = jdbc.queryForObject("select count(*) from stock_reservations", Integer.class);
+
+            assertThatThrownBy(() -> checkoutService.placeOrder(ALICE, new com.oneshop.dto.request.PlaceOrderRequest(
+                    List.of(line), com.oneshop.entity.FulfillmentType.STORE_PICKUP,
+                    com.oneshop.entity.PaymentMethod.ONLINE, "Customer", "0912345678", null, storeId,
+                    null, null, subMinPromo)))
+                    .isInstanceOf(com.oneshop.exception.BadRequestException.class)
+                    .hasMessageContaining("2000");
+
+            assertThat(jdbc.queryForObject("select count(*) from orders", Integer.class)).isEqualTo(ordersBefore);
+            assertThat(jdbc.queryForObject("select count(*) from stock_reservations", Integer.class)).isEqualTo(resBefore);
+            assertThat(jdbc.queryForObject("select used_count from promotions where code = ?", Integer.class, subMinPromo))
+                    .isZero();
+            assertThat(cartService.getCart(ALICE).items()).hasSize(1);
+
+            // 0 VND order after full-discount voucher needs no gateway and succeeds immediately as CONFIRMED.
+            String freePromo = "FREE" + System.nanoTime();
+            jdbc.update("""
+                    insert into promotions(code, name, discount_type, discount_value, min_order_amount,
+                                           usage_limit, used_count, per_user_limit, status)
+                    values (?, ?, 'FIXED', ?, 0, 10, 0, 10, 'ACTIVE')
+                    """, freePromo, freePromo, price);
+            var result = checkoutService.placeOrder(ALICE, new com.oneshop.dto.request.PlaceOrderRequest(
+                    List.of(line), com.oneshop.entity.FulfillmentType.STORE_PICKUP,
+                    com.oneshop.entity.PaymentMethod.ONLINE, "Customer", "0912345678", null, storeId,
+                    null, null, freePromo));
+            long freeOrderId = result.orders().getFirst().orderId();
+            assertThat(data.orderStatus(freeOrderId)).isEqualTo("CONFIRMED");
+            assertThat(data.paymentStatus(freeOrderId)).isEqualTo("PAID");
+        } finally {
+            paymentProperties.setMockGatewayEnabled(prevMock);
+            paymentProperties.setMomoMockEnabled(prevMomo);
+            paymentProperties.setVnpayMockEnabled(prevVnpay);
         }
     }
 }

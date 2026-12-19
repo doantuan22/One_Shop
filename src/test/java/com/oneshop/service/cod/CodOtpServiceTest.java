@@ -95,6 +95,7 @@ class CodOtpServiceTest {
 
     private void open(OrderOtpVerification row) {
         when(otps.findFirstByUserIdAndCheckoutRefOrderByIdDesc(7L, KEY)).thenReturn(Optional.of(row));
+        when(otps.findTopByUserIdAndCheckoutRefOrderByIdDesc(7L, KEY)).thenReturn(Optional.of(row));
     }
 
     // ------------------------------------------------------------------ issuing a code
@@ -128,6 +129,7 @@ class CodOtpServiceTest {
         assertThat(sent.getValue()).matches(Pattern.compile("\\d{6}"));
 
         ArgumentCaptor<OrderOtpVerification> saved = ArgumentCaptor.forClass(OrderOtpVerification.class);
+        verify(users).findByIdForUpdate(7L);
         verify(otps).save(saved.capture());
         OrderOtpVerification row = saved.getValue();
         assertThat(row.getUser().getId()).isEqualTo(7L);
@@ -250,7 +252,7 @@ class CodOtpServiceTest {
 
     @Test
     void withoutAnOpenCodeForThisFormVerificationIsRefused() {
-        when(otps.findFirstByUserIdAndCheckoutRefOrderByIdDesc(7L, KEY)).thenReturn(Optional.empty());
+        when(otps.findTopByUserIdAndCheckoutRefOrderByIdDesc(7L, KEY)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.verify(EMAIL, KEY, "123456"))
                 .isInstanceOf(BadRequestException.class).hasMessageContaining("Chưa có mã OTP");
@@ -261,6 +263,7 @@ class CodOtpServiceTest {
     void anotherAccountCanNeitherVerifyNorSpendTheCode() {
         User other = account(8L, "other@example.com", "Người Khác");
         when(users.findByEmail("other@example.com")).thenReturn(Optional.of(other));
+        when(otps.findTopByUserIdAndCheckoutRefOrderByIdDesc(8L, KEY)).thenReturn(Optional.empty());
         when(otps.findFirstByUserIdAndCheckoutRefOrderByIdDesc(8L, KEY)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.verify("other@example.com", KEY, "123456"))
@@ -323,6 +326,7 @@ class CodOtpServiceTest {
         service.issue(EMAIL, KEY, PHONE);
 
         ArgumentCaptor<OrderOtpVerification> saved = ArgumentCaptor.forClass(OrderOtpVerification.class);
+        verify(users).findByIdForUpdate(7L);
         verify(otps).save(saved.capture());
         assertThat(saved.getValue().getExpiresAt()).isEqualTo(NOW.plusMinutes(3));
         verify(mailer).sendCodOtp(eq(EMAIL), eq("Khách Hàng"), anyString(), eq(3));

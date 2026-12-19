@@ -137,4 +137,35 @@ class CartDatabaseIntegrationTest extends V3RegressionTestSupport {
     void databaseRejectsANonPositiveQuantity() throws Exception {
         long l=selected(5,1);var before=checkoutState();assertThatThrownBy(()->tx.execute(s->{jdbc.update("update cart_items set quantity=0 where cart_item_id=?",l);return null;})).matches(MySqlFixtures::isCheckViolation);assertThat(checkoutState()).isEqualTo(before);
     }
+
+    @Test
+    void concurrentAddsToExistingLineNeverLoseAnUpdate() throws Exception {
+        long lineId = selected(10, 1);
+        long productId = data.productId(SERUM);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch go = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    go.await(5, TimeUnit.SECONDS);
+                    carts.addItem(ALICE, AddCartItemRequest.forProduct(productId, 1));
+                    return null;
+                }));
+            }
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            go.countDown();
+            for (Future<?> f : futures) {
+                f.get(10, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(carts.getCart(ALICE).items()).singleElement().satisfies(item -> {
+            assertThat(item.cartItemId()).isEqualTo(lineId);
+            assertThat(item.quantity()).isEqualTo(3);
+        });
+    }
 }

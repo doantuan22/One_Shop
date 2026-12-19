@@ -44,13 +44,16 @@ public class PayosEvidence {
             row.setProviderLinkId(info.id());
         }
         String status = info.status();
-        if ("PAID".equals(row.getProviderStatus()) && !"PAID".equals(status)) {
+        boolean wasPaid = "PAID".equals(row.getProviderStatus());
+        if (wasPaid && !"PAID".equals(status)) {
             log.warn("payOS reports {} for payment {} that was already recorded as PAID; keeping PAID", status, row.getId());
             return true;
         }
         row.setProviderStatus(status);
-        row.setProviderAmountPaid(info.amountPaid());
-        if (info.amountPaid() > 0 && info.transactions() != null && !info.transactions().isEmpty()) {
+        long prevPaid = row.getProviderAmountPaid() == null ? 0L : row.getProviderAmountPaid();
+        row.setProviderAmountPaid(wasPaid ? Math.max(prevPaid, info.amountPaid()) : info.amountPaid());
+        boolean preserveOriginal = wasPaid && row.getProviderReference() != null;
+        if (!preserveOriginal && info.amountPaid() > 0 && info.transactions() != null && !info.transactions().isEmpty()) {
             PayosApi.Transaction latest = info.transactions().stream()
                     .max(Comparator.comparing(t -> t.transactionDateTime() == null ? "" : t.transactionDateTime()))
                     .orElseThrow();
@@ -68,8 +71,9 @@ public class PayosEvidence {
 
     /**
      * Applies a verified webhook only when it alone proves a full, successful payment of exactly the row's amount.
-     * Anything else (partial amount, odd code, mismatching link) proves nothing by itself and must be settled by a
-     * link query. @return true when the webhook was accepted as the evidence of a full payment.
+     * Anything else (partial amount, odd code, mismatching link, or a second distinct reference on an already-PAID row)
+     * must be settled by a link query without overwriting earlier evidence.
+     * @return true when the webhook was accepted as the evidence of a full payment.
      */
     public boolean applyFullPaymentWebhook(Payment row, PayosApi.WebhookEvent event) {
         Long expected = PayosMath.exactVnd(row.getAmount());
@@ -82,14 +86,26 @@ public class PayosEvidence {
         if (!ok) {
             return false;
         }
+        String incomingRef = truncate(event.reference(), 100);
+        if ("PAID".equals(row.getProviderStatus()) && row.getProviderReference() != null
+                && (incomingRef == null || !row.getProviderReference().equals(incomingRef))) {
+            // Another transaction landed on the same link: keep the first reference/time and trigger a link sync.
+            return false;
+        }
         if (row.getProviderLinkId() == null && event.paymentLinkId() != null) {
             row.setProviderLinkId(event.paymentLinkId());
         }
         row.setProviderStatus("PAID");
-        row.setProviderAmountPaid(event.amount());
-        row.setProviderReference(truncate(event.reference(), 100));
-        LocalDateTime paidAt = PayosMath.bankTime(event.transactionDateTime(), properties.bankZoneId(), clock.getZone());
-        row.setProviderPaidAt(paidAt != null ? paidAt : now()); // same safe upper bound as applyLinkInfo
+        if (row.getProviderAmountPaid() == null || row.getProviderAmountPaid() < event.amount()) {
+            row.setProviderAmountPaid(event.amount());
+        }
+        if (row.getProviderReference() == null) {
+            row.setProviderReference(incomingRef);
+        }
+        if (row.getProviderPaidAt() == null) {
+            LocalDateTime paidAt = PayosMath.bankTime(event.transactionDateTime(), properties.bankZoneId(), clock.getZone());
+            row.setProviderPaidAt(paidAt != null ? paidAt : now()); // same safe upper bound as applyLinkInfo
+        }
         row.setLastSyncedAt(now());
         return true;
     }

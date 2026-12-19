@@ -8,6 +8,7 @@ import com.oneshop.entity.OrderPaymentStatus;
 import com.oneshop.entity.OrderStatus;
 import com.oneshop.entity.Payment;
 import com.oneshop.entity.PaymentStatus;
+import com.oneshop.entity.StockReservation;
 import com.oneshop.entity.User;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.exception.FulfillmentConflictException;
@@ -15,9 +16,12 @@ import com.oneshop.repository.InventoryMovementRepository;
 import com.oneshop.repository.OrderFulfillmentRepository;
 import com.oneshop.repository.OrderFulfillmentStatusHistoryRepository;
 import com.oneshop.repository.PaymentRepository;
+import com.oneshop.repository.StockReservationRepository;
 import com.oneshop.service.InventoryService;
 import com.oneshop.service.inventory.StockReservationService;
+import com.oneshop.service.inventory.batch.BatchInventoryService;
 import com.oneshop.service.promotion.PromotionReleaseService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +50,8 @@ public class OrderCancellationService {
     private final OrderStatusWriter statusWriter;
     private final StockReservationService reservations;
     private final PromotionReleaseService promotions;
+    private StockReservationRepository stockReservations;
+    private BatchInventoryService batchInventory;
 
     public OrderCancellationService(OrderFulfillmentRepository fulfillments,
                                     OrderFulfillmentStatusHistoryRepository fulfillmentHistories,
@@ -60,6 +66,16 @@ public class OrderCancellationService {
         this.movements = movements;
         this.payments = payments;
         this.statusWriter = statusWriter;
+    }
+
+    @Autowired(required = false)
+    void setStockReservations(StockReservationRepository stockReservations) {
+        this.stockReservations = stockReservations;
+    }
+
+    @Autowired(required = false)
+    void setBatchInventory(BatchInventoryService batchInventory) {
+        this.batchInventory = batchInventory;
     }
 
     private PaymentLinkCanceller linkCanceller;
@@ -78,7 +94,7 @@ public class OrderCancellationService {
         }
         var parts = fulfillments.findByOrderIdForUpdate(order.getId());
         if (parts.size() != 1 || parts.getFirst().getStatus() != OrderFulfillmentStatus.CANCELLED
-                || reservations.consume(order, () -> promotions.restoreForReopen(order))
+                || reservations.consume(order, () -> hasSellableBatches(order) && promotions.restoreForReopen(order))
                         != StockReservationService.Result.CONSUMED_STOCK) {
             return false;
         }
@@ -204,5 +220,19 @@ public class OrderCancellationService {
         } else {
             statusWriter.write(lockedOrder, OrderStatus.CANCELLED, actor, historyNote);
         }
+    }
+
+    private boolean hasSellableBatches(Order order) {
+        if (stockReservations == null || batchInventory == null) {
+            return true;
+        }
+        for (StockReservation line : stockReservations.findByOrderIdOrderByStoreProductId(order.getId())) {
+            Long storeProductId = line.getStoreProductId();
+            if (batchInventory.isBatchManaged(storeProductId)
+                    && batchInventory.sellableTotal(storeProductId) < line.getQuantity()) {
+                return false;
+            }
+        }
+        return true;
     }
 }
