@@ -6,47 +6,58 @@
 </head>
 <body>
 <div class="branch-ops">
-<a th:href="@{/cs/returns}">Yêu cầu trả hàng</a>
-<h1 class="h3 my-3" th:text="|Yêu cầu trả hàng #${r.id}|"></h1>
+<a class="ops-back" th:href="@{/cs/returns}">Yêu cầu trả hàng</a>
+<div class="os-page-header mb-3">
+    <div>
+        <h1 class="h3 mb-1" th:text="|Yêu cầu trả hàng #${r.id}|"></h1>
+        <p class="text-secondary mb-0">Thông tin sản phẩm trả, lý do và minh chứng của khách.</p>
+    </div>
+</div>
 <div class="ops-tools">
-    <a th:href="@{/cs/orders/{id}(id=${r.orderId})}" th:text="|Đơn hàng #${r.orderId}|"></a>
-    <time th:text="${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}"></time>
+    <a class="btn btn-outline-secondary btn-sm" th:href="@{/cs/orders/{id}(id=${r.orderId})}" th:text="|Đơn hàng #${r.orderId}|"></a>
+    <time class="small text-secondary" th:text="${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}"></time>
     <span th:replace="~{cs/returns :: returnBadge(${r.status})}"></span>
 </div>
-<div class="ops-grid">
-<section class="card card-body">
-<h2 class="h5">Sản phẩm yêu cầu trả</h2>
-<ul class="list-group list-group-flush mb-3">
-    <li class="list-group-item d-flex justify-content-between gap-3" th:each="item : ${items}">
-        <span th:text="${item.name}"></span><strong class="text-nowrap" th:text="|× ${item.quantity}|"></strong>
-    </li>
-    <li class="ops-empty" th:if="${#lists.isEmpty(items)}">Chưa có chi tiết sản phẩm trả.</li>
-</ul>
-<p th:if="${r.maskedAccount}" th:text="|Tài khoản: ${r.maskedAccount}|"></p>
-<p th:if="${reviewNote}" th:text="|Ghi chú xét duyệt: ${reviewNote}|"></p>
+<div class="ops-grid mb-3">
+<section class="card">
+    <div class="card-header bg-white fw-semibold">Sản phẩm yêu cầu trả</div>
+    <div class="card-body">
+        <ul class="list-group list-group-flush mb-3">
+            <li class="list-group-item d-flex justify-content-between gap-3" th:each="item : ${items}">
+                <span th:text="${item.name}"></span><strong class="text-nowrap" th:text="|× ${item.quantity}|"></strong>
+            </li>
+            <li class="list-group-item ops-empty" th:if="${#lists.isEmpty(items)}">Chưa có chi tiết sản phẩm trả.</li>
+        </ul>
+        <p class="mb-1" th:if="${r.maskedAccount}" th:text="|Tài khoản nhận hoàn: ${r.maskedAccount}|"></p>
+        <p class="mb-0" th:if="${reviewNote}" th:text="|Ghi chú xét duyệt: ${reviewNote}|"></p>
+    </div>
 </section>
-<section class="card card-body">
-<h2 class="h5">Lý do và minh chứng</h2>
-<strong th:text="${r.reasonCode?.label}"></strong>
-<p th:text="${reason}"></p>
-<div class="d-flex flex-wrap gap-2">
-<a th:each="image : ${images}" th:href="${image}" target="_blank" rel="noopener">
-    <img class="rounded img-fluid" th:src="${image}" width="120" th:alt="|Ảnh minh chứng ${imageStat.count} (mở tab mới)|">
-</a>
-</div>
+<section class="card">
+    <div class="card-header bg-white fw-semibold">Lý do và minh chứng</div>
+    <div class="card-body">
+        <strong th:text="${r.reasonCode?.label}"></strong>
+        <p class="ops-preline mt-2" th:text="${reason}"></p>
+        <div class="d-flex flex-wrap gap-2">
+            <a th:each="image : ${images}" th:href="${image}" target="_blank" rel="noopener">
+                <img class="rounded border img-fluid" th:src="${image}" width="120" th:alt="|Ảnh minh chứng ${imageStat.count} (mở tab mới)|" loading="lazy">
+            </a>
+        </div>
+    </div>
 </section>
 </div>
-<section th:if="${r.status.name() == 'REQUESTED'}" class="card card-body mt-3">
-    <h2 class="h5">Xét duyệt trả hàng</h2>
-    <p>Chỉ hoàn tiền sau khi hàng về kho và được kiểm tra.</p>
-    <form method="post" th:action="@{/cs/returns/{id}/approve(id=${r.id})}">
-        <button class="btn btn-primary">Cho phép gửi trả hàng</button>
-    </form>
-    <form method="post" th:action="@{/cs/returns/{id}/reject(id=${r.id})}" class="mt-3">
-        <label for="note" th:text="|Lý do từ chối (${minNote}–${maxNote} ký tự)|"></label>
-        <textarea id="note" class="form-control mb-2" name="note" required th:minlength="${minNote}" th:maxlength="${maxNote}"></textarea>
-        <button class="btn btn-outline-danger">Từ chối</button>
-    </form>
+<section th:if="${r.status.name() == 'REQUESTED'}" class="card">
+    <div class="card-header bg-white fw-semibold">Xét duyệt trả hàng</div>
+    <div class="card-body">
+        <p class="text-secondary">Duyệt yêu cầu chỉ cho phép khách gửi hàng về kho tổng. Chỉ hoàn tiền sau khi hàng về kho và được kiểm tra.</p>
+        <form method="post" th:action="@{/cs/returns/{id}/approve(id=${r.id})}">
+            <button class="btn btn-primary" type="submit">Cho phép gửi trả hàng</button>
+        </form>
+        <form method="post" th:action="@{/cs/returns/{id}/reject(id=${r.id})}" class="mt-3">
+            <label class="form-label" for="note" th:text="|Lý do từ chối (${minNote}–${maxNote} ký tự)|"></label>
+            <textarea id="note" class="form-control mb-2" name="note" required th:minlength="${minNote}" th:maxlength="${maxNote}"></textarea>
+            <button class="btn btn-outline-danger" type="submit">Từ chối</button>
+        </form>
+    </div>
 </section>
 </div>
 </body></html>

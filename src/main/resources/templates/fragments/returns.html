@@ -22,7 +22,7 @@
 <div th:fragment="photos(urls)" class="d-flex flex-wrap gap-2 os-return-photos" th:if="${urls != null and !urls.isEmpty()}">
     <a th:each="url : ${urls}" th:href="${url}" target="_blank" rel="noopener noreferrer">
         <img th:src="${url}" alt="Ảnh khách gửi kèm yêu cầu trả hàng" class="rounded border"
-             style="width: 96px; height: 96px; object-fit: cover" loading="lazy">
+             style="width: 96px; height: 96px; object-fit: cover" loading="lazy" decoding="async">
     </a>
 </div>
 
@@ -41,11 +41,13 @@
             <td class="text-end"><span th:replace="~{fragments/components :: price(${line.shippingRefund})}"></span></td>
             <td class="text-end"><span th:replace="~{fragments/components :: price(${line.netRefundAmount})}"></span></td>
             <td>
-                <span th:replace="~{fragments/returns :: disposition(${line.disposition})}"></span>
-                <span th:if="${line.condition != null}" class="badge os-soft" th:attr="data-condition=${line.condition}"
-                      th:with="condition=${line.condition.name()}"
-                      th:classappend="${condition == 'SEALED'} ? 'os-soft-success' : (${condition == 'OPENED'} ? 'os-soft-warning' : 'os-soft-danger')"
-                      th:text="${ {'SEALED':'Nguyên niêm phong','OPENED':'Đã mở','DAMAGED':'Hư hỏng'}[condition] }"></span>
+                <div class="os-badge-group">
+                    <span th:replace="~{fragments/returns :: disposition(${line.disposition})}"></span>
+                    <span th:if="${line.condition != null}" class="badge os-soft" th:attr="data-condition=${line.condition}"
+                          th:with="condition=${line.condition.name()}"
+                          th:classappend="${condition == 'SEALED'} ? 'os-soft-success' : (${condition == 'OPENED'} ? 'os-soft-warning' : 'os-soft-danger')"
+                          th:text="${ {'SEALED':'Nguyên niêm phong','OPENED':'Đã mở','DAMAGED':'Hư hỏng'}[condition] }"></span>
+                </div>
                 <div class="small text-secondary" th:if="${actors and line.handlerName != null}"
                      th:text="${line.handlerName} + ' · ' + ${#temporals.format(line.handledAt, 'dd/MM/yyyy HH:mm')}"></div>
                 <div class="small text-secondary" th:if="${actors and line.handleNote != null}" th:text="${line.handleNote}"></div>

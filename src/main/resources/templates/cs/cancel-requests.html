@@ -6,26 +6,44 @@
 </head>
 <body>
 <div class="branch-ops">
-<a th:href="@{/cs}">Chăm sóc khách hàng</a>
-<h1 class="h3 my-3">Yêu cầu hủy đơn chờ duyệt</h1>
-<p class="text-secondary">CSKH chỉ duyệt hủy đơn COD hoặc thanh toán tại cửa hàng khi chưa thu tiền. Hãy xác nhận với điểm xuất trước khi duyệt.</p>
+<a class="ops-back" th:href="@{/cs}">Chăm sóc khách hàng</a>
+<div class="os-page-header mb-3">
+    <div>
+        <h1 class="h3 mb-1">Yêu cầu hủy đơn chờ duyệt</h1>
+        <p class="text-secondary mb-0">CSKH chỉ duyệt hủy đơn COD hoặc thanh toán tại cửa hàng khi chưa thu tiền. Hãy xác nhận với điểm xuất trước khi duyệt.</p>
+    </div>
+</div>
 <p class="ops-empty" th:if="${requests.empty}">Không có yêu cầu hủy đơn chờ duyệt.</p>
-<article th:each="r : ${requests.content}" class="card card-body mb-3">
-    <h2 class="h5"><a th:href="@{/cs/orders/{id}(id=${r.orderId})}" th:text="|Đơn hàng #${r.orderId}|"></a></h2>
-    <time class="small text-secondary mb-2" th:text="|Yêu cầu #${r.id} · ${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}|"></time>
-    <p>Lý do: <span th:text="${r.reason ?: 'Không ghi lý do'}"></span></p>
-    <p th:unless="${r.canApprove}">Chỉ quản lý kho hoặc quản trị viên được duyệt hủy đơn này.</p>
-    <form method="post" th:action="@{/cs/cancel-requests/{id}/reject(id=${r.id})}">
-        <label class="d-block mb-3">Ghi chú quyết định <input class="form-control" name="note" maxlength="500"></label>
-        <button class="btn btn-outline-danger">Từ chối</button>
-        <button th:if="${r.canApprove}" class="btn btn-primary"
-                th:formaction="@{/cs/cancel-requests/{id}/approve(id=${r.id})}">Duyệt hủy</button>
-    </form>
+<article th:each="r : ${requests.content}" class="card mb-3">
+    <div class="card-header bg-white d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <h2 class="h5 mb-0"><a class="os-id-link" th:href="@{/cs/orders/{id}(id=${r.orderId})}" th:text="|Đơn hàng #${r.orderId}|"></a></h2>
+        <time class="small text-secondary" th:text="|Yêu cầu #${r.id} · ${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}|"></time>
+    </div>
+    <div class="card-body">
+        <p><span class="text-secondary">Lý do:</span> <span class="ops-preline" th:text="${r.reason ?: 'Không ghi lý do'}"></span></p>
+        <p class="alert alert-warning" th:unless="${r.canApprove}">Chỉ quản lý kho hoặc quản trị viên được duyệt hủy đơn này.</p>
+        <form method="post" th:action="@{/cs/cancel-requests/{id}/reject(id=${r.id})}">
+            <label class="form-label" th:for="'cancel-note-' + ${r.id}">Ghi chú quyết định (tối đa 500 ký tự)</label>
+            <input class="form-control" th:id="'cancel-note-' + ${r.id}" name="note" maxlength="500">
+            <div class="ops-actions">
+                <button class="btn btn-outline-danger" type="submit">Từ chối</button>
+                <button th:if="${r.canApprove}" class="btn btn-primary" type="submit"
+                        th:formaction="@{/cs/cancel-requests/{id}/approve(id=${r.id})}">Duyệt hủy</button>
+            </div>
+        </form>
+    </div>
 </article>
-<nav th:if="${requests.totalPages > 1}" aria-label="Phân trang yêu cầu hủy">
-    <a th:unless="${requests.first}" th:href="@{/cs/cancel-requests(page=${requests.number - 1})}">Trước</a>
-    <span th:text="|Trang ${requests.number + 1} / ${requests.totalPages}|"></span>
-    <a th:unless="${requests.last}" th:href="@{/cs/cancel-requests(page=${requests.number + 1})}">Sau</a>
+<nav class="os-pagination" th:if="${requests.totalPages > 1}" aria-label="Phân trang yêu cầu hủy">
+    <span class="os-page-info">
+        Trang <strong th:text="${requests.number + 1}">1</strong> /
+        <strong th:text="${requests.totalPages}">1</strong>
+    </span>
+    <ul class="pagination mb-0">
+        <li class="page-item" th:classappend="${requests.first} ? 'disabled'"><a class="page-link"
+            th:href="@{/cs/cancel-requests(page=${requests.number - 1})}">Trước</a></li>
+        <li class="page-item" th:classappend="${requests.last} ? 'disabled'"><a class="page-link"
+            th:href="@{/cs/cancel-requests(page=${requests.number + 1})}">Sau</a></li>
+    </ul>
 </nav>
 </div>
 </body></html>
