@@ -410,14 +410,25 @@ class StaffFulfillmentWebIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("the sidebar has the Fulfillment links and marks exactly one entry current")
+    @DisplayName("the sidebar routes Fulfillment links by role and marks exactly one entry current")
     void sidebarMarksOneCurrentEntry() throws Exception {
-        String staff = cookie(RoleName.STORE_STAFF);
-        for (String path : List.of(ROOT, ROOT + "/delivery", ROOT + "/pickup")) {
-            HttpResponse<String> page = get(path, "Cookie", staff);
+        String storeStaff = cookie(RoleName.STORE_STAFF);
+        for (String path : List.of(ROOT, ROOT + "/pickup", "/store/fulfillments", "/store/fulfillments/pickup",
+                "/store/fulfillments/express")) {
+            HttpResponse<String> page = get(path, "Cookie", storeStaff);
             assertThat(page.statusCode()).isEqualTo(200);
-            assertThat(page.body()).contains("href=\"/staff/fulfillments\"", "href=\"/staff/fulfillments/delivery\"",
-                    "href=\"/staff/fulfillments/pickup\"");
+            assertThat(page.body()).contains("href=\"/store/fulfillments\"",
+                    "href=\"/store/fulfillments/pickup\"", "href=\"/store/fulfillments/express\"");
+            assertThat(page.body().split("aria-current=\"page\"", -1).length - 1).as(path).isEqualTo(1);
+        }
+
+        String warehouseStaff = cookie(RoleName.WAREHOUSE_STAFF);
+        for (String path : List.of(ROOT, ROOT + "/delivery", "/warehouse/fulfillments",
+                "/warehouse/fulfillments/delivery")) {
+            HttpResponse<String> page = get(path, "Cookie", warehouseStaff);
+            assertThat(page.statusCode()).isEqualTo(200);
+            assertThat(page.body()).contains("href=\"/warehouse/fulfillments\"",
+                    "href=\"/warehouse/fulfillments/delivery\"");
             assertThat(page.body().split("aria-current=\"page\"", -1).length - 1).as(path).isEqualTo(1);
         }
     }
