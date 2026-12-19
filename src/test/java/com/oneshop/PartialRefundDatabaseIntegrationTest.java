@@ -20,6 +20,7 @@ import com.oneshop.service.fulfillment.FulfillmentAction;
 import com.oneshop.service.fulfillment.StaffFulfillmentService;
 import com.oneshop.service.payment.AdminPaymentService;
 import com.oneshop.service.payment.OrderRefundViewService;
+import com.oneshop.service.payment.OrderCancelRequestService;
 import com.oneshop.service.payment.PartialRefundService;
 import com.oneshop.service.payment.PaymentCaseCategory;
 import com.oneshop.service.payment.PaymentReconciliationService;
@@ -30,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -90,6 +93,8 @@ class PartialRefundDatabaseIntegrationTest {
     OrderRefundViewService refundView;
     @Autowired
     CustomerOrderService customerOrders;
+    @Autowired
+    OrderCancelRequestService cancelRequests;
     @Autowired
     PaymentReconciliationService reconciliation;
     @MockitoSpyBean
@@ -492,8 +497,40 @@ class PartialRefundDatabaseIntegrationTest {
 
     // ================================================================== other refund paths and views
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void cancellingRemainingDeliveryRefundsOnlyBalance(boolean prepared) {
+        long order = data.onlineTwoStores("OS-THUDUC", SERUM, "OS-GOVAP", SHAMPOO);
+        data.asRole(ALICE, "ROLE_CUSTOMER", () -> reconciliation.simulate(ALICE, order, data.attemptId(order),
+                SimulatedResult.SUCCESS));
+        long first = data.fulfillmentOf(order, "OS-THUDUC");
+        failDelivery(STAFF_THUDUC, first, "Không giao được");
+        var goods = undeliverable(order, first, GoodsStatus.RETURNED, "Đã nhận lại hàng").refund().goods();
+        var before = refundView.forCustomer(ALICE, order);
+        assertThat(before.refunded()).isEqualByComparingTo(goods).isPositive();
+        assertThat(data.paymentStatus(order)).isEqualTo("PAID");
+
+        if (prepared) {
+            act(STAFF_GOVAP, data.fulfillmentOf(order, "OS-GOVAP"), FulfillmentAction.PREPARE);
+            var request = cancelRequests.request(ALICE, order, "Không cần nữa");
+            assertThat(cancelRequests.approve(request.id(), ADMIN, null)).isEqualTo(OrderCancelRequestService.Decision.APPROVED);
+        } else {
+            data.asRole(ALICE, "ROLE_CUSTOMER", () -> {
+                customerOrders.cancelOrder(ALICE, order);
+                return null;
+            });
+        }
+        assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
+        assertThat(data.paymentStatus(order)).isEqualTo("REFUNDED");
+        var after = refundView.forCustomer(ALICE, order);
+        assertThat(after.lines()).hasSize(2);
+        assertThat(after.lines()).filteredOn(line -> line.fulfillmentId() == null).singleElement()
+                .satisfies(line -> assertThat(line.amount()).isEqualByComparingTo(before.retained()));
+        assertThat(after.refunded()).isEqualByComparingTo(before.collected());
+    }
+
     @Test
-    @DisplayName("OPEN101-10 the whole-Order refund of a customer cancel is written to the ledger too; the seeded legacy refund is in it; a partial refund blocks a whole one")
+    @DisplayName("OPEN101-10 the whole-Order refund of a customer cancel is written to the ledger too; the seeded legacy refund is in it")
     void wholeOrderPathAndLegacy() {
         long legacy = jdbc.queryForObject("select count(*) from payment_refunds where order_id = 7 and component = 'WHOLE_ORDER' "
                 + "and status = 'SIMULATED_REFUNDED' and amount = 388000", Long.class);

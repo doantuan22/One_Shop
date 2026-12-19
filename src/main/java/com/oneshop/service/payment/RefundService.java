@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -94,22 +95,31 @@ public class RefundService {
                 alreadyRequested = true;
                 continue;
             }
-            if (ledger.findByPaymentId(row.getId()).stream().anyMatch(r -> r.getComponent() != PaymentRefundComponent.WHOLE_ORDER
-                    && r.getStatus() != PaymentRefundStatus.SIMULATION_FAILED)) {
-                // some of this money was already given back for a failed delivery: a second, whole refund would pay twice
-                throw new BadRequestException("Khoản thanh toán đã được hoàn một phần; không thể hoàn toàn bộ lần nữa.");
+            BigDecimal remaining = row.getAmount();
+            boolean hasPartialComponentRefund = ledger.findByPaymentId(row.getId()).stream()
+                    .anyMatch(r -> r.getComponent() != PaymentRefundComponent.WHOLE_ORDER
+                            && r.getStatus() != PaymentRefundStatus.SIMULATION_FAILED);
+            if (hasPartialComponentRefund) {
+                BigDecimal alreadyCommitted = ledger.sumCommitted(row.getId());
+                if (alreadyCommitted == null) {
+                    alreadyCommitted = BigDecimal.ZERO;
+                }
+                if (alreadyCommitted.compareTo(row.getAmount()) >= 0) {
+                    continue;
+                }
+                remaining = row.getAmount().subtract(alreadyCommitted);
             }
             LocalDateTime now = LocalDateTime.now().withNano(0);
             row.setRefundStatus(PaymentRefundStatus.PENDING_SIMULATION);
             row.setRefundRequestedAt(now);
-            row.setRefundAmount(row.getAmount());
+            row.setRefundAmount(remaining);
             row.setRefundReason(OrderStatusWriter.abbreviate(reason));
             if (row.isRealMoneyGateway()) {
                 // real money: never simulated, never marked refunded here
                 row.setRefundStatus(PaymentRefundStatus.MANUAL_REQUESTED);
                 row.setRefundedAt(null);
                 payments.saveAndFlush(row);
-                writeLedger(lockedOrder, row);
+                writeLedger(lockedOrder, row, remaining);
                 requestedNow = true;
                 continue;
             }
@@ -126,7 +136,7 @@ public class RefundService {
                 failed = true;
             }
             payments.saveAndFlush(row);
-            writeLedger(lockedOrder, row);
+            writeLedger(lockedOrder, row, remaining);
         }
         if (!failed && !requestedNow && !alreadyRequested) {
             lockedOrder.setPaymentStatus(OrderPaymentStatus.REFUNDED);
@@ -166,14 +176,14 @@ public class RefundService {
             row.setRefundAmount(java.math.BigDecimal.valueOf(row.getProviderAmountPaid()));
             row.setRefundReason("Nhận tiền không khớp đơn hàng; hoàn lại số tiền đã nhận");
             payments.saveAndFlush(row);
-            writeLedger(lockedOrder, row);
+            writeLedger(lockedOrder, row, row.getRefundAmount() == null ? row.getAmount() : row.getRefundAmount());
             created++;
         }
         return created;
     }
 
     /** Mirrors the whole-Order refund of a Payment in the refund ledger (one row per Payment, updated on a retry). */
-    private void writeLedger(Order order, Payment row) {
+    private void writeLedger(Order order, Payment row, BigDecimal amount) {
         PaymentRefund entry = ledger.findByPaymentId(row.getId()).stream()
                 .filter(r -> r.getComponent() == PaymentRefundComponent.WHOLE_ORDER).findFirst().orElseGet(() -> {
                     PaymentRefund created = new PaymentRefund();
@@ -183,7 +193,7 @@ public class RefundService {
                     created.setRequestedAt(row.getRefundRequestedAt());
                     return created;
                 });
-        entry.setAmount(row.getRefundAmount() == null ? row.getAmount() : row.getRefundAmount());
+        entry.setAmount(amount);
         entry.setStatus(row.getRefundStatus());
         entry.setReason(row.getRefundReason() == null ? "Hoàn tiền" : row.getRefundReason());
         entry.setRefundedAt(row.getRefundStatus() == PaymentRefundStatus.SIMULATED_REFUNDED ? row.getRefundedAt() : null);

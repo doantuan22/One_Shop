@@ -358,6 +358,52 @@ class PayosDatabaseIntegrationTest {
         assertThat(code(order)).isEqualTo(stored);
     }
 
+    @Test
+    void mismatchedAdoptionLeavesAttemptOpenForValidWebhook() {
+        long order = order();
+        doAnswer(i -> {
+            payos.create(i.getArgument(0));
+            throw new com.oneshop.service.payment.payos.PayosException.Unavailable("lost response", null);
+        }).when(api).createLink(any());
+        doAnswer(i -> new PayosApi.LinkInfo("wrong-link", i.getArgument(0), total(order) + 1,
+                0, total(order) + 1, "PENDING", List.of())).when(api).getLink(anyLong());
+
+        assertThatThrownBy(() -> start(order)).isInstanceOf(PaymentConflictException.class);
+        assertThat(row(order).get("provider_link_id")).isNull();
+        assertThat(row(order).get("last_synced_at")).isNull();
+        verify(api, never()).cancelLink(anyLong(), any());
+
+        deliver("valid-after-mismatch", webhookFor(order, total(order), "FT-valid", created(order).plusMinutes(1)));
+        assertThat(row(order).get("provider_link_id")).isEqualTo("link-" + code(order));
+        assertThat(data.paymentStatus(order)).isEqualTo("PAID");
+    }
+
+    @Test
+    void fullTransferAfterPartialAcrossDeadlineUsesCumulativeBankEvidence() {
+        long order = order();
+        start(order);
+        long code = code(order);
+        long amount = total(order);
+        LocalDateTime deadline = (LocalDateTime) row(order).get("expires_at");
+        LocalDateTime early = deadline.minusMinutes(1);
+        LocalDateTime late = deadline.plusMinutes(1);
+        payos.pay(code, amount / 2, early);
+        deliver("partial", webhookFor(order, amount / 2, "FT" + code, early));
+        assertThat(((LocalDateTime) row(order).get("provider_paid_at")).withNano(0)).isEqualTo(early.withNano(0));
+
+        var second = webhookFor(order, amount, "FT-late", late);
+        doAnswer(i -> new PayosApi.LinkInfo("link-" + code, code, amount, amount + amount / 2, 0, "PAID",
+                List.of(new PayosApi.Transaction(second.reference(), amount, second.transactionDateTime()),
+                        new PayosApi.Transaction("FT" + code, amount / 2, payos.bankTime.get(code)))))
+                .when(api).getLink(code);
+        deliver("second", second);
+
+        assertThat(((LocalDateTime) row(order).get("provider_paid_at")).withNano(0)).isEqualTo(late.withNano(0));
+        assertThat(row(order).get("provider_reference")).isEqualTo(second.reference());
+        assertThat(row(order).get("provider_amount_paid")).isEqualTo(amount + amount / 2);
+        assertThat(data.paymentStatus(order)).isNotEqualTo("PAID");
+    }
+
     // ================================================================== payment
 
     @Test

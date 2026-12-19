@@ -227,24 +227,45 @@ public class PayosPaymentFlow implements PaymentEvidenceRefresher {
             return null;
         }
         String linkId = created != null ? created.paymentLinkId() : existing.id();
-        row.setProviderLinkId(linkId);
-        row.setExpiresAt(prepared.expiresAt());
-        row.setLastSyncedAt(LocalDateTime.now(clock).withNano(0));
+        String checkoutUrl = created != null ? created.checkoutUrl() : properties.getCheckoutBaseUrl() + linkId;
+        LocalDateTime now = LocalDateTime.now(clock).withNano(0);
         if (created != null) {
-            row.setCheckoutUrl(created.checkoutUrl());
+            row.setProviderLinkId(linkId);
+            row.setCheckoutUrl(checkoutUrl);
             row.setProviderStatus(created.status() == null ? "PENDING" : created.status());
+            row.setExpiresAt(prepared.expiresAt());
+            row.setLastSyncedAt(now);
             payments.saveAndFlush(row);
             return row.getCheckoutUrl();
         }
-        // adopted an existing link: take payOS's own state as evidence and let the engine decide if it is already paid
+        // adopted an existing link: only persist its evidence when it belongs to this row and still matches the attempt
+        if (!matches(row, existing) || !matches(prepared, existing)) {
+            throw new PaymentConflictException(PaymentConflictException.GATEWAY_UNAVAILABLE,
+                    "Không xác thực được liên kết payOS cho đơn hàng này. Vui lòng thử lại.");
+        }
         if (!evidence.applyLinkInfo(row, existing)) {
             return null;
         }
-        row.setCheckoutUrl(properties.getCheckoutBaseUrl() + linkId);
+        row.setProviderLinkId(linkId);
+        row.setCheckoutUrl(checkoutUrl);
+        row.setExpiresAt(prepared.expiresAt());
+        if (row.getLastSyncedAt() == null) {
+            row.setLastSyncedAt(now);
+        }
         payments.saveAndFlush(row);
         reconciliation.reconcileLocked(order, PaymentReconciliationService.Trigger.CUSTOMER_CALLBACK, null);
         return "PENDING".equals(row.getProviderStatus()) && row.getStatus() == PaymentStatus.PENDING
                 ? row.getCheckoutUrl() : null;
+    }
+
+    private static boolean matches(Prepared prepared, PayosApi.LinkInfo existing) {
+        return existing != null && existing.orderCode() == prepared.orderCode() && existing.amount() == prepared.amount();
+    }
+
+    private static boolean matches(Payment row, PayosApi.LinkInfo existing) {
+        Long expected = PayosMath.exactVnd(row.getAmount());
+        return existing != null && existing.orderCode() == row.getProviderOrderCode() && expected != null
+                && existing.amount() == expected;
     }
 
     /** payOS refused the link definitively: close the empty attempt so a retry starts clean. */

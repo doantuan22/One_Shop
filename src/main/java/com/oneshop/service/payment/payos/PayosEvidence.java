@@ -87,9 +87,11 @@ public class PayosEvidence {
             return false;
         }
         String incomingRef = truncate(event.reference(), 100);
-        if ("PAID".equals(row.getProviderStatus()) && row.getProviderReference() != null
-                && (incomingRef == null || !row.getProviderReference().equals(incomingRef))) {
-            // Another transaction landed on the same link: keep the first reference/time and trigger a link sync.
+        boolean hasPaidEvidence = row.getProviderAmountPaid() != null && row.getProviderAmountPaid() > 0;
+        if (hasPaidEvidence && (incomingRef == null || row.getProviderReference() == null
+                || !row.getProviderReference().equals(incomingRef))) {
+            // A different transfer (or a second transfer after a partial) means the cumulative state is only trustworthy
+            // from a link query: trigger sync so the latest completing transfer's time/reference and total amount are kept.
             return false;
         }
         if (row.getProviderLinkId() == null && event.paymentLinkId() != null) {
