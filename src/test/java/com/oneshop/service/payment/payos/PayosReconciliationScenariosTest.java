@@ -384,7 +384,8 @@ class PayosReconciliationScenariosTest {
         var realReservations = new com.oneshop.service.inventory.StockReservationService(
                 stockReservations,
                 mock(com.oneshop.repository.StoreProductRepository.class),
-                mock(com.oneshop.service.InventoryService.class));
+                mock(com.oneshop.service.InventoryService.class),
+                permissiveBatches());
         var sp = new com.oneshop.entity.StoreProduct();
         ReflectionTestUtils.setField(sp, "id", 101L);
         sp.setQuantity(1);
@@ -397,7 +398,7 @@ class PayosReconciliationScenariosTest {
         var spRepo = mock(com.oneshop.repository.StoreProductRepository.class);
         when(spRepo.findAllByIdForUpdate(List.of(101L))).thenReturn(List.of(sp));
         var inv = mock(com.oneshop.service.InventoryService.class);
-        var resSvc = new com.oneshop.service.inventory.StockReservationService(stockReservations, spRepo, inv);
+        var resSvc = new com.oneshop.service.inventory.StockReservationService(stockReservations, spRepo, inv, permissiveBatches());
         var registry = new com.oneshop.service.payment.PaymentGatewayRegistry(
                 List.of(new PayosPaymentGateway(new PayosProperties())), new PaymentProperties());
         var fefoEngine = new PaymentReconciliationService(orders, payments, registry,
@@ -453,5 +454,11 @@ class PayosReconciliationScenariosTest {
         public Instant instant() {
             return now;
         }
+    }
+
+    private static com.oneshop.service.inventory.batch.BatchInventoryServiceImpl permissiveBatches() {
+        var batches = mock(com.oneshop.service.inventory.batch.BatchInventoryServiceImpl.class);
+        when(batches.canPickForReservation(any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
+        return batches;
     }
 }
