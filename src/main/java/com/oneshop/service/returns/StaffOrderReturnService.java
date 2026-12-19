@@ -132,7 +132,8 @@ public class StaffOrderReturnService {
         }
 
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
-        ReturnDisposition target = condition == OrderReturnCondition.SEALED
+        // A rejected return is never put back into sellable stock, even when the goods still look sealed.
+        ReturnDisposition target = condition == OrderReturnCondition.SEALED && !reject
                 ? ReturnDisposition.RESTOCKED : ReturnDisposition.DISPOSED;
         item.setCondition(condition);
         item.setDisposition(target);
@@ -146,7 +147,7 @@ public class StaffOrderReturnService {
                     + request.getId() + ")" + (cleanNote.isEmpty() ? "" : ": " + cleanNote);
             inventory.restoreReturnedItem(order, item.getStoreProduct().getId(), item.getStore().getId(),
                     item.getQuantity(), staff, stockNote.length() > 500 ? stockNote.substring(0, 500) : stockNote);
-        } else {
+        } else if (!reject || condition != OrderReturnCondition.SEALED) {
             batchReturns.quarantine(order.getId(), item.getStoreProduct().getId(), item.getStore().getId(),
                     item.getQuantity(), condition);
         }

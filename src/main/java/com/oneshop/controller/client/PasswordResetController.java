@@ -4,8 +4,14 @@ import com.oneshop.dto.request.ForgotPasswordRequest;
 import com.oneshop.dto.request.ResetPasswordRequest;
 import com.oneshop.dto.request.VerifyOtpRequest;
 import com.oneshop.exception.BadRequestException;
+import com.oneshop.security.ClientIp;
+import com.oneshop.security.OtpVerifyRateLimiter;
 import com.oneshop.service.PasswordResetService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -28,9 +34,11 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class PasswordResetController {
 
     private final PasswordResetService service;
+    private final OtpVerifyRateLimiter verifies;
 
-    public PasswordResetController(PasswordResetService service) {
+    public PasswordResetController(PasswordResetService service, OtpVerifyRateLimiter verifies) {
         this.service = service;
+        this.verifies = verifies;
     }
 
     // ------------------------------------------------------------------ step 1: e-mail
@@ -73,7 +81,17 @@ public class PasswordResetController {
     /** A right code opens the reset page right here (no redirect, so the ticket never appears in a URL). */
     @PostMapping("/verify")
     public String verify(@Valid @ModelAttribute("verifyOtpRequest") VerifyOtpRequest request,
-                         BindingResult bindingResult, Model model) {
+                         BindingResult bindingResult, Model model, HttpServletRequest http,
+                         HttpServletResponse response) {
+        long wait = verifies.tryAcquire(ClientIp.of(http));
+        if (wait > 0) {
+            response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+            response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(wait));
+            bindingResult.rejectValue("otp", "invalid",
+                    "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau " + Math.max(1, (wait + 59) / 60) + " phút.");
+            request.setOtp(null);
+            return "auth/verify-otp";
+        }
         if (!bindingResult.hasErrors()) {
             try {
                 String ticket = service.verifyOtp(request.getEmail(), request.getOtp());

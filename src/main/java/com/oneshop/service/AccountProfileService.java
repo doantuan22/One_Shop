@@ -47,9 +47,12 @@ public class AccountProfileService {
         if (request.getNewPassword().equals(request.getCurrentPassword())) {
             throw new BadRequestException("newPassword", "Mật khẩu mới phải khác mật khẩu hiện tại");
         }
+        Long userId = user.getId();
         int changed = users.updatePasswordHash(email, passwordEncoder.encode(request.getNewPassword()),
                 LocalDateTime.now().withNano(0));
         if (changed != 1) throw new AccessDeniedException("Tài khoản không còn hoạt động. Vui lòng đăng nhập lại.");
+        users.findByIdForUpdate(userId).ifPresent(locked ->
+                locked.setTokenVersion(locked.getTokenVersion() + 1));
     }
 
     @Transactional

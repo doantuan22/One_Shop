@@ -13,8 +13,15 @@ import com.oneshop.exception.BadRequestException;
 import com.oneshop.repository.StaffStoreAssignmentRepository;
 import com.oneshop.repository.StoreRepository;
 import com.oneshop.repository.UserRepository;
+import com.oneshop.dto.request.ChangePasswordRequest;
+import com.oneshop.security.jwt.JwtService;
+import com.oneshop.security.service.CustomUserDetailsService;
+import com.oneshop.service.AccountProfileService;
 import com.oneshop.service.AuthService;
 import com.oneshop.service.StoreService;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
@@ -67,6 +74,15 @@ class AuthDatabaseIntegrationTest {
 
     @Autowired
     private StaffStoreAssignmentRepository assignmentRepository;
+
+    @Autowired
+    private AccountProfileService accountProfileService;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @Autowired
+    private CustomUserDetailsService userDetailsService;
 
     private static LoginRequest login(String email, String password) {
         LoginRequest request = new LoginRequest();
@@ -177,6 +193,36 @@ class AuthDatabaseIntegrationTest {
         request.setEmail(email);
         request.setPassword(password);
         return request;
+    }
+
+    @Test
+    @Transactional
+    void changingThePasswordRevokesPreviouslyIssuedJwts() {
+        AuthResponse oldLogin = authService.login(login(CUSTOMER, SEED_PASSWORD));
+        assertThat(jwtService.isTokenValid(oldLogin.accessToken(),
+                userDetailsService.loadUserByUsername(CUSTOMER))).isTrue();
+
+        var previous = SecurityContextHolder.getContext();
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(CUSTOMER, null,
+                List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER"))));
+        SecurityContextHolder.setContext(context);
+        try {
+            ChangePasswordRequest request = new ChangePasswordRequest();
+            request.setCurrentPassword(SEED_PASSWORD);
+            request.setNewPassword("NewPass@2026");
+            request.setConfirmPassword("NewPass@2026");
+            accountProfileService.changePassword(CUSTOMER, request);
+        } finally {
+            SecurityContextHolder.setContext(previous);
+        }
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(jwtService.isTokenValid(oldLogin.accessToken(),
+                userDetailsService.loadUserByUsername(CUSTOMER))).as("old token must be revoked").isFalse();
+        assertThat(jwtService.isTokenValid(authService.login(login(CUSTOMER, "NewPass@2026")).accessToken(),
+                userDetailsService.loadUserByUsername(CUSTOMER))).as("fresh token works").isTrue();
     }
 
     @Test

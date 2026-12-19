@@ -11,6 +11,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -76,6 +77,7 @@ public class StaffStockController {
         return "staff/stock/inventory-history";
     }
 
+    @PreAuthorize("hasAnyRole('WAREHOUSE_MANAGER', 'WAREHOUSE_STAFF')")
     @GetMapping("/stock/{id}/adjust")
     public String adjustForm(@PathVariable Long id, HttpServletRequest request, Model model) {
         String base = areaOf(request);
@@ -87,6 +89,7 @@ public class StaffStockController {
         return "staff/stock/adjust";
     }
 
+    @PreAuthorize("hasAnyRole('WAREHOUSE_MANAGER', 'WAREHOUSE_STAFF')")
     @PostMapping("/stock/{id}/adjust")
     public String adjust(@PathVariable Long id, @Valid @ModelAttribute("form") StockAdjustRequest form,
                          BindingResult errors, HttpServletRequest request, Model model, HttpServletResponse response) {

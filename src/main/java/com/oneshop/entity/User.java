@@ -46,6 +46,10 @@ public class User extends TimestampedEntity {
     @Column(nullable = false, length = 20)
     private ActiveStatus status = ActiveStatus.ACTIVE;
 
+    /** Incremented on logout, password change and password reset so JWTs issued before stop working. */
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion = 0;
+
     public Long getId() {
         return id;
     }
@@ -108,5 +112,13 @@ public class User extends TimestampedEntity {
 
     public boolean isActive() {
         return status == ActiveStatus.ACTIVE;
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion;
+    }
+
+    public void setTokenVersion(int tokenVersion) {
+        this.tokenVersion = tokenVersion;
     }
 }

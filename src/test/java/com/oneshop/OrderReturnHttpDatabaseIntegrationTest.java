@@ -280,8 +280,10 @@ class OrderReturnHttpDatabaseIntegrationTest extends V3RegressionTestSupport {
             assertThat(postAs(who, "/staff/returns/items/" + item + "/receive", "", true).statusCode()).as(who).isEqualTo(403);
         }
         assertThat(getAs(ALICE, "/staff/returns").statusCode()).isEqualTo(403);
-        // Staff of another Store: refused without touching anything
-        assertThat(location(postAs(STAFF_GOVAP, "/staff/returns/items/" + item + "/receive", "", true))).endsWith("result=forbidden");
+        // Store roles no longer handle returns through the /staff alias: refused without touching anything
+        assertThat(postAs(STAFF_GOVAP, "/staff/returns/items/" + item + "/receive", "", true).statusCode()).isEqualTo(403);
+        assertThat(postAs(STAFF_GOVAP, "/warehouse/returns/items/" + item + "/receive", "", true).statusCode()).isEqualTo(403);
+        assertThat(getAs(STAFF_GOVAP, "/staff/returns").statusCode()).isEqualTo(403);
         assertThat(jdbc.queryForObject("select disposition from order_return_items where return_item_id = ?", String.class, item))
                 .isEqualTo("PENDING");
         assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ? and component = 'RETURN'",

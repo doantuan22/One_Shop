@@ -2,6 +2,7 @@ package com.oneshop.config;
 
 import com.oneshop.security.jwt.JwtAuthenticationFilter;
 import com.oneshop.security.jwt.JwtCookieService;
+import com.oneshop.security.jwt.JwtLogoutHandler;
 import com.oneshop.security.jwt.JwtService;
 import com.oneshop.security.service.CustomUserDetailsService;
 import jakarta.servlet.DispatcherType;
@@ -78,27 +79,16 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService,
                                                    JwtCookieService cookieService,
-                                                   CustomUserDetailsService userDetailsService) throws Exception {
+                                                   CustomUserDetailsService userDetailsService,
+                                                   JwtLogoutHandler logoutHandler) throws Exception {
         PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
-        RequestMatcher paymentForms = paths.matcher("/orders/**");
-        RequestMatcher warehouseForms = paths.matcher("/warehouse/**");
-        RequestMatcher storeForms = paths.matcher("/store/**");
-        RequestMatcher staffForms = paths.matcher("/staff/**");
-        RequestMatcher csForms = paths.matcher("/cs/**");
-        RequestMatcher adminPaymentForms = paths.matcher("/admin/payments/**");
-        RequestMatcher customerReviewForms = paths.matcher("/reviews/**");
-        RequestMatcher adminReviewForms = paths.matcher("/admin/reviews/**");
-        RequestMatcher adminOrderForms = paths.matcher("/admin/orders/**");
         RequestMatcher shippingWebhook = paths.matcher(HttpMethod.POST, "/api/shipping/{carrier}/webhook");
-        // Bearer API requests need no CSRF token; protected form workflows require it.
+        RequestMatcher apiRequests = paths.matcher("/api/**");
+        // Bearer API requests need no CSRF token; every form workflow (including MVC pages) requires it even when a
+        // Bearer header is also supplied, so a token in a header can never bypass CSRF on a browser form.
         RequestMatcher bearerRequest = request -> {
             String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-            // Protected form workflows require CSRF even if a Bearer header is also supplied.
-            // Match parsed paths like Spring MVC, including percent-encoded segment characters.
-            return header != null && header.startsWith("Bearer ") && !paymentForms.matches(request)
-                    && !warehouseForms.matches(request) && !storeForms.matches(request) && !staffForms.matches(request)
-                    && !adminPaymentForms.matches(request) && !customerReviewForms.matches(request)
-                    && !adminReviewForms.matches(request) && !adminOrderForms.matches(request) && !csForms.matches(request);
+            return header != null && header.startsWith("Bearer ") && apiRequests.matches(request);
         };
 
         http
@@ -121,6 +111,7 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(logout -> logout
                         .logoutUrl("/logout")
+                        .addLogoutHandler(logoutHandler)
                         .deleteCookies(cookieService.cookieName())
                         .logoutSuccessUrl("/login?logout"))
                 .authorizeHttpRequests(auth -> auth
@@ -156,7 +147,12 @@ public class SecurityConfig {
                         // Store: STORE_MANAGER / STORE_STAFF (pickup fulfillments, branch stock view, legacy orders)
                         .requestMatchers("/store/**", "/api/store/**")
                         .hasAnyRole("STORE_MANAGER", "STORE_STAFF")
-                        // Legacy /staff/** forward-compatibility alias: any of the four branch staff roles
+                        // Legacy /staff/** alias: branch returns and stock adjustments stay warehouse-only, like the
+                        // canonical /warehouse/** area; STORE_* keeps read-only stock views through the alias.
+                        .requestMatchers("/staff/returns", "/staff/returns/**", "/api/staff/returns/**")
+                        .hasAnyRole("WAREHOUSE_MANAGER", "WAREHOUSE_STAFF")
+                        .requestMatchers(HttpMethod.POST, "/staff/stock/*/adjust", "/staff/stock/*/adjust/**")
+                        .hasAnyRole("WAREHOUSE_MANAGER", "WAREHOUSE_STAFF")
                         .requestMatchers("/staff/**", "/api/staff/**")
                         .hasAnyRole("WAREHOUSE_MANAGER", "WAREHOUSE_STAFF", "STORE_MANAGER", "STORE_STAFF")
                         // Customer support works across stores, without a staff assignment.

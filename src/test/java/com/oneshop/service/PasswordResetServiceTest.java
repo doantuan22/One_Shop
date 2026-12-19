@@ -60,6 +60,7 @@ class PasswordResetServiceTest {
         user.setRole(new Role(RoleName.CUSTOMER));
         ReflectionTestUtils.setField(user, "id", 7L);
         when(users.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(users.findByIdForUpdate(7L)).thenReturn(Optional.of(user));
         when(users.updatePasswordHash(anyString(), anyString(), any())).thenReturn(1);
         when(otps.consume(any(), any())).thenReturn(1);
     }
@@ -74,21 +75,24 @@ class PasswordResetServiceTest {
     // ------------------------------------------------------------------ requesting a code
 
     @Test
-    void anUnknownEmailIsRefusedAndNothingIsSent() {
-        assertThatThrownBy(() -> service.requestOtp("nobody@example.com"))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("chưa được đăng ký")
-                .extracting(e -> ((BadRequestException) e).getField()).isEqualTo("email");
+    void anUnknownEmailGetsTheSameAnswerAndNothingIsSent() {
+        service.requestOtp("nobody@example.com");
         verify(mailer, never()).sendOtp(anyString(), anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt());
         verify(otps, never()).save(any());
+
+        // the same resend cool-down as a real account, so a second request cannot reveal the address is unknown
+        assertThatThrownBy(() -> service.requestOtp("nobody@example.com"))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("đợi 60 giây")
+                .extracting(e -> ((BadRequestException) e).getField()).isEqualTo("email");
     }
 
     @Test
-    void aDisabledAccountGetsNoCode() {
+    void aDisabledAccountGetsNoCodeAndNoRevealingError() {
         ReflectionTestUtils.setField(user, "status", com.oneshop.entity.ActiveStatus.INACTIVE);
-        assertThatThrownBy(() -> service.requestOtp(EMAIL)).isInstanceOf(BadRequestException.class)
-                .hasMessageContaining("vô hiệu hóa");
+        service.requestOtp(EMAIL);
         verify(mailer, never()).sendOtp(anyString(), anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt());
+        verify(otps, never()).save(any());
     }
 
     @Test
@@ -192,11 +196,44 @@ class PasswordResetServiceTest {
     }
 
     @Test
-    void verifyingForAnUnknownEmailOrWithoutAnOpenCodeIsRefused() {
+    void verifyingForAnUnknownEmailOrWithoutAnOpenCodeIsRefusedWithTheSameAnswer() {
         assertThatThrownBy(() -> service.verifyOtp("nobody@example.com", "123456"))
-                .isInstanceOf(BadRequestException.class).hasMessageContaining("chưa được đăng ký");
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("Chưa có mã OTP hợp lệ");
         when(otps.findFirstByEmailAndConsumedAtIsNullOrderByIdDesc(EMAIL)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.verifyOtp(EMAIL, "123456")).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> service.verifyOtp(EMAIL, "123456"))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("Chưa có mã OTP hợp lệ");
+    }
+
+    @Test
+    void anUnknownEmailBehavesLikeAnOpenCodeAfterTheRequestAndNeverVerifies() {
+        service.requestOtp("nobody@example.com");
+        assertThatThrownBy(() -> service.verifyOtp("nobody@example.com", "000000"))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("còn 4 lần");
+        for (int i = 0; i < 3; i++) {
+            assertThatThrownBy(() -> service.verifyOtp("nobody@example.com", "000000"))
+                    .isInstanceOf(BadRequestException.class).hasMessageContaining("Mã OTP không đúng");
+        }
+        assertThatThrownBy(() -> service.verifyOtp("nobody@example.com", "000000"))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("quá nhiều lần");
+        verify(otps, never()).save(any());
+        verify(otps, never()).addAttempt(any());
+        verify(mailer, never()).sendOtp(anyString(), anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    void resettingAnUnknownEmailLooksLikeAnExpiredTicket() {
+        assertThatThrownBy(() -> service.resetPassword("nobody@example.com", "1.2.3", "NewPass#2026", "NewPass#2026"))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("hết hạn")
+                .extracting(e -> ((BadRequestException) e).getField()).isEqualTo("ticket");
+    }
+
+    @Test
+    void readingTheOpenCodeTakesARowWriteLockSoParallelGuessesSerialize() throws Exception {
+        var method = PasswordResetOtpRepository.class
+                .getMethod("findFirstByEmailAndConsumedAtIsNullOrderByIdDesc", String.class);
+        var lock = method.getAnnotation(org.springframework.data.jpa.repository.Lock.class);
+        assertThat(lock).isNotNull();
+        assertThat(lock.value()).isEqualTo(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
     }
 
     // ------------------------------------------------------------------ step 3: the new password
@@ -211,6 +248,7 @@ class PasswordResetServiceTest {
         ArgumentCaptor<String> hash = ArgumentCaptor.forClass(String.class);
         verify(users).updatePasswordHash(eq(EMAIL), hash.capture(), any());
         assertThat(encoder.matches("NewPass#2026", hash.getValue())).isTrue();
+        assertThat(user.getTokenVersion()).as("existing JWTs are revoked").isEqualTo(1);
         verify(otps).consume(eq(99L), any());
     }
 
