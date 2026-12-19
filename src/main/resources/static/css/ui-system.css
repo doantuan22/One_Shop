@@ -1143,3 +1143,7 @@ input[type="password"]::-ms-clear { display: none; }
 .btn-outline-primary:hover,
 .btn-outline-primary:focus-visible { color: #fff; background: var(--os-action-gradient); border-color: transparent; }
 @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
+
+/* Compact selects keep room for the caret so the label is never clipped. */
+.form-select.form-select-sm { padding-right: 2.25rem; min-width: 8.5rem; text-overflow: ellipsis; }
+.os-app .form-select-sm[name="status"] { min-width: 11rem; }

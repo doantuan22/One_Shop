@@ -19,10 +19,10 @@
             <div th:replace="~{fragments/components :: statCard('Đang quá hạn SLA', ${sla.totalBreachCount}, ${sla.totalBreachCount > 0 ? 'Cần ưu tiên xử lý ngay' : 'Tất cả trong ngưỡng SLA'})}"></div>
         </div>
         <div class="col-6 col-lg-3">
-            <div th:replace="~{fragments/components :: statCard('Ngưỡng chuẩn bị / đóng gói', ${sla.thresholds.prepareHours} + 'h / ' + ${sla.thresholds.packHours} + 'h', 'PREPARE / PACK')}"></div>
+            <div th:replace="~{fragments/components :: statCard('Ngưỡng chuẩn bị / đóng gói', ${sla.thresholds.prepareHours} + 'h / ' + ${sla.thresholds.packHours} + 'h', 'Chuẩn bị / Đóng gói')}"></div>
         </div>
         <div class="col-6 col-lg-3">
-            <div th:replace="~{fragments/components :: statCard('Ngưỡng bàn giao / giao hàng', ${sla.thresholds.shipHours} + 'h / ' + ${sla.thresholds.deliverHours} + 'h', 'SHIP / DELIVER')}"></div>
+            <div th:replace="~{fragments/components :: statCard('Ngưỡng bàn giao / giao hàng', ${sla.thresholds.shipHours} + 'h / ' + ${sla.thresholds.deliverHours} + 'h', 'Bàn giao / Giao hàng')}"></div>
         </div>
     </section>
 
@@ -43,7 +43,6 @@
                             <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
                                 <div>
                                     <h3 class="h6 fw-bold mb-0" th:text="${stageLabels[stage.stageKey] ?: stage.stageKey}">Chờ chuẩn bị</h3>
-                                    <span class="small text-secondary" th:text="${stage.stageKey}">PREPARE</span>
                                 </div>
                                 <span class="badge os-soft"
                                       th:classappend="${stage.breachedCount > 0} ? 'os-soft-danger' : 'os-soft-neutral'"
@@ -124,7 +123,7 @@
                     </td>
                     <td>
                         <span th:if="${b.status != null}" th:replace="~{staff/fulfillments/fragments :: status(${b.status})}"></span>
-                        <span class="os-cell-sub" th:text="${b.stageKey} + ' · SLA ' + ${b.thresholdHours} + 'h'">PREPARE · SLA 4h</span>
+                        <span class="os-cell-sub" th:text="(${ {'PREPARE':'Chờ chuẩn bị','PACK':'Đóng gói','SHIP':'Chờ giao','DELIVER':'Đang giao','READY_FOR_PICKUP':'Sẵn sàng nhận','FAILED':'Giao không thành công','RETURNING':'Đang hoàn kho'}[b.stageKey] ?: b.stageKey }) + ' · SLA ' + ${b.thresholdHours} + 'h'">Chờ chuẩn bị · SLA 4h</span>
                     </td>
                     <td>
                         <span th:if="${b.fulfillmentType != null}" th:replace="~{fragments/components :: fulfillmentType(${b.fulfillmentType})}"></span>
