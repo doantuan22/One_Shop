@@ -194,11 +194,11 @@ class StaffOperationsDatabaseIntegrationTest {
             assertThatThrownBy(() -> as(STAFF, operations::getDashboard)).isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> as(STAFF, () -> operations.getOrders(0))).isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> as(STAFF, () -> operations.getOrder(1L))).isInstanceOf(AccessDeniedException.class);
-            for (String path : List.of("/staff/dashboard", "/staff/orders", "/staff/fulfillments/1", "/staff/fulfillments/3"))
+            for (String path : List.of("/staff/dashboard", "/staff/orders", "/staff/fulfillments/1", "/staff/fulfillments/3", "/store/fulfillments", "/store/stock"))
                 assertThat(scenario.get(path + "?store_id=1&storeId=1", cookie).statusCode()).as(path).isEqualTo(403);
             var landing = scenario.get("/staff", cookie);
             assertThat(landing.statusCode()).isEqualTo(200);
-            assertThat(landing.body()).contains("id=\"no-store-scope\"").doesNotContain("data-dashboard-store-id", "Đơn cần xử lý", "<table");
+            assertThat(landing.body()).contains("id=\"no-store-scope\"").doesNotContain("data-dashboard-store-id", "Phần giao đang xử lý", "<table");
         } finally { jdbc.update("update staff_store_assignments set status=? where assignment_id=?", assignment.get("status"), assignment.get("assignment_id")); }
         assertThat(scenario.get("/staff/dashboard", cookie).statusCode()).isEqualTo(200);
     }

@@ -29,7 +29,7 @@ class Phase10IntegrationWebDatabaseTest extends V3RegressionTestSupport {
 
     @ParameterizedTest @ValueSource(strings = {"query", "form-body", "json-body", "cookie"})
     void tc11PeerOrderAndInventoryCannotBeReadOrMutatedByForgingAnyStoreSource(String source) throws Exception {
-        long id=cod();long sp=data.storeProduct(SERUM,WH_HCM);var before=state(id);String suffix=source.equals("query")?"?storeId=1":"";assertThat(getAs(STAFF_GOVAP,"/staff/fulfillments/"+part(id)+suffix).statusCode()).isEqualTo(403);assertThat(getAs(STAFF_GOVAP,"/staff/stock/"+sp+"/adjust"+suffix).statusCode()).isEqualTo(404);assertThat(postAs(STAFF_GOVAP,"/staff/fulfillments/"+part(id)+"/prepare"+suffix,"storeId=1&status=COMPLETED",true).statusCode()).isEqualTo(403);assertThatThrownBy(()->data.asStaff(STAFF_GOVAP,()->staffInventory.adjust(sp,new StockAdjustRequest(99,"Forged store")))).isInstanceOf(AccessDeniedException.class);assertThat(state(id)).isEqualTo(before);
+        long id=cod();long sp=data.storeProduct(SERUM,WH_HCM);var before=state(id);String suffix=source.equals("query")?"?storeId=1":"";assertThat(getAs(STAFF_GOVAP,"/staff/fulfillments/"+part(id)+suffix).statusCode()).isEqualTo(403);assertThat(getAs(STAFF_GOVAP,"/staff/stock/"+sp+"/adjust"+suffix).statusCode()).isEqualTo(403);assertThat(postAs(STAFF_GOVAP,"/staff/fulfillments/"+part(id)+"/prepare"+suffix,"storeId=1&status=COMPLETED",true).statusCode()).isEqualTo(403);assertThatThrownBy(()->data.asStaff(STAFF_GOVAP,()->staffInventory.adjust(sp,new StockAdjustRequest(99,"Forged store")))).isInstanceOf(AccessDeniedException.class);assertThat(state(id)).isEqualTo(before);
     }
 
     @Test

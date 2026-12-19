@@ -124,7 +124,7 @@ class StockTransferWebDatabaseIntegrationTest {
 
         var storePage = scenario.get("/store/transfers", storeMgrCookie);
         assertThat(storePage.statusCode()).isEqualTo(200);
-        assertThat(storePage.body()).contains("data-layout=\"store\"", "Cảnh báo bổ sung tồn kho", "CERAVE-CREAM-340");
+        assertThat(storePage.body()).contains("data-layout=\"store\"", "Cảnh báo bổ sung hàng", "CERAVE-CREAM-340");
 
         // 2. Store manager creates DRAFT replenishment transfer (7 -> 1, product 1 qty 8)
         int whBefore = qty(7L, 1L);
@@ -150,7 +150,7 @@ class StockTransferWebDatabaseIntegrationTest {
         // 5. Warehouse manager sees the draft and branch alert panel, and approves
         var whPage = scenario.get("/warehouse/transfers", whMgrCookie);
         assertThat(whPage.statusCode()).isEqualTo(200);
-        assertThat(whPage.body()).contains("data-layout=\"warehouse\"", "Cảnh báo bổ sung tồn kho", "CERAVE-CREAM-340");
+        assertThat(whPage.body()).contains("data-layout=\"warehouse\"", "Cảnh báo bổ sung hàng", "CERAVE-CREAM-340");
 
         assertThat(scenario.post(whMgrCookie, "/warehouse/transfers/" + transferId + "/approve", "")
                 .statusCode()).isEqualTo(302);

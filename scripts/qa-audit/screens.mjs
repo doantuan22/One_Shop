@@ -29,11 +29,17 @@ try{
     if(!new URL(await page.url()).searchParams.get('q')?.includes('CeraVe'))throw new Error('search query lost');return await page.pathname();});
   for(const [role,email,urls] of [
     ['customer','khachhang1@example.com',['/account','/orders','/cart']],
-    ['staff','staff.thuduc@example.com',['/account','/staff/dashboard','/staff/fulfillments','/staff/fulfillments/delivery','/staff/fulfillments/pickup','/staff/stock','/staff/stock/1/adjust','/staff/inventory-history','/staff/inventory-history/1','/store','/store/fulfillments/pickup','/store/stock','/store/orders']],
+    ['staff','staff.thuduc@example.com',['/account','/staff/dashboard','/staff/fulfillments','/staff/fulfillments/delivery','/staff/fulfillments/pickup','/staff/stock','/staff/inventory-history','/staff/inventory-history/1','/store','/store/fulfillments/pickup','/store/stock','/store/orders']],
+    ['warehouse','staff.whhcm@example.com',['/account','/warehouse','/warehouse/fulfillments','/warehouse/fulfillments/delivery','/warehouse/stock','/warehouse/stock/48/adjust','/staff/stock/48/adjust','/warehouse/inventory-history','/warehouse/inventory-history/48','/warehouse/returns']],
     ['admin','admin@example.com',['/account','/admin','/admin/users','/admin/users/new','/admin/users/7/edit','/admin/stores','/admin/stores/new','/admin/stores/1/edit','/admin/products','/admin/products/new','/admin/products/1/edit','/admin/categories','/admin/categories/1/edit','/admin/brands','/admin/brands/1/edit','/admin/store-products','/admin/store-products/new','/admin/store-products/1/edit','/admin/staff-assignments','/admin/inventory','/admin/orders','/admin/orders/1','/admin/payments','/admin/reviews']]
   ]){
     await page.clearSession();await check(role+' login',async()=>{await page.login(email);return await page.pathname();});
     for(const url of urls)await check(role+' '+url,()=>screen(url));
+    if(role==='staff')await check('staff /staff/stock/1/adjust forbidden for STORE_STAFF',async()=>{
+      await page.navigate('/staff/stock/1/adjust');
+      if(page.lastDocumentStatus!==403)throw new Error('Expected HTTP 403 for STORE_STAFF, got '+page.lastDocumentStatus);
+      return 403;
+    });
     if(role==='customer')await check('profile blank name rejected without write',async()=>{
       await page.navigate('/account');await page.fill('[name="fullName"]','');
       await page.clickJsAndWait(`document.querySelector('form[action="/account"]').submit()`);
