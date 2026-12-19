@@ -6,27 +6,31 @@
 </head>
 <body>
 <div class="branch-ops">
-<h1 class="h3 mb-4">Chăm sóc khách hàng</h1>
+<div class="os-page-header mb-4">
+    <div>
+        <h1 class="h3 mb-1">Chăm sóc khách hàng</h1>
+        <p class="text-secondary mb-0">Điều phối yêu cầu trả hàng, hủy đơn và phản hồi khách hàng trên toàn hệ thống.</p>
+    </div>
+</div>
 <div class="ops-grid">
 <section class="card card-body">
     <h2 class="h5">Tra cứu đơn hàng</h2>
-    <p>Toàn hệ thống có <strong th:text="${orderCount}"></strong> đơn hàng.</p>
-    <p>Xem tình trạng thanh toán và hẹn lại với khách khi giao không thành công.</p>
+    <p>Toàn hệ thống có <strong th:text="${orderCount}"></strong> đơn hàng. Xem trạng thái đơn, các lần giao từ kho và hẹn giao lại khi giao không thành công.</p>
     <a class="btn btn-primary" th:href="@{/cs/orders}">Tra cứu đơn</a>
 </section>
 <section class="card card-body">
     <h2 class="h5">Trả hàng</h2>
-    <p>Xét yêu cầu trả một phần hoặc toàn bộ đơn trong 7 ngày kể từ khi nhận hàng. Chỉ hoàn tiền sau khi kiểm hàng.</p>
+    <p>Tiếp nhận yêu cầu trả một phần hoặc toàn bộ đơn trong 7 ngày kể từ khi nhận hàng. CSKH duyệt cho khách gửi hàng; kho tổng nhận, kiểm hàng rồi hoàn tiền.</p>
     <a class="btn btn-outline-primary" th:href="@{/cs/returns(status='REQUESTED')}">Duyệt trả hàng</a>
 </section>
 <section class="card card-body">
     <h2 class="h5">Hủy đơn</h2>
-    <p>Phối hợp với điểm xuất hàng để xử lý yêu cầu hủy từ khi bắt đầu chuẩn bị đơn.</p>
+    <p>Duyệt yêu cầu hủy từ khi đơn bắt đầu chuẩn bị. Chỉ duyệt đơn COD hoặc thanh toán tại cửa hàng khi chưa thu tiền và đã xác nhận với điểm xuất.</p>
     <a class="btn btn-outline-primary" th:href="@{/cs/cancel-requests}">Duyệt hủy đơn</a>
 </section>
 <section class="card card-body">
     <h2 class="h5">Đánh giá sản phẩm</h2>
-    <p>Phản hồi khách hàng và quản lý hiển thị đánh giá.</p>
+    <p>Phản hồi công khai và quản lý hiển thị đánh giá của khách hàng.</p>
     <a class="btn btn-outline-primary" th:href="@{/cs/reviews}">Quản lý đánh giá</a>
 </section>
 </div>

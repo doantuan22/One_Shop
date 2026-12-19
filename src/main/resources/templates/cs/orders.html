@@ -6,42 +6,57 @@
 </head>
 <body>
 <div class="branch-ops">
-<a th:href="@{/cs}">Chăm sóc khách hàng</a>
-<h1 class="h3 my-3">Tra cứu đơn hàng</h1>
+<a class="ops-back" th:href="@{/cs}">Chăm sóc khách hàng</a>
+<div class="os-page-header mb-3">
+    <div>
+        <h1 class="h3 mb-1">Tra cứu đơn hàng</h1>
+        <p class="text-secondary mb-0">Tìm theo mã đơn để xem trạng thái đơn, thanh toán và điểm xuất hàng.</p>
+    </div>
+</div>
 <form method="get" th:action="@{/cs/orders}" class="ops-tools bg-body border rounded-4 p-3">
     <label for="orderId">Mã đơn</label>
     <input id="orderId" name="orderId" class="form-control" type="number" min="1" th:value="${orderId}">
-    <button class="btn btn-primary">Tìm</button>
-    <a th:href="@{/cs/orders}">Tất cả</a>
+    <button class="btn btn-primary" type="submit">Tìm</button>
+    <a class="btn btn-outline-secondary" th:href="@{/cs/orders}">Tất cả</a>
 </form>
-<div class="table-responsive" tabindex="0" role="region" aria-label="Kết quả tra cứu đơn">
-    <table class="table table-hover align-middle">
-        <thead><tr>
-            <th scope="col">Mã đơn</th><th scope="col">Ngày đặt</th><th scope="col">Người nhận</th>
-            <th scope="col">Điểm xuất</th><th scope="col">Trạng thái đơn</th>
-            <th scope="col">Thanh toán</th><th scope="col" class="text-end">Tổng tiền</th>
-        </tr></thead>
-        <tbody>
-        <tr th:each="o : ${orders.content}">
-            <td><a th:href="@{/cs/orders/{id}(id=${o.orderId})}" th:text="'#' + ${o.orderId}"></a></td>
-            <td th:text="${#temporals.format(o.createdAt, 'dd/MM/yyyy HH:mm')}"></td>
-            <td th:text="${o.receiverName}"></td>
-            <td>
-                <strong th:text="${o.storeName}"></strong>
-                <div class="small text-secondary"><span th:replace="~{fragments/components :: fulfillmentType(${o.fulfillmentType})}"></span></div>
-            </td>
-            <td><span th:replace="~{staff/delivery/fragments :: state(${o.orderStatus})}"></span></td>
-            <td><span th:replace="~{staff/delivery/fragments :: payment(${o.paymentStatus})}"></span></td>
-            <td class="text-end"><span th:replace="~{fragments/components :: price(${o.totalAmount})}"></span></td>
-        </tr>
-        <tr th:if="${orders.empty}"><td colspan="7" class="ops-empty">Không tìm thấy đơn hàng. Hãy kiểm tra mã đơn.</td></tr>
-        </tbody>
-    </table>
+<div class="card shadow-sm">
+    <div class="table-responsive" tabindex="0" role="region" aria-label="Kết quả tra cứu đơn">
+        <table class="table table-hover align-middle os-table mb-0">
+            <thead class="table-light"><tr>
+                <th scope="col" class="os-col-code">Mã đơn</th><th scope="col">Ngày đặt</th><th scope="col">Người nhận</th>
+                <th scope="col">Điểm xuất</th><th scope="col">Trạng thái đơn</th>
+                <th scope="col">Thanh toán</th><th scope="col" class="os-col-num">Tổng tiền</th>
+            </tr></thead>
+            <tbody>
+            <tr th:each="o : ${orders.content}">
+                <td class="os-col-code"><a class="os-id-link" th:href="@{/cs/orders/{id}(id=${o.orderId})}" th:text="'#' + ${o.orderId}"></a></td>
+                <td th:text="${#temporals.format(o.createdAt, 'dd/MM/yyyy HH:mm')}"></td>
+                <td th:text="${o.receiverName}"></td>
+                <td>
+                    <strong th:text="${o.storeName}"></strong>
+                    <div class="small text-secondary"><span th:replace="~{fragments/components :: fulfillmentType(${o.fulfillmentType})}"></span></div>
+                </td>
+                <td><span th:replace="~{staff/delivery/fragments :: state(${o.orderStatus})}"></span></td>
+                <td><span th:replace="~{staff/delivery/fragments :: payment(${o.paymentStatus})}"></span></td>
+                <td class="os-col-num"><span th:replace="~{fragments/components :: price(${o.totalAmount})}"></span></td>
+            </tr>
+            <tr th:if="${orders.empty}"><td colspan="7" class="ops-empty">Không tìm thấy đơn hàng. Hãy kiểm tra mã đơn.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <nav class="os-pagination" th:if="${orders.totalPages > 1}" aria-label="Phân trang">
+        <span class="os-page-info">
+            Trang <strong th:text="${orders.number + 1}">1</strong> /
+            <strong th:text="${orders.totalPages}">1</strong> ·
+            <span th:text="${orders.totalElements}">0</span> đơn
+        </span>
+        <ul class="pagination mb-0">
+            <li class="page-item" th:classappend="${orders.first} ? 'disabled'"><a class="page-link"
+                th:href="@{/cs/orders(page=${orders.number - 1},orderId=${orderId})}">Trước</a></li>
+            <li class="page-item" th:classappend="${orders.last} ? 'disabled'"><a class="page-link"
+                th:href="@{/cs/orders(page=${orders.number + 1},orderId=${orderId})}">Sau</a></li>
+        </ul>
+    </nav>
 </div>
-<nav class="d-flex gap-3" th:if="${orders.totalPages > 1}" aria-label="Phân trang">
-    <a th:unless="${orders.first}" th:href="@{/cs/orders(page=${orders.number - 1},orderId=${orderId})}">Trước</a>
-    <span th:text="|Trang ${orders.number + 1} / ${orders.totalPages}|"></span>
-    <a th:unless="${orders.last}" th:href="@{/cs/orders(page=${orders.number + 1},orderId=${orderId})}">Sau</a>
-</nav>
 </div>
 </body></html>

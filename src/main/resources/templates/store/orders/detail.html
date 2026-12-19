@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <link rel="stylesheet" th:href="@{/css/area-store-cs.css}">
     <title>Chi tiết đơn cũ</title>
 </head>
 <body>
@@ -13,48 +12,53 @@
             <p class="text-secondary mb-0" th:text="${o.storeName} + ' · chỉ xem'">OneShop Thủ Đức · chỉ xem</p>
         </div>
     </div>
-    <dl class="row card-body border rounded-4 bg-body mx-0 mb-4">
-        <dt class="col-sm-4">Khách hàng</dt><dd class="col-sm-8" th:text="${orderDetail.customerName}">Khách hàng</dd>
-        <dt class="col-sm-4">Người nhận</dt><dd class="col-sm-8" th:text="${o.receiverName}">Người nhận</dd>
-        <dt class="col-sm-4">Điện thoại</dt><dd class="col-sm-8" th:text="${o.receiverPhone}">0912345678</dd>
-        <dt class="col-sm-4" th:if="${o.shippingAddress != null}">Địa chỉ giao hàng</dt>
-        <dd class="col-sm-8" th:if="${o.shippingAddress != null}" th:text="${o.shippingAddress}"></dd>
-        <dt class="col-sm-4">Hình thức</dt>
-        <dd class="col-sm-8"><span th:replace="~{fragments/components :: fulfillmentType(${o.fulfillmentType})}"></span></dd>
-        <dt class="col-sm-4">Thanh toán</dt>
-        <dd class="col-sm-8">
-            <span th:replace="~{staff/delivery/fragments :: method(${o.paymentMethod})}"></span> ·
-            <span th:replace="~{staff/delivery/fragments :: payment(${o.paymentStatus})}"></span>
-        </dd>
-        <dt class="col-sm-4">Trạng thái đơn</dt>
-        <dd class="col-sm-8"><span th:replace="~{staff/delivery/fragments :: state(${o.orderStatus})}"></span></dd>
-        <th:block th:if="${o.hasDiscount()}">
-            <dt class="col-sm-4">Giảm giá <span th:text="${o.promotionCode}"></span></dt>
-            <dd class="col-sm-8">− <span th:replace="~{fragments/components :: price(${o.discountAmount})}"></span></dd>
-        </th:block>
-        <th:block th:if="${o.shippingFee != null}">
-            <dt class="col-sm-4">Phí giao hàng</dt>
-            <dd class="col-sm-8"><span th:replace="~{fragments/components :: price(${o.shippingFee})}"></span></dd>
-        </th:block>
-        <dt class="col-sm-4">Tổng tiền</dt>
-        <dd class="col-sm-8"><span th:replace="~{fragments/components :: price(${o.totalAmount})}"></span></dd>
-        <dt class="col-sm-4">Tạo lúc</dt>
-        <dd class="col-sm-8" th:text="${#temporals.format(o.createdAt, 'dd/MM/yyyy HH:mm:ss')}">01/10/2026 09:00:00</dd>
-    </dl>
-    <h2 class="h5">Sản phẩm</h2>
-    <div class="table-responsive" tabindex="0" role="region" aria-label="Sản phẩm trong đơn">
-        <table class="table">
-            <thead><tr><th scope="col">Sản phẩm</th><th scope="col">Đơn giá</th><th scope="col">Số lượng</th><th scope="col">Thành tiền</th></tr></thead>
-            <tbody>
-            <tr th:each="item : ${orderDetail.detail.items}">
-                <td th:text="${item.productName}"></td>
-                <td><span th:replace="~{fragments/components :: price(${item.unitPrice})}"></span></td>
-                <td th:text="${item.quantity}"></td>
-                <td><span th:replace="~{fragments/components :: price(${item.subtotal})}"></span></td>
-            </tr>
-            <tr th:if="${#lists.isEmpty(orderDetail.detail.items)}"><td class="ops-empty" colspan="4">Không có thông tin sản phẩm.</td></tr>
-            </tbody>
-        </table>
+    <div class="card mb-4">
+        <div class="card-header bg-white fw-semibold">Thông tin đơn</div>
+        <dl class="card-body row mb-0">
+            <dt class="col-sm-4">Khách hàng</dt><dd class="col-sm-8" th:text="${orderDetail.customerName}">Khách hàng</dd>
+            <dt class="col-sm-4">Người nhận</dt><dd class="col-sm-8" th:text="${o.receiverName}">Người nhận</dd>
+            <dt class="col-sm-4">Điện thoại</dt><dd class="col-sm-8" th:text="${o.receiverPhone}">0912345678</dd>
+            <dt class="col-sm-4" th:if="${o.shippingAddress != null}">Địa chỉ giao hàng</dt>
+            <dd class="col-sm-8" th:if="${o.shippingAddress != null}" th:text="${o.shippingAddress}"></dd>
+            <dt class="col-sm-4">Hình thức</dt>
+            <dd class="col-sm-8"><span th:replace="~{fragments/components :: fulfillmentType(${o.fulfillmentType})}"></span></dd>
+            <dt class="col-sm-4">Thanh toán</dt>
+            <dd class="col-sm-8">
+                <span th:replace="~{staff/delivery/fragments :: method(${o.paymentMethod})}"></span> ·
+                <span th:replace="~{staff/delivery/fragments :: payment(${o.paymentStatus})}"></span>
+            </dd>
+            <dt class="col-sm-4">Trạng thái đơn</dt>
+            <dd class="col-sm-8"><span th:replace="~{staff/delivery/fragments :: state(${o.orderStatus})}"></span></dd>
+            <th:block th:if="${o.hasDiscount()}">
+                <dt class="col-sm-4">Giảm giá <span th:text="${o.promotionCode}"></span></dt>
+                <dd class="col-sm-8">− <span th:replace="~{fragments/components :: price(${o.discountAmount})}"></span></dd>
+            </th:block>
+            <th:block th:if="${o.shippingFee != null}">
+                <dt class="col-sm-4">Phí giao hàng</dt>
+                <dd class="col-sm-8"><span th:replace="~{fragments/components :: price(${o.shippingFee})}"></span></dd>
+            </th:block>
+            <dt class="col-sm-4">Tổng tiền</dt>
+            <dd class="col-sm-8"><span th:replace="~{fragments/components :: price(${o.totalAmount})}"></span></dd>
+            <dt class="col-sm-4">Tạo lúc</dt>
+            <dd class="col-sm-8" th:text="${#temporals.format(o.createdAt, 'dd/MM/yyyy HH:mm:ss')}">01/10/2026 09:00:00</dd>
+        </dl>
+    </div>
+    <div class="card shadow-sm">
+        <div class="card-header bg-white fw-semibold">Sản phẩm</div>
+        <div class="table-responsive" tabindex="0" role="region" aria-label="Sản phẩm trong đơn">
+            <table class="table table-hover align-middle os-table mb-0">
+                <thead class="table-light"><tr><th scope="col">Sản phẩm</th><th scope="col" class="os-col-num">Đơn giá</th><th scope="col" class="os-col-num">Số lượng</th><th scope="col" class="os-col-num">Thành tiền</th></tr></thead>
+                <tbody>
+                <tr th:each="item : ${orderDetail.detail.items}">
+                    <td th:text="${item.productName}"></td>
+                    <td class="os-col-num"><span th:replace="~{fragments/components :: price(${item.unitPrice})}"></span></td>
+                    <td class="os-col-num" th:text="${item.quantity}"></td>
+                    <td class="os-col-num"><span th:replace="~{fragments/components :: price(${item.subtotal})}"></span></td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(orderDetail.detail.items)}"><td class="ops-empty" colspan="4">Không có thông tin sản phẩm.</td></tr>
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 </body>

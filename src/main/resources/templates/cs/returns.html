@@ -6,42 +6,57 @@
 </head>
 <body>
 <div class="branch-ops">
-<a th:href="@{/cs}">Chăm sóc khách hàng</a>
-<h1 class="h3 my-3">Yêu cầu trả hàng</h1>
-<p class="text-secondary">Khách có thể trả từng sản phẩm trong 7 ngày kể từ khi nhận hàng. Duyệt yêu cầu chỉ cho phép khách gửi hàng về kiểm tra.</p>
-<nav aria-label="Lọc theo trạng thái trả hàng">
+<a class="ops-back" th:href="@{/cs}">Chăm sóc khách hàng</a>
+<div class="os-page-header mb-3">
+    <div>
+        <h1 class="h3 mb-1">Yêu cầu trả hàng</h1>
+        <p class="text-secondary mb-0">Khách có thể trả từng sản phẩm trong 7 ngày kể từ khi nhận hàng. CSKH duyệt cho khách gửi hàng; kho tổng nhận và kiểm hàng trước khi hoàn tiền.</p>
+    </div>
+</div>
+<nav class="ops-filter-nav" aria-label="Lọc theo trạng thái trả hàng">
     <a class="btn btn-outline-primary" th:classappend="${status == null} ? 'active'"
        th:attr="aria-current=${status == null ? 'page' : null}" th:href="@{/cs/returns}">Tất cả</a>
     <a class="btn btn-outline-primary" th:each="s : ${T(com.oneshop.entity.OrderReturnStatus).values()}"
        th:classappend="${status == s} ? 'active'" th:attr="aria-current=${status == s ? 'page' : null}"
        th:href="@{/cs/returns(status=${s})}" th:text="${s.name() == 'REQUESTED' ? 'Chờ duyệt' : s.label}"></a>
 </nav>
-<div class="table-responsive" tabindex="0" role="region" aria-label="Danh sách yêu cầu trả hàng">
-    <table class="table table-hover align-middle">
-        <thead><tr>
-            <th scope="col">Yêu cầu</th><th scope="col">Đơn hàng</th><th scope="col">Ngày gửi</th>
-            <th scope="col">Lý do</th><th scope="col">Tài khoản nhận hoàn</th><th scope="col">Trạng thái</th>
-        </tr></thead>
-        <tbody>
-        <tr th:each="r : ${returns.content}">
-            <td><a th:href="@{/cs/returns/{id}(id=${r.id})}" th:text="|#${r.id}|"></a></td>
-            <td><a th:href="@{/cs/orders/{id}(id=${r.orderId})}" th:text="|#${r.orderId}|"></a></td>
-            <td th:text="${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}"></td>
-            <td th:text="${r.reasonCode?.label ?: '—'}"></td>
-            <td th:text="${r.maskedAccount ?: '—'}"></td>
-            <td th:with="state=${r.status}">
-                <span th:fragment="returnBadge(state)" class="badge os-soft os-return-status"
-                      th:attr="data-status=${state.name()}"
-                      th:text="${state.name() == 'REQUESTED' ? 'Chờ duyệt' : state.label}"></span></td>
-        </tr>
-        <tr th:if="${returns.empty}"><td colspan="6" class="ops-empty">Không có yêu cầu trả hàng.</td></tr>
-        </tbody>
-    </table>
+<div class="card shadow-sm">
+    <div class="table-responsive" tabindex="0" role="region" aria-label="Danh sách yêu cầu trả hàng">
+        <table class="table table-hover align-middle os-table mb-0">
+            <thead class="table-light"><tr>
+                <th scope="col" class="os-col-code">Yêu cầu</th><th scope="col" class="os-col-code">Đơn hàng</th><th scope="col">Ngày gửi</th>
+                <th scope="col">Lý do</th><th scope="col">Tài khoản nhận hoàn</th><th scope="col">Trạng thái</th>
+            </tr></thead>
+            <tbody>
+            <tr th:each="r : ${returns.content}">
+                <td class="os-col-code"><a class="os-id-link" th:href="@{/cs/returns/{id}(id=${r.id})}" th:text="|#${r.id}|"></a></td>
+                <td class="os-col-code"><a class="os-id-link" th:href="@{/cs/orders/{id}(id=${r.orderId})}" th:text="|#${r.orderId}|"></a></td>
+                <td th:text="${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}"></td>
+                <td th:text="${r.reasonCode?.label ?: '—'}"></td>
+                <td th:text="${r.maskedAccount ?: '—'}"></td>
+                <td th:with="state=${r.status}">
+                    <span th:fragment="returnBadge(state)" class="badge os-soft os-return-status"
+                          th:attr="data-status=${state.name()}" th:with="name=${state.name()}"
+                          th:classappend="${ {'REQUESTED':'os-soft-warning','APPROVED':'os-soft-info','RECEIVED':'os-soft-purple','INSPECTED':'os-soft-purple','REJECTED':'os-soft-danger','REFUNDED':'os-soft-success'}[name] ?: 'os-soft-neutral' }"
+                          th:text="${name == 'REQUESTED' ? 'Chờ duyệt' : state.label}">Trạng thái</span></td>
+            </tr>
+            <tr th:if="${returns.empty}"><td colspan="6" class="ops-empty">Không có yêu cầu trả hàng.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <nav class="os-pagination" th:if="${returns.totalPages > 1}" aria-label="Phân trang yêu cầu trả hàng">
+        <span class="os-page-info">
+            Trang <strong th:text="${returns.number + 1}">1</strong> /
+            <strong th:text="${returns.totalPages}">1</strong> ·
+            <span th:text="${returns.totalElements}">0</span> yêu cầu
+        </span>
+        <ul class="pagination mb-0">
+            <li class="page-item" th:classappend="${returns.first} ? 'disabled'"><a class="page-link"
+                th:href="@{/cs/returns(page=${returns.number - 1},status=${status})}">Trước</a></li>
+            <li class="page-item" th:classappend="${returns.last} ? 'disabled'"><a class="page-link"
+                th:href="@{/cs/returns(page=${returns.number + 1},status=${status})}">Sau</a></li>
+        </ul>
+    </nav>
 </div>
-<nav th:if="${returns.totalPages > 1}" aria-label="Phân trang yêu cầu trả hàng">
-    <a th:unless="${returns.first}" th:href="@{/cs/returns(page=${returns.number - 1},status=${status})}">Trước</a>
-    <span th:text="|Trang ${returns.number + 1} / ${returns.totalPages}|"></span>
-    <a th:unless="${returns.last}" th:href="@{/cs/returns(page=${returns.number + 1},status=${status})}">Sau</a>
-</nav>
 </div>
 </body></html>

@@ -1,12 +1,11 @@
 <!DOCTYPE html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head>
-    <link rel="stylesheet" th:href="@{/css/area-store-cs.css}">
     <title>Đơn cũ (chỉ xem)</title>
 </head>
 <body>
 <div class="branch-ops">
-<div th:replace="~{fragments/components :: pageHeader('Đơn cũ (chỉ xem)', 'Tra cứu lịch sử đơn của chi nhánh. Để xử lý đơn mới, chọn hình thức nhận hàng bên dưới.')}"></div>
+<div th:replace="~{fragments/components :: pageHeader('Đơn cũ (chỉ xem)', 'Tra cứu lịch sử đơn của chi nhánh. Đơn giao về địa chỉ do kho tổng phát; chi nhánh xử lý nhận tại cửa hàng và giao nhanh 2H.')}"></div>
 <nav aria-label="Xử lý đơn chi nhánh">
     <a class="btn btn-primary" th:href="@{/store/fulfillments/pickup}">Nhận tại cửa hàng</a>
     <a class="btn btn-outline-primary" th:href="@{/store/fulfillments/express}">Giao nhanh 2H</a>
@@ -45,7 +44,7 @@
                 <td class="small" th:text="${#temporals.format(row.order.createdAt, 'dd/MM/yyyy HH:mm')}">01/10/2026 09:00</td>
             </tr>
             <tr th:if="${orders.empty}">
-                <td colspan="8" class="text-center text-secondary py-5">Chưa có đơn hàng nào thuộc chi nhánh được phân công.</td>
+                <td colspan="8" class="ops-empty">Chưa có đơn hàng nào thuộc chi nhánh được phân công.</td>
             </tr>
             </tbody>
         </table>
