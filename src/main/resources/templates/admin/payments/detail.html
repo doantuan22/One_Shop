@@ -170,7 +170,7 @@
                 </form>
             </div>
             <p class="text-secondary mb-0"
-               th:unless="${paymentCase.canRecheck or paymentCase.canSettleGateway or paymentCase.canRetryRefund or !realRefunds.isEmpty()}">
+               th:unless="${paymentCase.canRecheck or paymentCase.canSettleGateway or paymentCase.canRetryRefund}">
                 Không có thao tác thanh toán nào cho đơn này.
             </p>
         </div>
