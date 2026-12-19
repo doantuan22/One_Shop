@@ -28,6 +28,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.net.http.HttpResponse;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Supplier;
@@ -47,6 +48,8 @@ class StaffInventoryDatabaseIntegrationTest {
     @Autowired StaffInventoryService inventory;
     @Autowired StoreProductRepository products;
     @Autowired JdbcTemplate jdbc;
+    @Autowired com.oneshop.security.jwt.JwtService jwt;
+    @Autowired com.oneshop.security.service.CustomUserDetailsService userDetails;
     @Autowired PlatformTransactionManager transactions;
     @PersistenceContext EntityManager entityManager;
     @MockitoSpyBean InventoryMovementRepository movements;
@@ -76,6 +79,28 @@ class StaffInventoryDatabaseIntegrationTest {
     private int quantity(long id) { return jdbc.queryForObject("select quantity from store_products where store_product_id=?", Integer.class, id); }
     private String adjustPath(long id) { return "/staff/stock/" + id + "/adjust"; }
     private String historyPath(long id) { return "/staff/inventory-history/" + id; }
+    @FunctionalInterface private interface HttpCall { HttpResponse<String> run(String cookie) throws Exception; }
+    /** Runs an HTTP call as a temporary WAREHOUSE_STAFF of the actor's own Store, restoring both rows afterwards. */
+    private HttpResponse<String> asWarehouse(String email, HttpCall call) throws Exception {
+        long role = scalar("select role_id from users where email=?", email);
+        long store = scalar("select a.store_id from staff_store_assignments a join users u on u.user_id=a.user_id where u.email=? and a.status='ACTIVE'", email);
+        String type = jdbc.queryForObject("select store_type from stores where store_id=?", String.class, store);
+        int pickup = jdbc.queryForObject("select pickup_enabled from stores where store_id=?", Integer.class, store);
+        try {
+            jdbc.update("update users set role_id=(select role_id from roles where name='WAREHOUSE_STAFF') where email=?", email);
+            jdbc.update("update stores set store_type='WAREHOUSE', pickup_enabled=0, delivery_enabled=1 where store_id=?", store);
+            return call.run("ONESHOP_TOKEN=" + jwt.generateToken(userDetails.loadUserByUsername(email)));
+        } finally {
+            jdbc.update("update stores set store_type=?, pickup_enabled=? where store_id=?", type, pickup, store);
+            jdbc.update("update users set role_id=? where email=?", role, email);
+        }
+    }
+    private HttpResponse<String> warehouseGet(String email, String path) throws Exception {
+        return asWarehouse(email, cookie -> scenario.get(path, cookie));
+    }
+    private HttpResponse<String> warehousePost(String email, String path, String body) throws Exception {
+        return asWarehouse(email, cookie -> scenario.post(cookie, path, body));
+    }
     private boolean adjust(long id, int qty, String note) { return as(STAFF, () -> inventory.adjust(id, new StockAdjustRequest(qty, note))); }
     private List<Map<String, Object>> history(long id) {
         return jdbc.queryForList("select * from inventory_movements where store_product_id=? order by created_at desc,movement_id desc", id);
@@ -139,7 +164,7 @@ class StaffInventoryDatabaseIntegrationTest {
     void validHttpAdjustmentWritesExactlyOneAccurateMovementAndKeepsOtherResourcesUnchanged(int qty) throws Exception {
         long id = stock(1); int previous = quantity(id); long count = scalar("select count(*) from inventory_movements");
         var before = scenario.snapshot(); String note = "  Kiểm kê <b>count</b>  ";
-        var response = scenario.post(scenario.account(STAFF), adjustPath(id), "newQuantity=" + qty + "&note=" + Phase9IntegrationScenario.enc(note)
+        var response = warehousePost(STAFF, adjustPath(id), "newQuantity=" + qty + "&note=" + Phase9IntegrationScenario.enc(note)
                 + "&store_id=2&storeId=2&staffEmail=" + PEER + "&staff_id=6&quantityBefore=999&quantityChange=999&price=1&status=INACTIVE");
         assertThat(response.statusCode()).isEqualTo(302); assertThat(response.headers().firstValue("Location").orElseThrow()).endsWith(historyPath(id) + "?success=adjusted");
         assertThat(quantity(id)).isEqualTo(qty); assertThat(scalar("select count(*) from inventory_movements")).isEqualTo(count + 1);
@@ -163,21 +188,21 @@ class StaffInventoryDatabaseIntegrationTest {
     @Test void postingTheCurrentQuantityIsAnExplicitNoChangeWithNoZeroMovement() throws Exception {
         long id = stock(1); var before = scenario.snapshot();
         assertThat(adjust(id, quantity(id), "Same count")).isFalse();
-        var response = scenario.post(scenario.account(STAFF), adjustPath(id), "newQuantity=" + quantity(id) + "&note=Same+count");
+        var response = warehousePost(STAFF, adjustPath(id), "newQuantity=" + quantity(id) + "&note=Same+count");
         assertThat(response.statusCode()).isEqualTo(302); assertThat(response.headers().firstValue("Location").orElseThrow()).endsWith("?success=unchanged");
         assertThat(scenario.snapshot()).isEqualTo(before);
     }
     @ParameterizedTest @ValueSource(strings = {"-1", "", "abc", "2147483648", "1.5"})
     void invalidOrNegativeQuantityIsRejectedOnBackendWithoutAnyWrite(String qty) throws Exception {
         long id = stock(1); var before = scenario.snapshot();
-        var response = scenario.post(scenario.account(STAFF), adjustPath(id), "newQuantity=" + qty + "&note=Invalid+count");
+        var response = warehousePost(STAFF, adjustPath(id), "newQuantity=" + qty + "&note=Invalid+count");
         assertThat(response.statusCode()).isEqualTo(400); assertThat(response.body()).contains("id=\"newQuantity\"", "text-danger");
         assertThat(scenario.snapshot()).isEqualTo(before);
     }
     @ParameterizedTest @ValueSource(strings = {"", "   ", "LONG"})
     void staffAdjustmentRequiresAnAuditNoteWithinTheExistingColumnLimit(String note) throws Exception {
         var before = scenario.snapshot(); String input = note.equals("LONG") ? "x".repeat(501) : note;
-        assertThat(scenario.post(scenario.account(STAFF), adjustPath(stock(1)), "newQuantity=1&note=" + Phase9IntegrationScenario.enc(input)).statusCode()).isEqualTo(400);
+        assertThat(warehousePost(STAFF, adjustPath(stock(1)), "newQuantity=1&note=" + Phase9IntegrationScenario.enc(input)).statusCode()).isEqualTo(400);
         assertThat(scenario.snapshot()).isEqualTo(before);
     }
     @Test void serviceValidationAlsoRejectsNegativeMissingQuantityAndMissingNote() {
@@ -192,14 +217,16 @@ class StaffInventoryDatabaseIntegrationTest {
         assertThatThrownBy(() -> as(STAFF, () -> inventory.getStoreProduct(id))).isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> as(STAFF, () -> inventory.getHistory(id, 0))).isInstanceOf(ResourceNotFoundException.class);
         for (String path : List.of(adjustPath(id), historyPath(id))) {
-            var response = scenario.get(path + "?store_id=1&storeId=1&staffEmail=" + PEER, cookie);
+            var response = path.contains("/adjust")
+                    ? warehouseGet(STAFF, path + "?store_id=1&storeId=1&staffEmail=" + PEER)
+                    : scenario.get(path + "?store_id=1&storeId=1&staffEmail=" + PEER, cookie);
             assertThat(response.statusCode()).isEqualTo(404);
             assertThat(response.body()).doesNotContain("id=\"current-quantity\"", "data-movement-id", "id=\"newQuantity\"");
         }
         var before = scenario.snapshot();
-        assertThat(scenario.post(cookie, adjustPath(id), "newQuantity=1&note=Forged&storeId=1&staffEmail=" + PEER).statusCode()).isEqualTo(resource == 2 ? 403 : 404);
+        assertThat(warehousePost(STAFF, adjustPath(id), "newQuantity=1&note=Forged&storeId=1&staffEmail=" + PEER).statusCode()).isEqualTo(resource == 2 ? 403 : 404);
         assertThat(scenario.snapshot()).isEqualTo(before);
-        assertThat(scenario.post(cookie, adjustPath(id), "newQuantity=-1&note=Forged").statusCode()).isEqualTo(404);
+        assertThat(warehousePost(STAFF, adjustPath(id), "newQuantity=-1&note=Forged").statusCode()).isEqualTo(404);
     }
     @Test void historyIncludesSystemOrderCancellationAndStaffAdjustmentWithAccurateActors() throws Exception {
         var f = scenario.mixed(); scenario.onlineResult(f, true);
@@ -290,14 +317,27 @@ class StaffInventoryDatabaseIntegrationTest {
         assertThat(admin.statusCode()).isEqualTo(200); assertThat(admin.body()).contains("name=\"quantity\"", "value=\"" + quantity(id) + "\"");
     }
     @Test void stockFormsRequireCsrfForCookieBearerAndEncodedPaths() throws Exception {
-        long id = stock(1); String cookie = scenario.account(STAFF), bearer = "Bearer " + cookie.substring("ONESHOP_TOKEN=".length());
+        long id = stock(1);
         var before = scenario.snapshot();
-        var form = scenario.get(adjustPath(id), cookie); assertThat(form.statusCode()).isEqualTo(200);
-        assertThat(form.body()).contains("name=\"_csrf\"", "name=\"newQuantity\"", "name=\"note\"");
-        for (String path : List.of(adjustPath(id), adjustPath(id).replace("stock", "%73tock").replace("adjust", "%61djust"))) {
-            assertThat(scenario.raw(path, "newQuantity=1&note=Count", "Cookie", cookie).statusCode()).isEqualTo(403);
-            assertThat(scenario.raw(path, "newQuantity=1&note=Count", "Authorization", bearer).statusCode()).isEqualTo(403);
-        }
+        asWarehouse(STAFF, cookie -> {
+            var form = scenario.get(adjustPath(id), cookie); assertThat(form.statusCode()).isEqualTo(200);
+            assertThat(form.body()).contains("name=\"_csrf\"", "name=\"newQuantity\"", "name=\"note\"");
+            String bearer = "Bearer " + cookie.substring("ONESHOP_TOKEN=".length());
+            for (String path : List.of(adjustPath(id), adjustPath(id).replace("stock", "%73tock").replace("adjust", "%61djust"))) {
+                assertThat(scenario.raw(path, "newQuantity=1&note=Count", "Cookie", cookie).statusCode()).isEqualTo(403);
+                assertThat(scenario.raw(path, "newQuantity=1&note=Count", "Authorization", bearer).statusCode()).isEqualTo(403);
+            }
+            return null;
+        });
+        assertThat(scenario.snapshot()).isEqualTo(before);
+    }
+    @Test void storeStaffCanReadStockThroughTheLegacyAliasButCannotAdjustIt() throws Exception {
+        long id = stock(1); int beforeQuantity = quantity(id); var before = scenario.snapshot();
+        String cookie = scenario.account(STAFF);
+        assertThat(scenario.get("/staff/stock", cookie).statusCode()).isEqualTo(200);
+        assertThat(scenario.get(adjustPath(id), cookie).statusCode()).isEqualTo(403);
+        assertThat(scenario.post(cookie, adjustPath(id), "newQuantity=1&note=Denied").statusCode()).isEqualTo(403);
+        assertThat(quantity(id)).isEqualTo(beforeQuantity);
         assertThat(scenario.snapshot()).isEqualTo(before);
     }
     @ParameterizedTest @ValueSource(strings = {"AFTER_STOCK_SQL", "AFTER_MOVEMENT_SQL"})
@@ -316,7 +356,7 @@ class StaffInventoryDatabaseIntegrationTest {
         try {
             assertThatThrownBy(() -> adjust(id, after, "Failure fixture")).isInstanceOf(DataIntegrityViolationException.class);
             assertThat(scenario.snapshot()).isEqualTo(before);
-            var response = scenario.post(scenario.account(STAFF), adjustPath(id), "newQuantity=" + after + "&note=Failure");
+            var response = warehousePost(STAFF, adjustPath(id), "newQuantity=" + after + "&note=Failure");
             assertThat(response.statusCode()).isEqualTo(409); assertThat(scenario.snapshot()).isEqualTo(before);
         } finally { reset(movements); }
     }

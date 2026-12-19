@@ -7,6 +7,7 @@ import com.oneshop.exception.FulfillmentConflictException;
 import com.oneshop.service.returns.StaffOrderReturnService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +25,7 @@ import java.security.Principal;
  */
 @Controller
 @RequestMapping({"/staff/returns", "/warehouse/returns"})
+@PreAuthorize("hasAnyRole('WAREHOUSE_MANAGER', 'WAREHOUSE_STAFF')")
 public class StaffOrderReturnController {
 
     private final StaffOrderReturnService returns;

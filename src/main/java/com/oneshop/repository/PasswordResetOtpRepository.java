@@ -1,7 +1,9 @@
 package com.oneshop.repository;
 
 import com.oneshop.entity.PasswordResetOtp;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -11,7 +13,11 @@ import java.util.Optional;
 
 public interface PasswordResetOtpRepository extends JpaRepository<PasswordResetOtp, Long> {
 
-    /** The newest code of this e-mail that is still unused (it may be expired: the caller checks). */
+    /**
+     * The newest code of this e-mail that is still unused (it may be expired: the caller checks).
+     * Locked for the whole verification so parallel guesses serialize and cannot slip past the attempt limit.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<PasswordResetOtp> findFirstByEmailAndConsumedAtIsNullOrderByIdDesc(String email);
 
     /** The newest code ever sent to this e-mail, used or not (resend cool-down). */

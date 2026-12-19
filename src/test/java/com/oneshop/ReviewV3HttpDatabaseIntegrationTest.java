@@ -205,6 +205,17 @@ class ReviewV3HttpDatabaseIntegrationTest extends ReviewV3TestSupport {
         assertThat(post(STAFF_THUDUC, "/store/stock/1/adjust", "newQuantity=1", true).statusCode()).isIn(404, 405);
     }
 
+    @Test void legacyStaffAliasDoesNotGrantStoreRolesWarehouseOnlyReturnsOrStockAdjust() throws Exception {
+        assertThat(get(STAFF_THUDUC, "/staff/returns").statusCode()).isEqualTo(403);
+        assertThat(get(STAFF_THUDUC, "/warehouse/returns").statusCode()).isEqualTo(403);
+        assertThat(post(STAFF_THUDUC, "/staff/returns/items/1/receive", "", true).statusCode()).isEqualTo(403);
+        assertThat(post(STAFF_THUDUC, "/staff/returns/items/1/inspect", "condition=SEALED", true).statusCode()).isEqualTo(403);
+        assertThat(get(STAFF_THUDUC, "/staff/stock/1/adjust").statusCode()).isEqualTo(403);
+        assertThat(post(STAFF_THUDUC, "/staff/stock/1/adjust", "newQuantity=1&note=Denied", true).statusCode()).isEqualTo(403);
+        // read-only stock views remain reachable through the legacy alias
+        assertThat(get(STAFF_THUDUC, "/staff/stock").statusCode()).isEqualTo(200);
+    }
+
     @Test void warehouseRoleUsesWarehousePathsAndStoreIsDenied() throws Exception {
         long user = userId(STAFF_THUDUC);
         String role = jdbc.queryForObject("select role_id from users where user_id=?", String.class, user);

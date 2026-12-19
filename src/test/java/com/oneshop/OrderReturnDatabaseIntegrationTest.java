@@ -524,6 +524,27 @@ class OrderReturnDatabaseIntegrationTest {
     }
 
     @Test
+    void rejectedInspectionNeverPaysOrRestocksASealedItem() {
+        long order = data.codDelivery(FulfillmentFixtures.WH_HCM, SERUM, 1);
+        completeDelivery(FulfillmentFixtures.STAFF_WH, data.onlyFulfillment(order));
+        var made = request(ALICE, order, "Wrong product");
+        asAdmin(() -> admin.approve(made.returnId(), ADMIN));
+        long item = made.items().getFirst().returnItemId();
+        int stock = quantityOf(item);
+        long movements = data.movements();
+        data.asStaff(FulfillmentFixtures.STAFF_WH, () -> staffReturns.receive(item, FulfillmentFixtures.STAFF_WH));
+        data.asStaff(FulfillmentFixtures.STAFF_WH, () -> staffReturns.inspect(item, OrderReturnCondition.SEALED, true,
+                "Different product received", FulfillmentFixtures.STAFF_WH));
+
+        var done = asAdmin(() -> admin.get(made.returnId()));
+        assertThat(done.status()).isEqualTo(OrderReturnStatus.REJECTED);
+        assertThat(done.items().getFirst().disposition()).isEqualTo(ReturnDisposition.DISPOSED);
+        assertThat(ledger(order, "RETURN")).isZero();
+        assertThat(quantityOf(item)).as("rejected sealed goods are not put back into sellable stock").isEqualTo(stock);
+        assertThat(data.movements()).isEqualTo(movements);
+    }
+
+    @Test
     void providerAmountCannotBeNegative() {
         long order = deliveredTwoStores();
         assertThatThrownBy(() -> jdbc.update("update payments set provider_amount_paid=-1 where order_id=?", order))

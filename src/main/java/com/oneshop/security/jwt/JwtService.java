@@ -27,6 +27,7 @@ public class JwtService {
 
     private static final int MIN_SECRET_BYTES = 32;
     private static final String ROLES_CLAIM = "roles";
+    static final String TOKEN_VERSION_CLAIM = "ver";
 
     private final SecretKey signingKey;
     private final Duration expiration;
@@ -50,6 +51,7 @@ public class JwtService {
         return Jwts.builder()
                 .subject(String.valueOf(userId(userDetails)))
                 .claim(ROLES_CLAIM, roles)
+                .claim(TOKEN_VERSION_CLAIM, tokenVersion(userDetails))
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(expiration)))
                 .signWith(signingKey)
@@ -68,9 +70,17 @@ public class JwtService {
 
     public boolean isTokenValid(String token, UserDetails userDetails) {
         try {
-            return userDetails.isEnabled()
-                    && userDetails.isAccountNonLocked()
-                    && userId(userDetails).equals(extractUserId(token));
+            Claims claims = parseClaims(token);
+            if (!userDetails.isEnabled() || !userDetails.isAccountNonLocked()
+                    || !userId(userDetails).equals(Long.valueOf(claims.getSubject()))) {
+                return false;
+            }
+            if (userDetails instanceof AppUserDetails app) {
+                Number version = claims.get(TOKEN_VERSION_CLAIM, Number.class);
+                int tokenVersion = version == null ? 0 : version.intValue();
+                return tokenVersion == app.getTokenVersion();
+            }
+            return true;
         } catch (JwtException | IllegalArgumentException ex) {
             return false;
         }
@@ -85,6 +95,10 @@ public class JwtService {
             return app.getUserId();
         }
         throw new IllegalArgumentException("A JWT can only be issued for an authenticated application user");
+    }
+
+    private static int tokenVersion(UserDetails userDetails) {
+        return userDetails instanceof AppUserDetails app ? app.getTokenVersion() : 0;
     }
 
     private Claims parseClaims(String token) {

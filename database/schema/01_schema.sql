@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS users (
     full_name     VARCHAR(150) NOT NULL,
     phone         VARCHAR(20)  NULL,
     status        VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE',
+    token_version INT          NOT NULL DEFAULT 0,
     created_at    DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     updated_at    DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     CONSTRAINT PK_users PRIMARY KEY (user_id),
@@ -616,7 +617,7 @@ CREATE TABLE IF NOT EXISTS order_return_items (
         (disposition = 'PENDING' AND item_condition IS NULL) OR
         (received_at IS NOT NULL AND item_condition IS NOT NULL AND
             ((disposition = 'RESTOCKED' AND item_condition = 'SEALED') OR
-             (disposition = 'DISPOSED' AND item_condition IN ('OPENED','DAMAGED'))))),
+             (disposition = 'DISPOSED' AND item_condition IN ('SEALED','OPENED','DAMAGED'))))),
     CONSTRAINT CK_order_return_items_quantity CHECK (quantity > 0),
     CONSTRAINT CK_order_return_items_subtotal CHECK (subtotal = unit_price * quantity),
     CONSTRAINT CK_order_return_items_disposition CHECK (disposition IN ('PENDING', 'RESTOCKED', 'DISPOSED')),

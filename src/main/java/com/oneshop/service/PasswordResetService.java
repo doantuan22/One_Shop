@@ -16,11 +16,14 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.util.Base64;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * "Forgot password" with a one-time code sent by e-mail, in three steps: (1) send the code, (2) prove it by typing it,
@@ -29,6 +32,10 @@ import java.util.Locale;
  * <p>The account is decided by the e-mail alone and the code is bound to it: a code is created only for an e-mail that
  * belongs to an active account, it is stored against that account's id and that e-mail, and it can reset only that
  * account's password. A wrong code never touches anything but the attempt counter.
+ *
+ * <p>The public flow answers the same way whether or not an e-mail belongs to an active account: an unknown or
+ * disabled address gets the same "sent" answer, the same resend cool-down/rate limit and the same verification errors
+ * (tracked in memory, without creating a real code), so the form cannot be used to list accounts.
  */
 @Service
 public class PasswordResetService {
@@ -39,6 +46,9 @@ public class PasswordResetService {
     static final int MAX_WRONG_TRIES = 5;
 
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final int MAX_TRACKED_DECOY_EMAILS = 10_000;
+    private static final String EXPIRED_TICKET =
+            "Phiên đặt lại mật khẩu đã hết hạn. Vui lòng nhập lại mã OTP.";
 
     private final UserRepository users;
     private final PasswordResetOtpRepository otps;
@@ -46,6 +56,20 @@ public class PasswordResetService {
     private final OtpMailSender mailer;
     private final Clock clock;
     private final byte[] ticketKey;
+
+    /** Stand-in state for addresses without an active account so the public answers stay identical. */
+    private final ConcurrentHashMap<String, List<LocalDateTime>> decoySends = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, DecoyOtp> decoyCodes = new ConcurrentHashMap<>();
+
+    private static final class DecoyOtp {
+        final LocalDateTime expiresAt;
+        int attempts;
+        LocalDateTime consumedAt;
+
+        DecoyOtp(LocalDateTime expiresAt) {
+            this.expiresAt = expiresAt;
+        }
+    }
 
     @Autowired
     public PasswordResetService(UserRepository users, PasswordResetOtpRepository otps, PasswordEncoder encoder,
@@ -70,12 +94,20 @@ public class PasswordResetService {
     /**
      * Sends a new code to the e-mail of an existing, active account. Any mistake is a {@link BadRequestException}
      * against the {@code email} field; if the message cannot be sent, nothing is kept (the transaction rolls back).
+     * An unknown or disabled address gets the same answer without any code being created or mail sent.
      */
     @Transactional
     public void requestOtp(String rawEmail) {
         String email = normalize(rawEmail);
-        User user = requireActiveAccount(email);
+        if (email.isEmpty()) {
+            throw new BadRequestException("email", "Vui lòng nhập email");
+        }
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
+        User user = users.findByEmail(email).filter(User::isActive).orElse(null);
+        if (user == null) {
+            requestDecoyOtp(email, now);
+            return;
+        }
 
         otps.findFirstByEmailOrderByIdDesc(email).ifPresent(last -> {
             long wait = RESEND_COOLDOWN_SECONDS - Duration.between(last.getCreatedAt(), now).getSeconds();
@@ -107,8 +139,14 @@ public class PasswordResetService {
     @Transactional(noRollbackFor = BadRequestException.class)
     public String verifyOtp(String rawEmail, String rawOtp) {
         String email = normalize(rawEmail);
-        User user = requireActiveAccount(email);
+        if (email.isEmpty()) {
+            throw new BadRequestException("email", "Vui lòng nhập email");
+        }
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
+        User user = users.findByEmail(email).filter(User::isActive).orElse(null);
+        if (user == null) {
+            throw decoyFailure(email, now);
+        }
 
         PasswordResetOtp row = otps.findFirstByEmailAndConsumedAtIsNullOrderByIdDesc(email)
                 .orElseThrow(() -> new BadRequestException("otp",
@@ -147,25 +185,84 @@ public class PasswordResetService {
     @Transactional(noRollbackFor = BadRequestException.class)
     public void resetPassword(String rawEmail, String ticket, String newPassword, String confirmPassword) {
         String email = normalize(rawEmail);
-        User user = requireActiveAccount(email);
+        if (email.isEmpty()) {
+            throw new BadRequestException("email", "Vui lòng nhập email");
+        }
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
+        User user = users.findByEmail(email).filter(User::isActive).orElse(null);
+        if (user == null) {
+            throw new BadRequestException("ticket", EXPIRED_TICKET);
+        }
 
         Long otpId = readTicket(ticket, email, user.getId(), now);
         PasswordResetOtp row = otpId == null ? null : otps.findById(otpId).orElse(null);
         if (row == null || row.getConsumedAt() != null || !row.getExpiresAt().isAfter(now)
                 || !user.getId().equals(row.getUserId()) || !email.equals(row.getEmail())) {
-            throw new BadRequestException("ticket", "Phiên đặt lại mật khẩu đã hết hạn. Vui lòng nhập lại mã OTP.");
+            throw new BadRequestException("ticket", EXPIRED_TICKET);
         }
         if (newPassword == null || !newPassword.equals(confirmPassword)) {
             throw new BadRequestException("confirmPassword", "Mật khẩu nhập lại không khớp");
         }
         if (otps.consume(row.getId(), now) != 1) {
-            throw new BadRequestException("ticket", "Phiên đặt lại mật khẩu đã hết hạn. Vui lòng nhập lại mã OTP.");
+            throw new BadRequestException("ticket", EXPIRED_TICKET);
         }
         if (users.updatePasswordHash(email, encoder.encode(newPassword), now) != 1) {
             throw new BadRequestException("email", "Tài khoản không còn hoạt động.");
         }
+        users.findByIdForUpdate(user.getId()).ifPresent(locked ->
+                locked.setTokenVersion(locked.getTokenVersion() + 1));
         otps.consumeAllOpen(email, now);
+    }
+
+    // ------------------------------------------------------------------ decoy answers for unknown/disabled addresses
+
+    private void requestDecoyOtp(String email, LocalDateTime now) {
+        if (decoySends.size() >= MAX_TRACKED_DECOY_EMAILS && !decoySends.containsKey(email)) {
+            decoySends.clear();
+            decoyCodes.clear();
+        }
+        List<LocalDateTime> sends = decoySends.computeIfAbsent(email, k -> new ArrayList<>());
+        synchronized (sends) {
+            if (!sends.isEmpty()) {
+                long wait = RESEND_COOLDOWN_SECONDS - Duration.between(sends.get(sends.size() - 1), now).getSeconds();
+                if (wait > 0) {
+                    throw new BadRequestException("email", "Vui lòng đợi " + wait + " giây trước khi gửi lại mã.");
+                }
+            }
+            sends.removeIf(time -> !time.isAfter(now.minusHours(1)));
+            if (sends.size() >= MAX_SENDS_PER_HOUR) {
+                throw new BadRequestException("email", "Bạn đã yêu cầu mã quá nhiều lần. Vui lòng thử lại sau 1 giờ.");
+            }
+            sends.add(now);
+        }
+        decoyCodes.put(email, new DecoyOtp(now.plusMinutes(OTP_VALID_MINUTES)));
+    }
+
+    private BadRequestException decoyFailure(String email, LocalDateTime now) {
+        DecoyOtp row = decoyCodes.get(email);
+        if (row == null) {
+            return new BadRequestException("otp", "Chưa có mã OTP hợp lệ cho email này. Vui lòng gửi mã mới.");
+        }
+        synchronized (row) {
+            if (row.consumedAt != null) {
+                return new BadRequestException("otp", "Chưa có mã OTP hợp lệ cho email này. Vui lòng gửi mã mới.");
+            }
+            if (!row.expiresAt.isAfter(now)) {
+                row.consumedAt = now;
+                return new BadRequestException("otp", "Mã OTP đã hết hạn. Vui lòng gửi mã mới.");
+            }
+            if (row.attempts >= MAX_WRONG_TRIES) {
+                row.consumedAt = now;
+                return new BadRequestException("otp", "Bạn đã nhập sai quá nhiều lần. Vui lòng gửi mã mới.");
+            }
+            row.attempts++;
+            int left = MAX_WRONG_TRIES - row.attempts;
+            if (left <= 0) {
+                row.consumedAt = now;
+                return new BadRequestException("otp", "Bạn đã nhập sai quá nhiều lần. Vui lòng gửi mã mới.");
+            }
+            return new BadRequestException("otp", "Mã OTP không đúng. Bạn còn " + left + " lần thử.");
+        }
     }
 
     // ------------------------------------------------------------------ the ticket between step 2 and step 3
@@ -211,17 +308,5 @@ public class PasswordResetService {
         } catch (java.security.GeneralSecurityException ex) {
             throw new IllegalStateException("HmacSHA256 is not available", ex);
         }
-    }
-
-    private User requireActiveAccount(String email) {
-        if (email.isEmpty()) {
-            throw new BadRequestException("email", "Vui lòng nhập email");
-        }
-        User user = users.findByEmail(email)
-                .orElseThrow(() -> new BadRequestException("email", "Email này chưa được đăng ký trong hệ thống."));
-        if (!user.isActive()) {
-            throw new BadRequestException("email", "Tài khoản này đã bị vô hiệu hóa. Vui lòng liên hệ OneShop.");
-        }
-        return user;
     }
 }

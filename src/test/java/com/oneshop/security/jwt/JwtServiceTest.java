@@ -65,6 +65,17 @@ class JwtServiceTest {
     }
 
     @Test
+    void tokenIssuedBeforeATokenVersionBumpIsRejected() {
+        JwtService service = service(SECRET, 5);
+        String token = service.generateToken(user);
+        AppUserDetails bumped = new AppUserDetails(7L, "a@oneshop.test", "A", "x", true, 1,
+                List.of(new SimpleGrantedAuthority("ROLE_CUSTOMER")));
+
+        assertThat(service.isTokenValid(token, bumped)).isFalse();
+        assertThat(service.isTokenValid(service.generateToken(bumped), bumped)).isTrue();
+    }
+
+    @Test
     void tokenOfAnotherUserIsRejected() {
         JwtService service = service(SECRET, 5);
 
