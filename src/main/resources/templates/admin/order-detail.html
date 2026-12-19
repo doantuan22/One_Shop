@@ -1,16 +1,29 @@
 <!DOCTYPE html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org"><head><title>Chi tiết đơn hàng</title></head><body>
-<div class="d-flex flex-wrap gap-2 mb-3">
-    <a class="btn btn-outline-secondary" th:href="@{/admin/orders}">Tất cả đơn hàng</a>
-    <a class="btn btn-outline-secondary" th:if="${orderDetail.detail.order.storeId != null}"
-       th:href="@{/admin/orders(storeId=${orderDetail.detail.order.storeId})}">Đơn cùng chi nhánh</a>
-    <a class="btn btn-outline-primary" th:if="${orderDetail.detail.order.paymentMethod.name() == 'ONLINE'}"
-       th:href="@{/admin/payments/{id}(id=${orderDetail.detail.order.orderId})}">Xử lý thanh toán</a>
-    <a class="btn btn-outline-danger" id="order-return-link" th:if="${orderReturn != null}"
-       th:href="@{/admin/returns/{id}(id=${orderReturn.returnId})}">Yêu cầu trả hàng #<span th:text="${orderReturn.returnId}"></span></a>
+<nav class="os-breadcrumb-pill" aria-label="Vị trí trang">
+    <a th:href="@{/admin/orders}">Đơn hàng</a>
+    <span class="os-breadcrumb-sep" aria-hidden="true">/</span>
+    <strong th:text="'Đơn #' + ${orderDetail.detail.order.orderId}">Đơn #1</strong>
+</nav>
+
+<div class="os-page-header mb-4">
+    <div>
+        <h1 class="h3 mb-1" th:text="'Chi tiết đơn #' + ${orderDetail.detail.order.orderId}">Chi tiết đơn hàng</h1>
+        <p class="os-muted-text mb-0">
+            Checkout #<span th:text="${orderDetail.checkoutId}"></span> · Khách hàng:
+            <span th:text="${orderDetail.customerName}"></span> (<span th:text="${orderDetail.customerEmail}"></span>)
+        </p>
+    </div>
+    <div class="os-page-header__actions">
+        <a class="btn btn-outline-secondary btn-sm" th:href="@{/admin/orders}">Tất cả đơn hàng</a>
+        <a class="btn btn-outline-secondary btn-sm" th:if="${orderDetail.detail.order.storeId != null}"
+           th:href="@{/admin/orders(storeId=${orderDetail.detail.order.storeId})}">Đơn cùng chi nhánh</a>
+        <a class="btn btn-outline-primary btn-sm" th:if="${orderDetail.detail.order.paymentMethod.name() == 'ONLINE'}"
+           th:href="@{/admin/payments/{id}(id=${orderDetail.detail.order.orderId})}">Xử lý thanh toán</a>
+        <a class="btn btn-outline-danger btn-sm" id="order-return-link" th:if="${orderReturn != null}"
+           th:href="@{/admin/returns/{id}(id=${orderReturn.returnId})}">Yêu cầu trả hàng #<span th:text="${orderReturn.returnId}"></span></a>
+    </div>
 </div>
-<p class="small text-secondary">Checkout #<span th:text="${orderDetail.checkoutId}"></span> · Khách hàng:
-    <span th:text="${orderDetail.customerName}"></span> (<span th:text="${orderDetail.customerEmail}"></span>)</p>
 <!--/* OPEN-10: result of the last decision on a failed delivery */-->
 <div class="alert os-exception-result" id="exception-result" role="status" th:if="${param.exception != null}"
      th:classappend="${#strings.startsWith(param.exception[0], 'refused') or #strings.startsWith(param.exception[0], 'invalid')} ? 'alert-warning' : 'alert-success'"
@@ -40,7 +53,7 @@
             Nhân viên chỉ báo thất bại; không có tồn kho, tiền hay phần giao nào khác bị thay đổi tự động. Đơn được giữ lại cho tới khi mọi phần giao thất bại
             có quyết định (kèm lý do); sau đó trạng thái đơn được hệ thống tính lại từ các phần giao.
         </p>
-        <dl class="row small mb-3" id="exception-money">
+        <dl class="row os-admin-dl mb-3" id="exception-money">
             <dt class="col-sm-3">Tổng đơn (gồm phí giao)</dt>
             <dd class="col-sm-9"><span th:replace="~{fragments/components :: price(${exception.money.total})}"></span></dd>
             <dt class="col-sm-3">Đã thu thực tế</dt>
@@ -80,12 +93,12 @@
             <p class="mb-2 mt-2"><span class="fw-semibold">Lý do nhân viên ghi:</span>
                 <span class="os-failure-reason" th:text="${part.failureReason != null} ? ${part.failureReason} : '(không có)'"></span></p>
             <div class="table-responsive">
-                <table class="table table-sm align-middle mb-2">
-                    <thead><tr><th>Sản phẩm</th><th class="text-end">Số lượng</th><th class="text-end">Thành tiền</th><th class="text-end">Tồn hiện tại tại chi nhánh</th></tr></thead>
+                <table class="table table-hover table-sm align-middle os-table mb-2">
+                    <thead><tr><th scope="col">Sản phẩm</th><th scope="col" class="os-col-num">Số lượng</th><th scope="col" class="os-col-num">Thành tiền</th><th scope="col" class="os-col-num">Tồn hiện tại tại chi nhánh</th></tr></thead>
                     <tbody><tr th:each="line : ${part.lines}">
-                        <td th:text="${line.productName}"></td><td class="text-end" th:text="${line.quantity}"></td>
-                        <td class="text-end"><span th:replace="~{fragments/components :: price(${line.subtotal})}"></span></td>
-                        <td class="text-end" th:text="${line.stockNow}"></td></tr></tbody>
+                        <td th:text="${line.productName}"></td><td class="os-col-num" th:text="${line.quantity}"></td>
+                        <td class="os-col-num"><span th:replace="~{fragments/components :: price(${line.subtotal})}"></span></td>
+                        <td class="os-col-num" th:text="${line.stockNow}"></td></tr></tbody>
                 </table>
             </div>
             <details class="small mb-3">

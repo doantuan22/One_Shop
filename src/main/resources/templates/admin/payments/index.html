@@ -62,12 +62,13 @@
         </div>
     </form>
 
-    <p class="os-muted-text mb-3">Tổng số đơn trong mục này: <strong id="payment-case-count"
-        th:text="${cases.totalElements}"></strong></p>
+    <div class="os-table-meta">
+        <span>Tổng số đơn trong mục này: <strong id="payment-case-count" th:text="${cases.totalElements}">0</strong></span>
+    </div>
 
     <div class="card shadow-sm">
         <div class="table-responsive">
-            <table class="table os-table align-middle mb-0">
+            <table class="table table-hover os-table align-middle mb-0">
                 <thead class="table-light">
                 <tr>
                     <th scope="col" class="os-col-code">Đơn</th><th scope="col">Khách hàng</th><th scope="col">Phân loại</th>
@@ -81,7 +82,7 @@
                 <tr th:each="c : ${cases.content}"
                     th:attr="data-order-id=${c.orderId},data-order-status=${c.orderStatus}">
                     <td class="os-col-code">
-                        <a th:href="@{/admin/payments/{id}(id=${c.orderId})}" class="fw-semibold"
+                        <a th:href="@{/admin/payments/{id}(id=${c.orderId})}" class="os-id-link fw-semibold"
                            th:text="'#' + ${c.orderId}">#1</a>
                     </td>
                     <td>
@@ -107,8 +108,12 @@
                     </td>
                 </tr>
                 <tr th:if="${cases.content.isEmpty()}">
-                    <td colspan="11" class="text-center text-secondary py-5">Không có đơn nào trong mục này. Hãy đổi
-                        tab, xóa lọc hoặc rộng khoảng ngày.</td>
+                    <td colspan="11" class="text-center py-5">
+                        <div class="os-empty-state--inline">
+                            <span class="os-empty-state__title">Không có đơn nào trong mục này</span>
+                            <span class="os-empty-state__desc">Hãy đổi tab trạng thái, xóa lọc hoặc mở rộng khoảng ngày.</span>
+                        </div>
+                    </td>
                 </tr>
                 </tbody>
             </table>

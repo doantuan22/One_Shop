@@ -89,7 +89,7 @@
             <tr>
                 <th scope="col" class="os-col-code">Mã đơn</th>
                 <th scope="col">Khách hàng</th>
-                <th scope="col">Chi nhánh cấp hàng</th>
+                <th scope="col">Điểm xuất / Chi nhánh</th>
                 <th scope="col" class="text-center">Phần giao</th>
                 <th scope="col">Hình thức nhận</th>
                 <th scope="col">Trạng thái đơn</th>
@@ -101,7 +101,7 @@
             <tbody>
             <tr th:each="row : ${orders.content}" th:with="o=${row.order}" th:attr="data-order-id=${o.orderId},data-store-id=${o.storeId}">
                 <td class="os-col-code">
-                    <a th:href="@{/admin/orders/{id}(id=${o.orderId})}" class="fw-semibold"
+                    <a th:href="@{/admin/orders/{id}(id=${o.orderId})}" class="os-id-link fw-semibold"
                        th:text="'#' + ${o.orderId}">#1</a>
                     <span class="os-cell-sub" th:text="${#temporals.format(o.createdAt, 'dd/MM/yyyy HH:mm')}">01/01/2026 10:00</span>
                 </td>
@@ -133,8 +133,11 @@
                 </td>
             </tr>
             <tr th:if="${orders.empty}">
-                <td colspan="9" class="text-center text-secondary py-5">
-                    Chưa có đơn hàng nào khớp bộ lọc. Hãy xóa lọc hoặc đổi khoảng ngày.
+                <td colspan="9" class="text-center py-5">
+                    <div class="os-empty-state--inline">
+                        <span class="os-empty-state__title">Chưa có đơn hàng nào khớp bộ lọc</span>
+                        <span class="os-empty-state__desc">Hãy xóa lọc hoặc mở rộng khoảng ngày để tìm kiếm.</span>
+                    </div>
                 </td>
             </tr>
             </tbody>

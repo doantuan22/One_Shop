@@ -68,7 +68,7 @@
 <div class="alert alert-success" th:if="${param.replied}">Quản trị viên đã lưu phản hồi cho đánh giá này.</div>
 <div class="alert alert-danger" th:if="${param.replyError}">Phản hồi phải có từ 1 đến 1000 ký tự.</div>
 
-<div class="card shadow-sm">
+<div class="card shadow-sm os-reviews-table">
     <div class="table-responsive">
         <table class="table table-hover align-middle os-table mb-0">
             <thead class="table-light">
@@ -76,7 +76,7 @@
                 <th scope="col">Khách hàng</th>
                 <th scope="col">Sản phẩm</th>
                 <th scope="col" class="os-col-num">Điểm</th>
-                <th scope="col">Chi nhánh cấp hàng</th>
+                <th scope="col">Điểm xuất / Đơn hàng</th>
                 <th scope="col">Trạng thái</th>
                 <th scope="col">Ngày gửi</th>
                 <th scope="col" class="os-col-actions text-end">Thao tác</th>
@@ -153,8 +153,11 @@
                 </td>
             </tr>
             <tr th:if="${reviews.empty}">
-                <td colspan="7" class="text-center text-secondary py-5">
-                    Không có đánh giá nào khớp bộ lọc. Hãy xóa lọc để xem toàn bộ đánh giá của khách.
+                <td colspan="7" class="text-center py-5">
+                    <div class="os-empty-state--inline">
+                        <span class="os-empty-state__title">Không có đánh giá nào khớp bộ lọc</span>
+                        <span class="os-empty-state__desc">Hãy xóa lọc để xem toàn bộ đánh giá của khách hàng.</span>
+                    </div>
                 </td>
             </tr>
             </tbody>

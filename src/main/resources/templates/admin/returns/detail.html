@@ -2,9 +2,25 @@
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head><title>Chi tiết yêu cầu trả hàng</title></head>
 <body>
-<div class="d-flex flex-wrap gap-2 mb-3">
-    <a class="btn btn-outline-secondary" th:href="@{/admin/returns}">Tất cả yêu cầu trả hàng</a>
-    <a class="btn btn-outline-primary" th:href="@{/admin/orders/{id}(id=${orderReturn.orderId})}">Xem đơn hàng</a>
+<nav class="os-breadcrumb-pill" aria-label="Vị trí trang">
+    <a th:href="@{/admin/returns}">Trả hàng</a>
+    <span class="os-breadcrumb-sep" aria-hidden="true">/</span>
+    <strong th:text="'Yêu cầu #' + ${orderReturn.returnId}">Yêu cầu #1</strong>
+</nav>
+
+<div class="os-page-header mb-4">
+    <div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <h1 class="h3 mb-0" th:text="'Yêu cầu trả hàng #' + ${orderReturn.returnId}">Yêu cầu trả hàng</h1>
+            <span th:replace="~{fragments/returns :: status(${orderReturn.status})}"></span>
+        </div>
+        <p class="os-muted-text mb-0">Đơn #<span th:text="${orderReturn.orderId}"></span> · Khách hàng:
+            <span th:text="${orderReturn.customerName}"></span> (<span th:text="${orderReturn.customerEmail}"></span>)</p>
+    </div>
+    <div class="os-page-header__actions">
+        <a class="btn btn-outline-secondary btn-sm" th:href="@{/admin/returns}">Tất cả yêu cầu</a>
+        <a class="btn btn-outline-primary btn-sm" th:href="@{/admin/orders/{id}(id=${orderReturn.orderId})}">Xem đơn hàng</a>
+    </div>
 </div>
 
 <div class="alert os-return-result" id="return-result" role="status" th:if="${param.result != null}"
@@ -19,62 +35,69 @@
     <span th:case="*">Không thể thực hiện thao tác (ví dụ hoàn tiền chưa thành công hoặc số tiền còn lại không đủ). Dữ liệu có thể đã thay đổi; vui lòng tải lại trang.</span>
 </div>
 
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-    <div>
-        <h1 class="h3 mb-1" th:text="'Yêu cầu trả hàng #' + ${orderReturn.returnId}">Yêu cầu trả hàng</h1>
-        <p class="text-secondary small mb-0">Đơn #<span th:text="${orderReturn.orderId}"></span> · Khách hàng:
-            <span th:text="${orderReturn.customerName}"></span> (<span th:text="${orderReturn.customerEmail}"></span>)</p>
+<section class="card shadow-sm mb-4">
+    <div class="card-header">Thông tin yêu cầu</div>
+    <div class="card-body">
+        <dl class="row os-admin-dl mb-0">
+            <dt class="col-sm-3">Nhận hàng lúc</dt>
+            <dd class="col-sm-9" th:text="${#temporals.format(orderReturn.receivedAt, 'dd/MM/yyyy HH:mm')} + ' (thời điểm phần giao hoàn tất muộn nhất)'"></dd>
+            <dt class="col-sm-3">Gửi yêu cầu lúc</dt>
+            <dd class="col-sm-9" th:text="${#temporals.format(orderReturn.requestedAt, 'dd/MM/yyyy HH:mm')}"></dd>
+            <dt class="col-sm-3">Tiền hàng hoàn</dt>
+            <dd class="col-sm-9"><strong><span th:replace="~{fragments/components :: price(${orderReturn.refundAmount})}"></span></strong>
+                <span class="text-secondary" th:text="${orderReturn.reasonCode.label}"></span></dd>
+            <dt class="col-sm-3" th:if="${orderReturn.refundBankName != null}">Ngân hàng nhận hoàn</dt>
+            <dd class="col-sm-9" id="refund-bank" th:if="${orderReturn.refundBankName != null}">
+                <span th:text="${orderReturn.refundBankName}"></span> ·
+                <span class="font-monospace" th:text="${orderReturn.refundAccountNumber}"></span> ·
+                <span th:text="${orderReturn.refundAccountHolder}"></span></dd>
+            <dt class="col-sm-3">Lý do của khách</dt>
+            <dd class="col-sm-9" style="white-space: pre-line" th:text="${orderReturn.reason}"></dd>
+            <dt class="col-sm-3" th:if="${orderReturn.reviewedAt != null}">Quyết định</dt>
+            <dd class="col-sm-9" th:if="${orderReturn.reviewedAt != null}"
+                th:text="${orderReturn.reviewerName} + ' · ' + ${#temporals.format(orderReturn.reviewedAt, 'dd/MM/yyyy HH:mm')}"></dd>
+            <dt class="col-sm-3" th:if="${orderReturn.reviewNote != null}">Lý do từ chối</dt>
+            <dd class="col-sm-9" th:if="${orderReturn.reviewNote != null}" th:text="${orderReturn.reviewNote}"></dd>
+            <dt class="col-sm-3" th:if="${orderReturn.completedAt != null}">Hoàn tất lúc</dt>
+            <dd class="col-sm-9" th:if="${orderReturn.completedAt != null}" th:text="${#temporals.format(orderReturn.completedAt, 'dd/MM/yyyy HH:mm')}"></dd>
+        </dl>
     </div>
-    <span th:replace="~{fragments/returns :: status(${orderReturn.status})}"></span>
-</div>
+</section>
 
-<section class="card shadow-sm mb-3"><div class="card-body">
-    <dl class="row small mb-0">
-        <dt class="col-sm-3">Nhận hàng lúc</dt>
-        <dd class="col-sm-9" th:text="${#temporals.format(orderReturn.receivedAt, 'dd/MM/yyyy HH:mm')} + ' (thời điểm phần giao hoàn tất muộn nhất)'"></dd>
-        <dt class="col-sm-3">Gửi yêu cầu lúc</dt>
-        <dd class="col-sm-9" th:text="${#temporals.format(orderReturn.requestedAt, 'dd/MM/yyyy HH:mm')}"></dd>
-        <dt class="col-sm-3">Tiền hàng hoàn</dt>
-        <dd class="col-sm-9"><strong><span th:replace="~{fragments/components :: price(${orderReturn.refundAmount})}"></span></strong>
-            <span class="text-secondary" th:text="${orderReturn.reasonCode.label}"></span></dd>
-        <dt class="col-sm-3" th:if="${orderReturn.refundBankName != null}">Ngân hàng nhận hoàn</dt>
-        <dd class="col-sm-9" id="refund-bank" th:if="${orderReturn.refundBankName != null}">
-            <span th:text="${orderReturn.refundBankName}"></span> ·
-            <span class="font-monospace" th:text="${orderReturn.refundAccountNumber}"></span> ·
-            <span th:text="${orderReturn.refundAccountHolder}"></span></dd>
-        <dt class="col-sm-3">Lý do của khách</dt>
-        <dd class="col-sm-9" style="white-space: pre-line" th:text="${orderReturn.reason}"></dd>
-        <dt class="col-sm-3" th:if="${orderReturn.reviewedAt != null}">Quyết định</dt>
-        <dd class="col-sm-9" th:if="${orderReturn.reviewedAt != null}"
-            th:text="${orderReturn.reviewerName} + ' · ' + ${#temporals.format(orderReturn.reviewedAt, 'dd/MM/yyyy HH:mm')}"></dd>
-        <dt class="col-sm-3" th:if="${orderReturn.reviewNote != null}">Lý do từ chối</dt>
-        <dd class="col-sm-9" th:if="${orderReturn.reviewNote != null}" th:text="${orderReturn.reviewNote}"></dd>
-        <dt class="col-sm-3" th:if="${orderReturn.completedAt != null}">Hoàn tất lúc</dt>
-        <dd class="col-sm-9" th:if="${orderReturn.completedAt != null}" th:text="${#temporals.format(orderReturn.completedAt, 'dd/MM/yyyy HH:mm')}"></dd>
-    </dl>
-</div></section>
+<section class="card shadow-sm mb-4">
+    <div class="card-header">Hình ảnh khách gửi</div>
+    <div class="card-body">
+        <p class="text-secondary mb-0" th:if="${orderReturn.imageUrls.isEmpty()}">Không có hình ảnh.</p>
+        <div th:replace="~{fragments/returns :: photos(${orderReturn.imageUrls})}"></div>
+    </div>
+</section>
 
-<h2 class="h5">Hình ảnh khách gửi</h2>
-<p class="text-secondary" th:if="${orderReturn.imageUrls.isEmpty()}">Không có hình ảnh.</p>
-<div class="mb-4" th:replace="~{fragments/returns :: photos(${orderReturn.imageUrls})}"></div>
+<section class="card shadow-sm mb-4">
+    <div class="card-header">Sản phẩm trả lại</div>
+    <div class="card-body p-0">
+        <div th:replace="~{fragments/returns :: lines(${orderReturn}, true)}"></div>
+    </div>
+</section>
 
-<h2 class="h5">Sản phẩm trả lại</h2>
-<div th:replace="~{fragments/returns :: lines(${orderReturn}, true)}"></div>
+<section class="card shadow-sm mb-4" th:if="${orderReturn.status.name() == 'INSPECTED'}">
+    <div class="card-header">Xác nhận hoàn tiền chuyển khoản</div>
+    <div class="card-body">
+        <form method="post" th:action="@{/admin/returns/{id}/confirm(id=${orderReturn.returnId})}">
+            <label class="form-label" for="evidenceReference">Mã giao dịch ngân hàng sau khi đã chuyển tiền cho khách</label>
+            <input class="form-control mb-3" id="evidenceReference" name="evidenceReference" required minlength="4" maxlength="100"
+                   placeholder="Nhập mã giao dịch ngân hàng">
+            <button class="btn btn-primary" type="submit">Xác nhận đã hoàn tiền</button>
+        </form>
+    </div>
+</section>
 
-<form class="card card-body mt-4" method="post" th:if="${orderReturn.status.name() == 'INSPECTED'}"
-      th:action="@{/admin/returns/{id}/confirm(id=${orderReturn.returnId})}">
-    <label class="form-label" for="evidenceReference">Mã giao dịch ngân hàng sau khi đã chuyển tiền cho khách</label>
-    <input class="form-control mb-2" id="evidenceReference" name="evidenceReference" required minlength="4" maxlength="100">
-    <button class="btn btn-success" type="submit">Xác nhận đã hoàn tiền</button>
-</form>
-
-<section class="card border-primary shadow-sm mt-4" id="return-decision" th:if="${orderReturn.status.name() == 'REQUESTED'}">
-    <div class="card-header bg-white fw-semibold">Quyết định của quản trị viên</div>
+<section class="card border-primary shadow-sm mb-4" id="return-decision" th:if="${orderReturn.status.name() == 'REQUESTED'}">
+    <div class="card-header">Quyết định của quản trị viên</div>
     <div class="card-body">
         <p class="small text-secondary">Duyệt để khách gửi hàng về kho. Chỉ hoàn tiền sau khi kiểm hàng. Từ chối cần nêu lý do.</p>
         <div class="d-flex flex-wrap gap-3 align-items-start">
             <form method="post" th:action="@{/admin/returns/{id}/approve(id=${orderReturn.returnId})}">
-                <button class="btn btn-success" type="submit" id="return-approve">Duyệt trả hàng</button>
+                <button class="btn btn-primary" type="submit" id="return-approve">Duyệt trả hàng</button>
             </form>
             <form method="post" class="flex-grow-1" th:action="@{/admin/returns/{id}/reject(id=${orderReturn.returnId})}">
                 <label class="form-label small" for="return-reject-note">Lý do từ chối</label>

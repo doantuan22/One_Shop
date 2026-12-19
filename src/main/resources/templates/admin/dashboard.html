@@ -21,28 +21,31 @@
     <form th:replace="~{admin/fragments :: storeFilter('/admin')}"></form></div></section>
 
 <section class="card mb-3" id="store-overview">
-    <div class="card-header fw-semibold">Chi nhánh</div>
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>Kho tổng &amp; chi nhánh</span>
+        <span class="small fw-normal text-secondary">Giao tận nơi xử lý từ kho tổng; nhận tại cửa hàng xử lý tại chi nhánh</span>
+    </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle os-table mb-0">
             <thead><tr>
-                <th scope="col">Chi nhánh</th><th scope="col">Trạng thái</th>
-                <th scope="col" class="text-end">Số đơn</th><th scope="col" class="text-end">Cần Admin xử lý</th>
-                <th scope="col" class="text-end">Hoàn tất</th><th scope="col" class="text-end">Đã hủy</th>
-                <th scope="col" class="text-end">SKU sắp hết</th><th scope="col" class="text-end">SKU hết hàng</th>
-                <th scope="col" class="text-end">Nhân viên</th><th scope="col" class="text-end text-nowrap">Thao tác</th>
+                <th scope="col" class="os-col-code">Cơ sở</th><th scope="col">Trạng thái</th>
+                <th scope="col" class="os-col-num">Số đơn</th><th scope="col" class="os-col-num">Cần Admin xử lý</th>
+                <th scope="col" class="os-col-num">Hoàn tất</th><th scope="col" class="os-col-num">Đã hủy</th>
+                <th scope="col" class="os-col-num">SKU sắp hết</th><th scope="col" class="os-col-num">SKU hết hàng</th>
+                <th scope="col" class="os-col-num">Nhân viên</th><th scope="col" class="os-col-actions text-end text-nowrap">Thao tác</th>
             </tr></thead>
             <tbody>
             <tr th:each="row : ${overview}" th:attr="data-overview-store-id=${row.store.id}">
-                <th scope="row" class="fw-semibold" th:text="${row.store.name}"></th>
+                <th scope="row" class="os-col-code fw-semibold" th:text="${row.store.name}"></th>
                 <td><span th:replace="~{fragments/components :: statusBadge(${row.store.status})}"></span></td>
-                <td class="text-end" th:text="${row.totalOrders}"></td>
-                <td class="text-end" th:text="${row.attentionOrders}"></td>
-                <td class="text-end" th:text="${row.completedOrders}"></td>
-                <td class="text-end" th:text="${row.cancelledOrders}"></td>
-                <td class="text-end" data-metric="low-stock" th:text="${row.lowStockRows}"></td>
-                <td class="text-end" data-metric="out-of-stock" th:text="${row.outOfStockRows}"></td>
-                <td class="text-end" data-metric="assigned-staff" th:text="${row.assignedStaff}"></td>
-                <td class="text-end">
+                <td class="os-col-num" th:text="${row.totalOrders}"></td>
+                <td class="os-col-num" th:text="${row.attentionOrders}"></td>
+                <td class="os-col-num" th:text="${row.completedOrders}"></td>
+                <td class="os-col-num" th:text="${row.cancelledOrders}"></td>
+                <td class="os-col-num" data-metric="low-stock" th:text="${row.lowStockRows}"></td>
+                <td class="os-col-num" data-metric="out-of-stock" th:text="${row.outOfStockRows}"></td>
+                <td class="os-col-num" data-metric="assigned-staff" th:text="${row.assignedStaff}"></td>
+                <td class="os-col-actions text-end">
                     <div class="os-row-actions">
                         <a class="btn btn-outline-primary btn-sm" th:href="@{/admin/orders(storeId=${row.store.id})}">Đơn hàng</a>
                         <div class="dropdown">
@@ -58,7 +61,14 @@
                     </div>
                 </td>
             </tr>
-            <tr th:if="${#lists.isEmpty(overview)}"><td colspan="10" class="text-center text-secondary py-4">Chưa có chi nhánh.</td></tr>
+            <tr th:if="${#lists.isEmpty(overview)}">
+                <td colspan="10" class="text-center py-4">
+                    <div class="os-empty-state--inline">
+                        <span class="os-empty-state__title">Chưa có chi nhánh</span>
+                        <span class="os-empty-state__desc">Thêm kho tổng hoặc chi nhánh trong mục Chi nhánh để theo dõi vận hành.</span>
+                    </div>
+                </td>
+            </tr>
             </tbody>
         </table>
     </div>

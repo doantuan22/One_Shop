@@ -95,8 +95,8 @@
                 <td class="os-col-num"><span th:replace="~{fragments/components :: price(${row.price})}"></span></td>
                 <td class="os-col-num" data-field="exact-quantity" th:text="${row.quantity}">40</td>
                 <td>
-                    <span class="badge os-soft-danger" th:if="${row.quantity == 0}">Hết hàng</span>
-                    <span class="badge os-soft-warning"
+                    <span class="badge os-soft os-soft-danger" th:if="${row.quantity == 0}">Hết hàng</span>
+                    <span class="badge os-soft os-soft-warning"
                           th:unless="${row.quantity == 0}"
                           th:if="${row.quantity <= summary.lowThreshold}">Sắp hết</span>
                     <span class="status-text status-text--success"
@@ -108,8 +108,11 @@
                 </td>
             </tr>
             <tr th:if="${storeProducts.isEmpty()}">
-                <td colspan="7" class="text-center text-secondary py-5">
-                    Không có dòng tồn kho nào khớp bộ lọc. Hãy xóa lọc hoặc chọn chi nhánh khác.
+                <td colspan="7" class="text-center py-5">
+                    <div class="os-empty-state--inline">
+                        <span class="os-empty-state__title">Không có dòng tồn kho nào khớp bộ lọc</span>
+                        <span class="os-empty-state__desc">Hãy xóa lọc hoặc chọn chi nhánh / kho khác.</span>
+                    </div>
                 </td>
             </tr>
             </tbody>

@@ -108,8 +108,8 @@
         <td class="os-col-thumb">
             <img th:if="${category.imageUrl != null and !#strings.trim(category.imageUrl).isEmpty()}"
                  th:src="${category.imageUrl}" th:alt="${category.name}" class="os-thumb">
-            <div th:unless="${category.imageUrl != null and !#strings.trim(category.imageUrl).isEmpty()}"
-                 class="rounded border d-inline-flex align-items-center justify-content-center bg-light text-secondary small os-thumb-ph">&mdash;</div>
+            <span th:unless="${category.imageUrl != null and !#strings.trim(category.imageUrl).isEmpty()}"
+                  class="os-thumb-ph">Trống</span>
         </td>
         <td class="os-col-name fw-semibold" th:text="${category.name}">Chăm sóc da</td>
         <td class="os-col-desc text-secondary">

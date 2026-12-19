@@ -3,12 +3,13 @@
 <nav class="os-breadcrumb-pill" aria-label="Vị trí trang"><a th:href="@{/admin/users}">Người dùng</a><span class="os-breadcrumb-sep" aria-hidden="true">/</span><strong th:text="${current == null} ? 'Thêm mới' : 'Chỉnh sửa'">Thêm mới</strong></nav>
 <div th:replace="~{fragments/components :: pageHeader(${current == null} ? 'Tạo tài khoản' : 'Cập nhật người dùng', 'Quản lý tài khoản, vai trò và trạng thái hoạt động.')}"></div>
 <section class="card shadow-sm">
+    <div class="card-header">Thông tin tài khoản</div>
     <div class="card-body">
         <form th:object="${form}" method="post" th:action="${current == null} ? @{/admin/users} : @{/admin/users/{id}(id=${current.id})}">
             <div class="alert alert-danger" th:if="${#fields.hasAnyErrors()}"><ul class="mb-0"><li th:each="e : ${#fields.allErrors()}" th:text="${e}"></li></ul></div>
             <div class="row g-3">
                 <div class="col-12 col-md-6">
-                    <label for="email" class="form-label">Email</label>
+                    <label for="email" class="form-label">Email <span class="text-danger">*</span></label>
                     <input id="email" type="email" class="form-control" th:field="*{email}" th:readonly="${current != null}" maxlength="255" required>
                 </div>
                 <div class="col-12 col-md-6">
@@ -17,7 +18,7 @@
                     <div class="form-text">Không bắt buộc. 4-30 ký tự: chữ, số, dấu _ và dấu chấm (không chứa @). Dùng để đăng nhập thay email.</div>
                 </div>
                 <div class="col-12 col-md-6">
-                    <label for="fullName" class="form-label">Họ tên</label>
+                    <label for="fullName" class="form-label">Họ tên <span class="text-danger">*</span></label>
                     <input id="fullName" class="form-control" th:field="*{fullName}" maxlength="150" required>
                 </div>
                 <div class="col-12 col-md-6">
@@ -38,11 +39,11 @@
                     </select>
                 </div>
                 <div class="col-12 col-md-6" th:if="${current == null}">
-                    <label for="password" class="form-label">Mật khẩu ban đầu</label>
+                    <label for="password" class="form-label">Mật khẩu ban đầu <span class="text-danger">*</span></label>
                     <input id="password" name="password" type="password" class="form-control" minlength="8" maxlength="72" autocomplete="new-password" required>
                 </div>
                 <div class="col-12">
-                    <p class="small text-secondary mb-0">Đổi Staff sang vai trò khác sẽ tắt các phân công hiện có. Email giữ nguyên sau khi tạo tài khoản.</p>
+                    <p class="small text-secondary mb-0">Đổi nhân sự kho/cửa hàng sang vai trò khác sẽ tắt các phân công cơ sở hiện có. Email giữ nguyên sau khi tạo tài khoản.</p>
                 </div>
             </div>
             <div class="d-flex gap-2 mt-4">
