@@ -10,10 +10,10 @@
     <div>
         <h1 class="h3 mb-1">Điều chuyển kho và bổ sung hàng</h1>
         <p class="text-secondary mb-0" th:if="${warehouseArea}">
-            Điều chuyển tồn kho giữa Kho tổng và các Chi nhánh bán lẻ, kèm cảnh báo tồn dưới ngưỡng Min.
+            Điều chuyển hàng giữa kho tổng và chi nhánh. Kiểm tra các SKU có tồn kho bằng hoặc thấp hơn mức tối thiểu.
         </p>
         <p class="text-secondary mb-0" th:unless="${warehouseArea}">
-            Yêu cầu nhập hàng từ Kho tổng hoặc hoàn hàng về Kho tổng, nhận hàng điều chuyển và theo dõi ngưỡng tồn Min/Max.
+            Yêu cầu nhập hàng từ kho tổng, chuyển hàng về kho hoặc xác nhận đã nhận hàng điều chuyển.
         </p>
     </div>
 </div>
@@ -26,13 +26,13 @@
 <section class="card shadow-sm mb-4" th:if="${isManager}" id="replenishment-alert-panel">
     <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
         <div>
-            <h2 class="h5 mb-0">Cảnh báo bổ sung tồn kho (Tối thiểu / Tối đa)</h2>
+            <h2 class="h5 mb-0">Cảnh báo bổ sung hàng</h2>
             <p class="small text-secondary mb-0">Các SKU đang kinh doanh có tồn thực tế nhỏ hơn hoặc bằng ngưỡng Min tại đơn vị phụ trách.</p>
         </div>
         <span class="badge os-soft os-soft-warning" th:text="${alerts.size()} + ' SKU cần chú ý'">0 SKU</span>
     </div>
     <div class="table-responsive" tabindex="0">
-        <table class="table table-hover align-middle os-table mb-0">
+        <table aria-label="Cảnh báo bổ sung hàng" class="table table-hover align-middle os-table mb-0">
             <thead class="table-light">
             <tr>
                 <th scope="col">SKU / Sản phẩm</th>
@@ -83,13 +83,13 @@
 <section class="card shadow-sm mb-4" th:if="${isWarehouseManager}" id="branch-replenishment-panel">
     <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
         <div>
-            <h2 class="h6 mb-0">Chi nhánh bán lẻ đang thiếu hàng cần Kho tổng bổ sung</h2>
+            <h2 class="h6 mb-0">Chi nhánh cần bổ sung hàng</h2>
             <p class="small text-secondary mb-0">Tổng hợp từ ngưỡng Min/Max của các chi nhánh bán lẻ đang hoạt động.</p>
         </div>
         <span class="badge os-soft os-soft-coral" th:text="${branchAlerts.size()} + ' dòng cảnh báo'">0 dòng</span>
     </div>
     <div class="table-responsive" tabindex="0">
-        <table class="table table-hover align-middle os-table mb-0">
+        <table aria-label="Chi nhánh cần bổ sung hàng" class="table table-hover align-middle os-table mb-0">
             <thead class="table-light">
             <tr>
                 <th scope="col">Chi nhánh</th>
@@ -210,7 +210,7 @@
     <div class="col-12 col-lg-5">
         <section class="card shadow-sm h-100">
             <div class="card-header bg-white py-3">
-                <h2 class="h6 mb-0">Thiết lập ngưỡng Tối thiểu / Tối đa tồn kho</h2>
+                <h2 class="h6 mb-0">Thiết lập ngưỡng tồn kho</h2>
             </div>
             <div class="card-body">
                 <form th:action="@{${transferBase + '/thresholds'}}" method="post" id="threshold-form">
@@ -269,7 +269,7 @@
         </form>
     </div>
     <div class="table-responsive" tabindex="0">
-        <table class="table table-hover align-middle os-table mb-0">
+        <table aria-label="Phiếu điều chuyển" class="table table-hover align-middle os-table mb-0">
             <thead class="table-light">
             <tr>
                 <th scope="col" class="os-col-code">Mã phiếu</th>
@@ -289,7 +289,7 @@
                 </td>
                 <td>
                     <span class="badge os-soft os-soft-neutral" th:if="${t.status.name() == 'DRAFT' and !t.approved}">Nháp (chờ duyệt)</span>
-                    <span class="badge os-soft os-soft-info" th:if="${t.status.name() == 'DRAFT' and t.approved}">Đã duyệt (chờ xuất)</span>
+                    <span class="badge os-soft os-soft-info" th:if="${t.status.name() == 'DRAFT' and t.approved}">Đã duyệt (chờ xuất kho)</span>
                     <span class="badge os-soft os-soft-warning" th:if="${t.status.name() == 'IN_TRANSIT'}">Đang vận chuyển</span>
                     <span class="badge os-soft os-soft-success" th:if="${t.status.name() == 'RECEIVED'}">Đã nhận hàng</span>
                     <span class="badge os-soft os-soft-danger" th:if="${t.status.name() == 'CANCELLED'}">Đã hủy</span>
@@ -366,7 +366,9 @@
         setSelectValueSafely(form.toStoreId, to, null);
         setSelectValueSafely(form.productId, prod, prodLabel);
         if (qty && form.quantity) form.quantity.value = qty;
-        form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        form.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'center' });
+        form.quantity.focus({ preventScroll: true });
     }
 </script>
 </div>

@@ -46,12 +46,12 @@
                             <circle cx="12" cy="7" r="4"/>
                         </svg>
                     </span>
-                    <span sec:authentication="name">staff</span>
+                    <span class="text-truncate" sec:authentication="name">staff</span>
                 </button>
 
                 <ul class="dropdown-menu dropdown-menu-end admin-dropdown-menu" aria-labelledby="staffUserDropdown">
                     <li class="admin-dropdown-header">
-                        <div class="text-secondary small" style="font-size: 0.72rem;"><span sec:authorize="hasAnyRole('STORE_MANAGER','WAREHOUSE_MANAGER')">Quản lý</span>
+                        <div class="text-secondary small"><span sec:authorize="hasAnyRole('STORE_MANAGER','WAREHOUSE_MANAGER')">Quản lý</span>
                             <span sec:authorize="hasAnyRole('STORE_STAFF','WAREHOUSE_STAFF')">Nhân viên</span>
                             <span th:text="${base == '/warehouse'} ? 'kho tổng' : 'cửa hàng'"></span></div>
                         <div class="fw-bold text-dark text-truncate" sec:authentication="name">staff</div>
@@ -101,13 +101,13 @@
             <nav aria-label="Điều hướng kho tổng" th:if="${base == '/warehouse'}">
                 <ul class="nav nav-pills flex-column gap-1">
                     <li th:replace="~{fragments/components :: navItem(${base}, 'Tổng quan kho', ${currentPath == base + '/dashboard' or currentPath == base + '/'} ? ${base} : ${currentPath}, true)}"></li>
-                    <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments'}, 'Đơn giao hàng', ${currentPath != null and #strings.startsWith(currentPath, base + '/fulfillments/delivery')} ? null : ${currentPath}, true)}"></li>
+                    <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments'}, 'Đơn giao từ kho', ${currentPath != null and #strings.startsWith(currentPath, base + '/fulfillments/delivery')} ? null : ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/fulfillments/delivery'}, 'Giao tận nơi', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/sla'}, 'Giám sát SLA', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/stock'}, 'Tồn kho tổng', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/transfers'}, 'Điều chuyển kho', ${currentPath}, true)}"></li>
                     <li th:replace="~{fragments/components :: navItem(${base + '/inventory-history'}, 'Nhật ký biến động tồn', ${currentPath}, true)}"></li>
-                    <li th:replace="~{fragments/components :: navItem(${base + '/returns'}, 'Hàng khách trả', ${currentPath}, true)}"></li>
+                    <li th:replace="~{fragments/components :: navItem(${base + '/returns'}, 'Hàng khách trả (RMA)', ${currentPath}, true)}"></li>
                     <th:block sec:authorize="hasRole('WAREHOUSE_MANAGER')">
                         <li th:replace="~{fragments/components :: navItem(${base + '/cancel-requests'}, 'Yêu cầu hủy đơn', ${currentPath}, true)}"></li>
                     </th:block>

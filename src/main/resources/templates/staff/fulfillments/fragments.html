@@ -19,7 +19,7 @@
 </span>
 
 <div th:fragment="table(rows)" class="table-responsive" tabindex="0">
-    <table class="table table-hover os-table align-middle mb-0" aria-label="Đơn tại các điểm xuất được phân công">
+    <table class="table table-hover os-table align-middle mb-0" aria-label="Phần giao tại các điểm xuất được phân công">
         <thead>
         <tr>
             <th scope="col" class="os-col-code">Phần giao</th><th scope="col">Đơn</th><th scope="col" class="os-fulfillment-extra-column">Điểm xuất</th>
@@ -27,7 +27,7 @@
             <th scope="col">Thanh toán</th><th scope="col">Trạng thái phần giao</th>
             <th scope="col" class="os-fulfillment-extra-column">Trạng thái đơn</th>
             <th scope="col" class="text-end os-fulfillment-extra-column">Sản phẩm</th>
-            <th scope="col" class="os-fulfillment-extra-column">Phân công lúc</th><th scope="col" class="text-nowrap os-col-actions">Việc tiếp theo</th>
+            <th scope="col" class="os-fulfillment-extra-column">Phân công lúc</th><th scope="col" class="os-col-actions">Việc tiếp theo</th>
         </tr>
         </thead>
         <tbody id="fulfillments-body">
@@ -54,7 +54,7 @@
             <td class="os-fulfillment-extra-column"><span th:replace="~{staff/delivery/fragments :: state(${row.orderStatus})}"></span></td>
             <td class="text-end os-fulfillment-extra-column os-col-num" th:text="${row.totalQuantity} + ' (' + ${row.itemCount} + ' dòng)'">2 (1 dòng)</td>
             <td class="os-fulfillment-extra-column" th:text="${#temporals.format(row.assignedAt, 'dd/MM/yyyy HH:mm')}">01/10/2026 09:00</td>
-            <td class="text-nowrap os-col-actions">
+            <td class="os-col-actions">
                 <span th:if="${row.blockedReason != null}" class="small text-warning-emphasis os-blocked"
                       th:text="${row.blockedReason}">Đơn hàng đang chờ thanh toán</span>
                 <a th:if="${row.blockedReason == null and row.nextAction != null}" class="btn btn-primary btn-sm text-nowrap os-next-action"
@@ -63,8 +63,8 @@
             </td>
         </tr>
         <tr th:if="${rows.isEmpty()}"><td colspan="11" class="text-center text-secondary py-4">
-            <strong>Không có đơn phù hợp.</strong>
-            <div class="mt-1">Thử xóa bộ lọc hoặc kiểm tra lại khi có đơn mới.</div>
+            <strong>Không có phần giao phù hợp.</strong>
+            <div class="mt-1">Kiểm tra bộ lọc hoặc quay lại khi có đơn mới.</div>
         </td></tr>
         </tbody>
     </table>
