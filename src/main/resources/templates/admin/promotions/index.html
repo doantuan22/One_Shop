@@ -44,14 +44,34 @@
     </div>
 </form>
 
-<div class="alert alert-secondary" th:if="${promotions.empty}">Chưa có mã khuyến mãi nào.</div>
+<div class="os-empty-state" th:if="${promotions.empty}">
+    <div class="os-empty-state__icon" aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></svg>
+    </div>
+    <p class="os-empty-state__title">Chưa có mã khuyến mãi nào</p>
+    <p class="os-empty-state__desc">Tạo mã mới hoặc xóa bộ lọc để xem toàn bộ danh sách khuyến mãi.</p>
+    <div class="os-empty-state__actions">
+        <a class="btn btn-primary btn-sm" th:href="@{/admin/promotions/new}">Thêm mã khuyến mãi</a>
+        <a class="btn btn-outline-secondary btn-sm" th:href="@{/admin/promotions}">Xóa lọc</a>
+    </div>
+</div>
 <div class="card shadow-sm" th:unless="${promotions.empty}">
     <div class="table-responsive">
-        <table class="table align-middle os-table mb-0" id="promotions-table">
-            <thead><tr><th>Mã</th><th>Giảm</th><th>Điều kiện</th><th class="text-end">Lượt dùng</th><th>Thời gian</th><th>Trạng thái</th><th></th></tr></thead>
+        <table class="table table-hover align-middle os-table mb-0" id="promotions-table">
+            <thead class="table-light">
+            <tr>
+                <th scope="col" class="os-col-code">Mã</th>
+                <th scope="col">Giảm</th>
+                <th scope="col">Điều kiện</th>
+                <th scope="col" class="os-col-num">Lượt dùng</th>
+                <th scope="col">Thời gian</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col" class="os-col-actions text-end">Thao tác</th>
+            </tr>
+            </thead>
             <tbody>
             <tr th:each="p : ${promotions.content}" th:attr="data-promotion-code=${p.code}">
-                <td><div class="fw-semibold font-monospace" th:text="${p.code}">WELCOME10</div><div class="small text-secondary" th:text="${p.name}">Tên</div></td>
+                <td class="os-col-code"><div class="fw-semibold font-monospace" th:text="${p.code}">WELCOME10</div><div class="small text-secondary" th:text="${p.name}">Tên</div></td>
                 <td>
                     <span th:if="${p.discountType.name() == 'PERCENT'}" th:text="${#numbers.formatDecimal(p.discountValue, 1, 0)} + '%'">10%</span>
                     <span th:if="${p.discountType.name() == 'FIXED'}"><span th:replace="~{fragments/components :: price(${p.discountValue})}"></span></span>
@@ -61,7 +81,7 @@
                     <div>Tiền hàng từ <span th:replace="~{fragments/components :: price(${p.minOrderAmount})}"></span></div>
                     <div class="text-secondary" th:text="'Mỗi khách tối đa ' + ${p.perUserLimit} + ' lần'">Mỗi khách</div>
                 </td>
-                <td class="text-end"><span th:text="${p.usedCount} + ' / ' + ${p.usageLimit}">0 / 100</span>
+                <td class="os-col-num"><span th:text="${p.usedCount} + ' / ' + ${p.usageLimit}">0 / 100</span>
                     <div class="small text-secondary" th:text="'còn ' + ${p.remaining()}">còn 100</div></td>
                 <td class="small">
                     <div th:text="${p.startAt != null} ? 'Từ ' + ${#temporals.format(p.startAt, 'dd/MM/yyyy HH:mm')} : 'Từ khi tạo'">Từ</div>
@@ -70,23 +90,34 @@
                 <td><span class="badge os-soft" th:attr="data-state=${p.state}"
                           th:classappend="${p.state == 'ACTIVE'} ? 'os-soft-success' : (${p.state == 'SCHEDULED'} ? 'os-soft-info' : (${p.state == 'INACTIVE' or p.state == 'EXPIRED'} ? 'os-soft-neutral' : 'os-soft-warning'))"
                           th:text="${p.state == 'ACTIVE'} ? 'Đang áp dụng' : (${p.state == 'SCHEDULED'} ? 'Chưa bắt đầu' : (${p.state == 'EXPIRED'} ? 'Hết hạn' : (${p.state == 'EXHAUSTED'} ? 'Hết lượt' : 'Ngừng áp dụng')))">Trạng thái</span></td>
-                <td class="text-end text-nowrap">
-                    <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/promotions/{id}/edit(id=${p.id})}">Sửa</a>
-                    <form class="d-inline" method="post" th:action="@{/admin/promotions/{id}/delete(id=${p.id})}"
-                          onsubmit="return confirm('Xóa mã khuyến mãi này?');">
-                        <button class="btn btn-sm btn-outline-danger" type="submit" th:disabled="${p.usedCount > 0}"
-                                th:title="${p.usedCount > 0} ? 'Mã đã được sử dụng, hãy chuyển sang Ngừng áp dụng' : null">Xóa</button>
-                    </form>
+                <td class="os-col-actions text-end text-nowrap">
+                    <div class="table-actions">
+                        <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/promotions/{id}/edit(id=${p.id})}">Sửa</a>
+                        <form class="d-inline" method="post" th:action="@{/admin/promotions/{id}/delete(id=${p.id})}"
+                              onsubmit="return confirm('Xóa mã khuyến mãi này?');">
+                            <button class="btn btn-sm btn-outline-danger" type="submit" th:disabled="${p.usedCount > 0}"
+                                    th:title="${p.usedCount > 0} ? 'Mã đã được sử dụng, hãy chuyển sang Ngừng áp dụng' : null">Xóa</button>
+                        </form>
+                    </div>
                 </td>
             </tr>
             </tbody>
         </table>
     </div>
 </div>
-<nav aria-label="Phân trang khuyến mãi" class="d-flex align-items-center gap-3 mt-3" th:if="${promotions.totalPages > 1}">
-    <a class="btn btn-outline-secondary" th:if="${promotions.hasPrevious()}" th:href="@{/admin/promotions(status=${status}, q=${q}, page=${promotions.number - 1})}">Trang trước</a>
-    <span th:text="'Trang ' + ${promotions.number + 1} + ' / ' + ${promotions.totalPages}"></span>
-    <a class="btn btn-outline-secondary" th:if="${promotions.hasNext()}" th:href="@{/admin/promotions(status=${status}, q=${q}, page=${promotions.number + 1})}">Trang sau</a>
+<nav class="os-pagination os-pagination--standalone mt-3" aria-label="Phân trang khuyến mãi" th:if="${promotions.totalPages > 1}">
+    <span class="os-page-info">
+        Trang <strong th:text="${promotions.number + 1}">1</strong> / <strong th:text="${promotions.totalPages}">1</strong>
+        · <span th:text="${promotions.totalElements}">0</span> mã khuyến mãi
+    </span>
+    <ul class="pagination mb-0">
+        <li class="page-item" th:classappend="${promotions.first} ? 'disabled'">
+            <a class="page-link" th:href="@{/admin/promotions(status=${status}, q=${q}, page=${promotions.number - 1})}">Trước</a>
+        </li>
+        <li class="page-item" th:classappend="${promotions.last} ? 'disabled'">
+            <a class="page-link" th:href="@{/admin/promotions(status=${status}, q=${q}, page=${promotions.number + 1})}">Sau</a>
+        </li>
+    </ul>
 </nav>
 </body>
 </html>

@@ -19,10 +19,10 @@
                     <option th:each="g : ${groups}" th:value="${g.name()}" th:selected="${g == report.groupBy}" th:text="${g.label()}"></option>
                 </select>
             </div>
-        </div>
-        <div class="d-flex gap-2 mt-3">
-            <button type="submit" class="btn btn-primary btn-sm">Xem báo cáo</button>
-            <a class="btn btn-outline-secondary btn-sm" th:href="@{/admin/revenue}">Đặt lại</a>
+            <div class="os-filter-field d-flex align-items-end gap-2 pb-1">
+                <button type="submit" class="btn btn-primary btn-sm flex-shrink-0">Xem báo cáo</button>
+                <a class="btn btn-outline-secondary btn-sm flex-shrink-0" th:href="@{/admin/revenue}">Đặt lại</a>
+            </div>
         </div>
     </div>
 </form>
@@ -39,18 +39,25 @@
         <table class="table table-hover align-middle os-table mb-0">
             <thead><tr>
                 <th scope="col" th:text="${report.groupBy.label()}">Nhóm</th>
-                <th scope="col" class="text-end">Số đơn</th>
-                <th scope="col" class="text-end">Doanh thu</th>
-                <th scope="col" class="text-end">Tỷ trọng</th>
+                <th scope="col" class="os-col-num">Số đơn</th>
+                <th scope="col" class="os-col-num">Doanh thu</th>
+                <th scope="col" class="os-col-num">Tỷ trọng</th>
             </tr></thead>
             <tbody>
             <tr th:each="r : ${report.rows}">
                 <th scope="row" class="fw-semibold" th:text="${r.label}"></th>
-                <td class="text-end" th:text="${r.orders}"></td>
-                <td class="text-end" th:text="${#numbers.formatDecimal(r.revenue, 1, 'POINT', 0, 'COMMA')} + ' ₫'"></td>
-                <td class="text-end" th:text="${#numbers.formatDecimal(r.share, 1, 'POINT', 1, 'COMMA')} + '%'"></td>
+                <td class="os-col-num" th:text="${r.orders}"></td>
+                <td class="os-col-num" th:text="${#numbers.formatDecimal(r.revenue, 1, 'POINT', 0, 'COMMA')} + ' ₫'"></td>
+                <td class="os-col-num" th:text="${#numbers.formatDecimal(r.share, 1, 'POINT', 1, 'COMMA')} + '%'"></td>
             </tr>
-            <tr th:if="${#lists.isEmpty(report.rows)}"><td colspan="4" class="text-center text-secondary py-4">Không có đơn nào đã thu tiền trong khoảng này.</td></tr>
+            <tr th:if="${#lists.isEmpty(report.rows)}">
+                <td colspan="4" class="text-center py-5">
+                    <div class="os-empty-state--inline">
+                        <span class="os-empty-state__title">Không có đơn nào đã thu tiền trong khoảng này</span>
+                        <span class="os-empty-state__desc">Hãy chọn khoảng thời gian khác hoặc bấm Đặt lại.</span>
+                    </div>
+                </td>
+            </tr>
             </tbody>
         </table>
     </div>

@@ -1,0 +1,216 @@
+/*
+ * Admin area refinement layer (/admin/**).
+ * Loaded by layouts/admin.html after admin-ui.css and before status-badge.css.
+ * Scoped to .os-app--admin so Staff, Warehouse, Store, CS and Client layouts are untouched.
+ * Uses existing --os-* and --adm-* tokens strictly; never alters the core color palette.
+ */
+
+.os-app--admin {
+    --icon-truck: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2'/><path d='M15 18H9'/><path d='M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14'/><circle cx='17' cy='18' r='2'/><circle cx='7' cy='18' r='2'/></svg>");
+    font-variant-numeric: tabular-nums;
+}
+
+.os-app--admin[data-admin-page^="/admin/shipping-regions"] {
+    --adm-page-icon: var(--icon-truck);
+}
+
+/* ===== 1. Focus-visible accessibility across admin controls ===== */
+.os-app--admin :is(a, button, summary, input, select, textarea, .page-link, .nav-link):focus-visible {
+    outline: 2px solid var(--os-action);
+    outline-offset: 2px;
+}
+
+.os-app--admin .os-appbar :is(a, button):focus-visible {
+    outline-color: #ffffff;
+}
+
+/* ===== 2. Dropdown & navigation polish ===== */
+.os-app--admin .admin-dropdown-kicker {
+    font-size: 0.72rem;
+    color: var(--adm-muted);
+}
+
+.os-app--admin .os-breadcrumb-pill {
+    flex-wrap: wrap;
+}
+
+.os-app--admin .os-breadcrumb-pill a {
+    transition: color 150ms ease;
+}
+
+/* ===== 3. Subtle transitions & hover polish ===== */
+.os-app--admin .os-stat,
+.os-app--admin .os-kpi-chip,
+.os-app--admin .os-sla-stage-card,
+.os-app--admin .os-failed-part,
+.os-app--admin .os-shipping-region-card,
+.os-app--admin .os-table tbody tr > td,
+.os-app--admin .os-return-photos img {
+    transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.os-app--admin .os-stat:hover,
+.os-app--admin .os-kpi-chip:hover,
+.os-app--admin .os-sla-stage-card:hover {
+    border-color: var(--os-border-strong) !important;
+    box-shadow: var(--os-shadow-sm) !important;
+}
+
+.os-app--admin .os-sla-stage-card.os-sla-stage-card--breached {
+    border-color: var(--os-danger-border) !important;
+}
+
+.os-app--admin .os-sla-stage-card.os-sla-stage-card--breached:hover {
+    border-color: var(--os-danger) !important;
+}
+
+.os-app--admin .os-return-photos a {
+    display: inline-block;
+    border-radius: 10px;
+}
+
+.os-app--admin .os-return-photos img {
+    width: 96px;
+    height: 96px;
+    object-fit: cover;
+    border: 1px solid var(--adm-line);
+    border-radius: 10px;
+    background: var(--os-surface-subtle);
+}
+
+.os-app--admin .os-return-photos a:hover img {
+    border-color: var(--adm-coral);
+    box-shadow: var(--os-shadow-sm);
+}
+
+/* ===== 4. Tables, detail definition lists & inline empty states ===== */
+.os-app--admin .os-table-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.75rem;
+    font-size: 0.875rem;
+    color: var(--adm-muted);
+}
+
+.os-app--admin .os-admin-dl {
+    margin-bottom: 0;
+    font-size: 0.9rem;
+}
+
+.os-app--admin .os-admin-dl dt {
+    color: var(--adm-muted);
+    font-weight: 650;
+}
+
+.os-app--admin .os-admin-dl dd {
+    color: var(--adm-ink);
+    overflow-wrap: anywhere;
+}
+
+.os-app--admin .os-failed-part {
+    background: var(--os-surface-subtle);
+    border-color: var(--adm-line) !important;
+    border-radius: 14px !important;
+}
+
+.os-app--admin .os-failed-part:hover {
+    border-color: var(--os-border-strong) !important;
+}
+
+.os-app--admin .os-cod-hash {
+    display: inline-block;
+    max-width: 14.5rem;
+    overflow-wrap: anywhere;
+    font-size: 0.78rem;
+}
+
+.os-app--admin .os-reviews-table .os-col-actions {
+    min-width: 15.5rem;
+    white-space: normal;
+}
+
+.os-app--admin .os-empty-state--inline {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 1.5rem 1rem;
+    color: var(--adm-muted);
+}
+
+.os-app--admin .os-empty-state--inline .os-empty-state__icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    margin-bottom: 0.35rem;
+}
+
+.os-app--admin .os-empty-state--inline .os-empty-state__title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--adm-ink);
+}
+
+.os-app--admin .os-empty-state--inline .os-empty-state__desc {
+    font-size: 0.84rem;
+    color: var(--adm-muted);
+}
+
+/* ===== 5. Filter cards & forms ===== */
+.os-app--admin .os-filter .os-filter-grid--two {
+    grid-template-columns: minmax(14rem, 1fr) auto;
+}
+
+.os-app--admin .os-filter-card-form {
+    margin-bottom: 0;
+}
+
+.os-app--admin .os-shipping-region-card .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+/* ===== 6. Responsive adjustments ===== */
+@media (max-width: 767.98px) {
+    .os-app--admin .os-table thead th.os-col-code,
+    .os-app--admin .os-table tbody td.os-col-code,
+    .os-app--admin .os-table thead th.os-col-actions,
+    .os-app--admin .os-table tbody td.os-col-actions {
+        position: static;
+        box-shadow: none;
+    }
+
+    .os-app--admin .os-filter .os-filter-grid--two {
+        grid-template-columns: 1fr;
+    }
+
+    .os-app--admin .os-admin-dl dt {
+        margin-top: 0.5rem;
+    }
+
+    .os-app--admin .os-admin-dl dt:first-child {
+        margin-top: 0;
+    }
+}
+
+/* ===== 7. Reduced motion ===== */
+@media (prefers-reduced-motion: reduce) {
+    .os-app--admin *,
+    .os-app--admin *::before,
+    .os-app--admin *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+    }
+
+    .os-app--admin .btn:hover,
+    .os-app--admin .os-sidebar .nav-link:hover,
+    .os-app--admin .os-table .btn-outline-secondary.btn-sm:hover {
+        transform: none !important;
+    }
+}

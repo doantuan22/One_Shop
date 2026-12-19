@@ -2,24 +2,37 @@
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head><title>Phí giao hàng theo vùng</title></head>
 <body>
-<h1 class="h3">Phí giao hàng theo vùng</h1>
-<p>Miễn phí khi tiền hàng trước khuyến mãi đạt ngưỡng. Đặt ngưỡng bằng 0 để luôn miễn phí.</p>
-<p class="alert alert-success" th:if="${param.updated != null}">Đã lưu bảng phí.</p>
-<p class="alert alert-danger" th:if="${rateError != null}" th:text="${rateError}"></p>
-<form class="card mb-3 p-3" method="post" th:each="region : ${regions}"
-      th:action="@{/admin/shipping-regions/{code}(code=${region.code})}">
-    <h2 class="h5" th:text="${region.code == 'NORTH' ? 'Miền Bắc' : region.code == 'CENTRAL' ? 'Miền Trung và Tây Nguyên' : 'Miền Nam'}"></h2>
-    <div class="row align-items-end g-3">
-        <label class="col-md-5">Phí giao hàng (₫)
-            <input class="form-control" name="fee" type="number" min="0" max="999999999999" required
-                   th:value="${region.fee.longValue()}">
-        </label>
-        <label class="col-md-5">Ngưỡng miễn phí (₫)
-            <input class="form-control" name="freeShippingThreshold" type="number" min="0" max="999999999999"
-                   required th:value="${region.threshold.longValue()}">
-        </label>
-        <div class="col-md-2"><button class="btn btn-primary" type="submit">Lưu phí</button></div>
+<div th:replace="~{fragments/components :: pageHeader('Phí giao hàng theo vùng', 'Cấu hình phí giao tận nơi từ kho tổng theo vùng. Miễn phí khi tiền hàng trước khuyến mãi đạt ngưỡng (đặt 0 để luôn miễn phí).')}"></div>
+
+<div class="alert alert-success" role="status" th:if="${param.updated != null}">Đã lưu bảng phí.</div>
+<div class="alert alert-danger" role="alert" th:if="${rateError != null}" th:text="${rateError}"></div>
+
+<div class="row g-3">
+    <div class="col-12 col-lg-4" th:each="region : ${regions}">
+        <form class="card shadow-sm h-100 os-shipping-region-card" method="post"
+              th:action="@{/admin/shipping-regions/{code}(code=${region.code})}">
+            <div class="card-header">
+                <h2 class="h6 mb-0 fw-bold" th:text="${region.code == 'NORTH' ? 'Miền Bắc' : region.code == 'CENTRAL' ? 'Miền Trung và Tây Nguyên' : 'Miền Nam'}">Vùng</h2>
+                <span class="badge os-soft os-soft-neutral" th:text="${region.code}">NORTH</span>
+            </div>
+            <div class="card-body d-flex flex-column gap-3">
+                <div>
+                    <label class="form-label" th:for="'fee-' + ${region.code}">Phí giao hàng (₫) <span class="text-danger">*</span></label>
+                    <input class="form-control" th:id="'fee-' + ${region.code}" name="fee" type="number"
+                           min="0" max="999999999999" required th:value="${region.fee.longValue()}">
+                </div>
+                <div>
+                    <label class="form-label" th:for="'threshold-' + ${region.code}">Ngưỡng miễn phí (₫) <span class="text-danger">*</span></label>
+                    <input class="form-control" th:id="'threshold-' + ${region.code}" name="freeShippingThreshold"
+                           type="number" min="0" max="999999999999" required th:value="${region.threshold.longValue()}">
+                    <div class="form-text">Đặt 0 để miễn phí mọi đơn hàng trong vùng.</div>
+                </div>
+                <div class="mt-auto pt-2">
+                    <button class="btn btn-primary w-100" type="submit">Lưu phí</button>
+                </div>
+            </div>
+        </form>
     </div>
-</form>
+</div>
 </body>
 </html>

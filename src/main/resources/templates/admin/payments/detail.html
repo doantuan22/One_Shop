@@ -5,144 +5,191 @@
 </head>
 <body>
 <div class="os-admin-payment-case" th:with="c=${paymentCase.summary}">
-    <a class="btn btn-outline-secondary mb-3" th:href="@{/admin/payments}">Danh sách thanh toán</a>
+    <nav class="os-breadcrumb-pill" aria-label="Vị trí trang">
+        <a th:href="@{/admin/payments}">Thanh toán trực tuyến</a>
+        <span class="os-breadcrumb-sep" aria-hidden="true">/</span>
+        <strong th:text="'Đơn #' + ${c.orderId}">Đơn #1</strong>
+    </nav>
 
-    <h1 class="h3" th:text="'Thanh toán đơn #' + ${c.orderId}"></h1>
-    <p class="text-secondary" th:text="${c.customerName} + ' · ' + ${c.customerEmail}"></p>
+    <div class="os-page-header mb-4">
+        <div>
+            <h1 class="h3 mb-1" th:text="'Thanh toán đơn #' + ${c.orderId}">Thanh toán đơn</h1>
+            <p class="os-muted-text mb-0" th:text="${c.customerName} + ' · ' + ${c.customerEmail}"></p>
+        </div>
+        <div class="os-page-header__actions">
+            <a class="btn btn-outline-secondary btn-sm" th:href="@{/admin/payments}">Danh sách thanh toán</a>
+            <a class="btn btn-outline-primary btn-sm" th:href="@{/admin/orders/{id}(id=${c.orderId})}">Chi tiết đơn hàng</a>
+        </div>
+    </div>
 
-    <div class="alert alert-info" th:if="${param.result != null}" id="payment-result">
+    <div class="alert alert-info" role="status" th:if="${param.result != null}" id="payment-result">
         Kết quả xử lý: <strong th:text="${param.result[0]}"></strong>
     </div>
-    <div class="alert alert-info" th:if="${param.refund != null}" id="refund-result">
+    <div class="alert alert-info" role="status" th:if="${param.refund != null}" id="refund-result">
         Hoàn tiền: <strong th:text="${param.refund[0]}"></strong>
     </div>
     <div class="alert alert-info" th:if="${realGateway}">
         Thanh toán thật qua payOS: kết quả được lấy từ payOS (webhook hoặc truy vấn), không có chế độ mô phỏng.
-        Dùng &quot;Kiểm tra lại&quot; để hỏi payOS và đối soát.
+        Dùng &quot;Đối soát lại&quot; để hỏi payOS và đối soát.
     </div>
     <div class="alert alert-warning" th:unless="${paymentCase.gatewayEnabled or realGateway}">
         Cổng thanh toán đang tắt trong môi trường này: không thể ghi nhận kết quả.
     </div>
 
-    <dl class="row">
-        <dt class="col-sm-4">Phân loại thanh toán</dt>
-        <dd class="col-sm-8" id="case-category"><span th:replace="~{fragments/components :: paymentCategory(${c.category})}"></span>
-            <span class="small text-secondary d-block" th:if="${c.category.name() == 'RECONCILING'}">Kết quả chưa xác định nhưng còn trong hạn thanh toán: chưa cần quản trị viên can thiệp.</span>
-            <span class="small text-secondary d-block" th:if="${c.category.name() == 'ATTENTION'}">Quá hạn, ngoại lệ hoặc hoàn tiền chưa xong: cần quản trị viên đối soát lại.</span></dd>
-        <dt class="col-sm-4" th:if="${#strings.contains(paymentCase.partStatuses.values().toString(), 'FAILED')}">Giao hàng thất bại</dt>
-        <dd class="col-sm-8" th:if="${#strings.contains(paymentCase.partStatuses.values().toString(), 'FAILED')}" id="case-delivery-failure">
-            Đơn có phần giao không thành công. Đây là ngoại lệ giao hàng, không phải lỗi thanh toán:
-            <a th:href="@{/admin/orders/{id}(id=${c.orderId})}">xử lý (giao lại / xác nhận không thể giao) ở chi tiết đơn</a>.
-        </dd>
-        <dt class="col-sm-4">Trạng thái đơn</dt>
-        <dd class="col-sm-8" id="case-order-status" th:attr="data-status=${c.orderStatus}">
-            <span th:replace="~{staff/delivery/fragments :: state(${c.orderStatus})}"></span>
-        </dd>
-        <dt class="col-sm-4">Trạng thái thanh toán</dt>
-        <dd class="col-sm-8" id="case-payment-status" th:attr="data-status=${c.paymentStatus}">
-            <span th:replace="~{staff/delivery/fragments :: payment(${c.paymentStatus})}"></span>
-        </dd>
-        <dt class="col-sm-4">Cổng trả lời</dt>
-        <dd class="col-sm-8" id="case-verification"><span th:replace="~{fragments/components :: gatewayAnswer(${c.verification})}"></span></dd>
-        <dt class="col-sm-4">Hạn thanh toán</dt>
-        <dd class="col-sm-8" th:text="${c.paymentDeadline != null} ? ${#temporals.format(c.paymentDeadline, 'dd/MM/yyyy HH:mm:ss')} : '—'"></dd>
-        <dt class="col-sm-4">Cửa sổ đối soát đến</dt>
-        <dd class="col-sm-8" th:text="${c.reconciliationDeadline != null} ? ${#temporals.format(c.reconciliationDeadline, 'dd/MM/yyyy HH:mm:ss')} : '—'"></dd>
-        <dt class="col-sm-4">Tổng đơn</dt>
-        <dd class="col-sm-8"><span th:replace="~{fragments/components :: price(${c.totalAmount})}"></span></dd>
-    </dl>
+    <section class="card shadow-sm mb-4">
+        <div class="card-header">Tổng quan thanh toán</div>
+        <div class="card-body">
+            <dl class="row os-admin-dl">
+                <dt class="col-sm-4">Phân loại thanh toán</dt>
+                <dd class="col-sm-8" id="case-category"><span th:replace="~{fragments/components :: paymentCategory(${c.category})}"></span>
+                    <span class="small text-secondary d-block mt-1" th:if="${c.category.name() == 'RECONCILING'}">Kết quả chưa xác định nhưng còn trong hạn thanh toán: chưa cần quản trị viên can thiệp.</span>
+                    <span class="small text-secondary d-block mt-1" th:if="${c.category.name() == 'ATTENTION'}">Quá hạn, ngoại lệ hoặc hoàn tiền chưa xong: cần quản trị viên đối soát lại.</span></dd>
+                <dt class="col-sm-4" th:if="${#strings.contains(paymentCase.partStatuses.values().toString(), 'FAILED')}">Giao hàng thất bại</dt>
+                <dd class="col-sm-8" th:if="${#strings.contains(paymentCase.partStatuses.values().toString(), 'FAILED')}" id="case-delivery-failure">
+                    Đơn có phần giao không thành công. Đây là ngoại lệ giao hàng, không phải lỗi thanh toán:
+                    <a th:href="@{/admin/orders/{id}(id=${c.orderId})}">xử lý (giao lại / xác nhận không thể giao) ở chi tiết đơn</a>.
+                </dd>
+                <dt class="col-sm-4">Trạng thái đơn</dt>
+                <dd class="col-sm-8" id="case-order-status" th:attr="data-status=${c.orderStatus}">
+                    <span th:replace="~{staff/delivery/fragments :: state(${c.orderStatus})}"></span>
+                </dd>
+                <dt class="col-sm-4">Trạng thái thanh toán</dt>
+                <dd class="col-sm-8" id="case-payment-status" th:attr="data-status=${c.paymentStatus}">
+                    <span th:replace="~{staff/delivery/fragments :: payment(${c.paymentStatus})}"></span>
+                </dd>
+                <dt class="col-sm-4">Cổng trả lời</dt>
+                <dd class="col-sm-8" id="case-verification"><span th:replace="~{fragments/components :: gatewayAnswer(${c.verification})}"></span></dd>
+                <dt class="col-sm-4">Hạn thanh toán</dt>
+                <dd class="col-sm-8" th:text="${c.paymentDeadline != null} ? ${#temporals.format(c.paymentDeadline, 'dd/MM/yyyy HH:mm:ss')} : '—'"></dd>
+                <dt class="col-sm-4">Cửa sổ đối soát đến</dt>
+                <dd class="col-sm-8" th:text="${c.reconciliationDeadline != null} ? ${#temporals.format(c.reconciliationDeadline, 'dd/MM/yyyy HH:mm:ss')} : '—'"></dd>
+                <dt class="col-sm-4">Tổng đơn</dt>
+                <dd class="col-sm-8 mb-0"><span th:replace="~{fragments/components :: price(${c.totalAmount})}"></span></dd>
+            </dl>
+        </div>
+    </section>
 
     <div th:replace="~{orders/fragments :: refundSection(${refund})}"></div>
 
-    <h2 class="h5">Các lần thanh toán</h2>
-    <div class="table-responsive">
-        <table class="table">
-            <thead><tr><th>#</th><th>Trạng thái</th><th>Sổ cổng</th><th>Mã giao dịch</th><th>Số tiền</th><th>Ghi nhận lúc</th><th>Hoàn tiền</th></tr></thead>
-            <tbody id="payment-attempts">
-            <tr th:each="a : ${paymentCase.attempts}" th:attr="data-payment-id=${a.paymentId},data-ledger=${a.ledgerState}">
-                <td th:text="${a.paymentId}"></td>
-                <td><span th:replace="~{fragments/components :: paymentRecordStatus(${a.status})}"></span></td>
-                <td th:text="${a.ledgerState}"></td>
-                <td class="font-monospace" th:text="${a.reference}"></td>
-                <td><span th:replace="~{fragments/components :: price(${a.amount})}"></span></td>
-                <td th:text="${a.paidAt != null} ? ${#temporals.format(a.paidAt, 'dd/MM/yyyy HH:mm:ss')} : '—'"></td>
-                <td>
-                    <span th:replace="~{fragments/components :: refundStatus(${a.refundStatus})}"></span>
-                    <span class="small text-secondary" th:if="${a.refundedAt != null}"
-                          th:text="' · ' + ${#temporals.format(a.refundedAt, 'dd/MM/yyyy HH:mm')}"></span>
-                </td>
-            </tr>
-            </tbody>
-        </table>
-    </div>
-
-    <h2 class="h5">Các phần giao</h2>
-    <ul id="payment-case-parts">
-        <li th:each="p : ${paymentCase.partStatuses}" th:attr="data-part-id=${p.key}">
-            <span th:text="'Phần giao #' + ${p.key} + ': '"></span><span th:replace="~{staff/fulfillments/fragments :: status(${p.value})}"></span></li>
-    </ul>
-
-    <div class="card card-body mb-3" id="payment-case-actions">
-        <form method="post" th:if="${paymentCase.canRecheck}" th:action="@{/admin/payments/{id}/recheck(id=${c.orderId})}"
-              class="mb-3">
-            <p class="small text-secondary">Hỏi lại cổng thanh toán và áp dụng kết quả có bằng chứng. Không có thao tác nào cho phép tự chọn trạng thái.</p>
-            <button class="btn btn-primary" type="submit" id="action-recheck">Đối soát lại</button>
-        </form>
-        <div th:if="${paymentCase.canSettleGateway}" class="mb-3" id="gateway-console">
-            <p class="small text-secondary">Ghi nhận kết quả phản hồi của cổng thanh toán cho lần thanh toán chưa xác định.</p>
-            <form method="post" class="d-inline" th:action="@{/admin/payments/{id}/gateway(id=${c.orderId})}">
-                <input type="hidden" name="answer" value="COLLECTED">
-                <button class="btn btn-outline-success" type="submit" id="action-gateway-collected">Cổng xác nhận ĐÃ thu</button>
-            </form>
-            <form method="post" class="d-inline" th:action="@{/admin/payments/{id}/gateway(id=${c.orderId})}">
-                <input type="hidden" name="answer" value="NOT_COLLECTED">
-                <button class="btn btn-outline-danger" type="submit" id="action-gateway-not-collected">Cổng xác nhận KHÔNG thu</button>
-            </form>
+    <section class="card shadow-sm mb-4">
+        <div class="card-header">Các lần thanh toán</div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle os-table mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th scope="col" class="os-col-code">#</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col">Sổ cổng</th>
+                    <th scope="col">Mã giao dịch</th>
+                    <th scope="col" class="os-col-num">Số tiền</th>
+                    <th scope="col">Ghi nhận lúc</th>
+                    <th scope="col">Hoàn tiền</th>
+                </tr>
+                </thead>
+                <tbody id="payment-attempts">
+                <tr th:each="a : ${paymentCase.attempts}" th:attr="data-payment-id=${a.paymentId},data-ledger=${a.ledgerState}">
+                    <td class="os-col-code fw-semibold" th:text="${a.paymentId}"></td>
+                    <td><span th:replace="~{fragments/components :: paymentRecordStatus(${a.status})}"></span></td>
+                    <td th:text="${a.ledgerState}"></td>
+                    <td class="font-monospace" th:text="${a.reference}"></td>
+                    <td class="os-col-num"><span th:replace="~{fragments/components :: price(${a.amount})}"></span></td>
+                    <td class="text-nowrap" th:text="${a.paidAt != null} ? ${#temporals.format(a.paidAt, 'dd/MM/yyyy HH:mm:ss')} : '—'"></td>
+                    <td>
+                        <span th:replace="~{fragments/components :: refundStatus(${a.refundStatus})}"></span>
+                        <span class="small text-secondary" th:if="${a.refundedAt != null}"
+                              th:text="' · ' + ${#temporals.format(a.refundedAt, 'dd/MM/yyyy HH:mm')}"></span>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(paymentCase.attempts)}">
+                    <td colspan="7" class="text-center text-secondary py-4">Chưa có giao dịch thanh toán nào.</td>
+                </tr>
+                </tbody>
+            </table>
         </div>
-        <form method="post" th:if="${paymentCase.canRetryRefund}" th:action="@{/admin/payments/{id}/refund(id=${c.orderId})}">
-            <p class="small text-secondary">Hoàn tiền toàn phần cho khoản đã thu. Không hoàn một phần.</p>
-            <button class="btn btn-outline-primary" type="submit" id="action-refund-retry">Thử lại hoàn tiền</button>
-        </form>
-        <div class="border rounded-3 p-3 mb-3" id="real-refunds" th:if="${!realRefunds.isEmpty()}">
-            <h2 class="h6">Hoàn tiền thật cần xử lý</h2>
-            <p class="small text-secondary">
-                Chuyển khoản hoàn tiền cho khách từ tài khoản ngân hàng, rồi nhập MÃ GIAO DỊCH THỰC TẾ của khoản hoàn.
-                Hệ thống chỉ đánh dấu &quot;Đã hoàn&quot; sau khi có mã này. Hủy link thanh toán không phải là hoàn tiền.
-            </p>
-            <form method="post" class="row g-2 align-items-end mb-3" th:each="r : ${realRefunds}"
-                  th:action="@{/admin/payments/{id}/real-refunds/{rid}/confirm(id=${c.orderId},rid=${r.refundId})}">
-                <div class="col-12 small">
-                    <strong th:text="${r.component}"></strong> &middot;
-                    <span th:replace="~{fragments/components :: price(${r.amount})}"></span> &middot;
-                    <span th:text="${r.reason}"></span>
-                    <span class="text-secondary" th:if="${r.providerOrderCode != null}" th:text="' · payOS orderCode ' + ${r.providerOrderCode}"></span>
-                    <div class="small" th:if="${r.refundBankName != null}">
-                        TK nhận hoàn: <span th:text="${r.refundBankName}"></span> ·
-                        <span class="font-monospace" th:text="${r.refundAccountNumber}"></span> ·
-                        <span th:text="${r.refundAccountHolder}"></span>
-                    </div>
+    </section>
+
+    <section class="card shadow-sm mb-4">
+        <div class="card-header">Các phần giao</div>
+        <div class="card-body">
+            <ul class="list-unstyled mb-0 d-flex flex-column gap-2" id="payment-case-parts">
+                <li class="d-flex flex-wrap align-items-center gap-2" th:each="p : ${paymentCase.partStatuses}" th:attr="data-part-id=${p.key}">
+                    <span class="fw-semibold" th:text="'Phần giao #' + ${p.key} + ':'"></span>
+                    <span th:replace="~{staff/fulfillments/fragments :: status(${p.value})}"></span>
+                </li>
+            </ul>
+        </div>
+    </section>
+
+    <section class="card shadow-sm mb-4">
+        <div class="card-header">Thao tác đối soát &amp; hoàn tiền</div>
+        <div class="card-body" id="payment-case-actions">
+            <form method="post" th:if="${paymentCase.canRecheck}" th:action="@{/admin/payments/{id}/recheck(id=${c.orderId})}"
+                  class="mb-3">
+                <p class="small text-secondary">Hỏi lại cổng thanh toán và áp dụng kết quả có bằng chứng. Không có thao tác nào cho phép tự chọn trạng thái.</p>
+                <button class="btn btn-primary" type="submit" id="action-recheck">Đối soát lại</button>
+            </form>
+            <div th:if="${paymentCase.canSettleGateway}" class="mb-3" id="gateway-console">
+                <p class="small text-secondary">Ghi nhận kết quả phản hồi của cổng thanh toán cho lần thanh toán chưa xác định.</p>
+                <div class="d-flex flex-wrap gap-2">
+                    <form method="post" th:action="@{/admin/payments/{id}/gateway(id=${c.orderId})}">
+                        <input type="hidden" name="answer" value="COLLECTED">
+                        <button class="btn btn-outline-success" type="submit" id="action-gateway-collected">Cổng xác nhận ĐÃ thu</button>
+                    </form>
+                    <form method="post" th:action="@{/admin/payments/{id}/gateway(id=${c.orderId})}">
+                        <input type="hidden" name="answer" value="NOT_COLLECTED">
+                        <button class="btn btn-outline-danger" type="submit" id="action-gateway-not-collected">Cổng xác nhận KHÔNG thu</button>
+                    </form>
                 </div>
-                <div class="col-md-5"><input class="form-control" name="evidenceReference" required minlength="4" maxlength="100" placeholder="Mã giao dịch ngân hàng của khoản hoàn"></div>
-                <div class="col-md-4"><input class="form-control" name="note" maxlength="500" placeholder="Ghi chú (tuỳ chọn)"></div>
-                <div class="col-md-3"><button class="btn btn-outline-success w-100" type="submit">Xác nhận đã hoàn</button></div>
+            </div>
+            <form method="post" th:if="${paymentCase.canRetryRefund}" th:action="@{/admin/payments/{id}/refund(id=${c.orderId})}" class="mb-3">
+                <p class="small text-secondary">Hoàn tiền toàn phần cho khoản đã thu. Không hoàn một phần.</p>
+                <button class="btn btn-outline-primary" type="submit" id="action-refund-retry">Thử lại hoàn tiền</button>
             </form>
+            <div class="border rounded-3 p-3 mb-3" id="real-refunds" th:if="${!realRefunds.isEmpty()}">
+                <h2 class="h6">Hoàn tiền thật cần xử lý</h2>
+                <p class="small text-secondary">
+                    Chuyển khoản hoàn tiền cho khách từ tài khoản ngân hàng, rồi nhập MÃ GIAO DỊCH THỰC TẾ của khoản hoàn.
+                    Hệ thống chỉ đánh dấu &quot;Đã hoàn&quot; sau khi có mã này. Hủy link thanh toán không phải là hoàn tiền.
+                </p>
+                <form method="post" class="row g-2 align-items-end mb-3" th:each="r : ${realRefunds}"
+                      th:action="@{/admin/payments/{id}/real-refunds/{rid}/confirm(id=${c.orderId},rid=${r.refundId})}">
+                    <div class="col-12 small">
+                        <strong th:text="${r.component}"></strong> &middot;
+                        <span th:replace="~{fragments/components :: price(${r.amount})}"></span> &middot;
+                        <span th:text="${r.reason}"></span>
+                        <span class="text-secondary" th:if="${r.providerOrderCode != null}" th:text="' · payOS orderCode ' + ${r.providerOrderCode}"></span>
+                        <div class="small" th:if="${r.refundBankName != null}">
+                            TK nhận hoàn: <span th:text="${r.refundBankName}"></span> ·
+                            <span class="font-monospace" th:text="${r.refundAccountNumber}"></span> ·
+                            <span th:text="${r.refundAccountHolder}"></span>
+                        </div>
+                    </div>
+                    <div class="col-md-5"><input class="form-control" name="evidenceReference" required minlength="4" maxlength="100" placeholder="Mã giao dịch ngân hàng của khoản hoàn"></div>
+                    <div class="col-md-4"><input class="form-control" name="note" maxlength="500" placeholder="Ghi chú (tuỳ chọn)"></div>
+                    <div class="col-md-3"><button class="btn btn-primary w-100" type="submit">Xác nhận đã hoàn</button></div>
+                </form>
+            </div>
+            <p class="text-secondary mb-0"
+               th:unless="${paymentCase.canRecheck or paymentCase.canSettleGateway or paymentCase.canRetryRefund or !realRefunds.isEmpty()}">
+                Không có thao tác thanh toán nào cho đơn này.
+            </p>
         </div>
-        <p class="text-secondary mb-0"
-           th:unless="${paymentCase.canRecheck or paymentCase.canSettleGateway or paymentCase.canRetryRefund}">
-            Không có thao tác thanh toán nào cho đơn này.
-        </p>
-    </div>
+    </section>
 
-    <h2 class="h5">Lịch sử trạng thái đơn</h2>
-    <ol class="list-group list-group-numbered" id="payment-case-history">
-        <li class="list-group-item" th:each="h : ${paymentCase.detail.history}">
-            <span th:if="${h.oldStatus != null}"><span th:replace="~{staff/delivery/fragments :: state(${h.oldStatus})}"></span> → </span>
-            <span th:replace="~{staff/delivery/fragments :: state(${h.newStatus})}"></span>
-            <div class="small"><span th:text="${h.actorName}"></span> ·
-                <span th:text="${#temporals.format(h.changedAt, 'dd/MM/yyyy HH:mm:ss')}"></span></div>
-            <div class="small text-secondary" th:if="${h.note}" th:text="${h.note}"></div>
-        </li>
-    </ol>
+    <section class="card shadow-sm mb-4">
+        <div class="card-header">Lịch sử trạng thái đơn</div>
+        <div class="card-body">
+            <ol class="list-group list-group-numbered" id="payment-case-history">
+                <li class="list-group-item" th:each="h : ${paymentCase.detail.history}">
+                    <span th:if="${h.oldStatus != null}"><span th:replace="~{staff/delivery/fragments :: state(${h.oldStatus})}"></span> → </span>
+                    <span th:replace="~{staff/delivery/fragments :: state(${h.newStatus})}"></span>
+                    <div class="small mt-1"><span th:text="${h.actorName}"></span> ·
+                        <span th:text="${#temporals.format(h.changedAt, 'dd/MM/yyyy HH:mm:ss')}"></span></div>
+                    <div class="small text-secondary" th:if="${h.note}" th:text="${h.note}"></div>
+                </li>
+            </ol>
+        </div>
+    </section>
 </div>
 </body>
 </html>

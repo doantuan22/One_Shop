@@ -6,7 +6,7 @@
         <p class="os-muted-text mb-0">Quản lý tài khoản, vai trò và trạng thái hoạt động.</p>
     </div>
     <div class="os-page-header__actions">
-        <a class="btn btn-primary" th:href="@{/admin/users/new}">Tạo tài khoản / Staff</a>
+        <a class="btn btn-primary" th:href="@{/admin/users/new}">Tạo tài khoản / Nhân sự</a>
     </div>
 </div>
 <div class="alert alert-success" th:if="${param.success}">Đã lưu người dùng.</div>
@@ -64,7 +64,14 @@
                     </div>
                 </td>
             </tr>
-            <tr th:if="${users.empty}"><td colspan="7" class="text-center text-secondary py-4">Không có người dùng nào khớp bộ lọc.</td></tr>
+            <tr th:if="${users.empty}">
+                <td colspan="7" class="text-center py-5">
+                    <div class="os-empty-state--inline">
+                        <span class="os-empty-state__title">Không có người dùng nào khớp bộ lọc</span>
+                        <span class="os-empty-state__desc">Hãy xóa lọc hoặc thử tìm theo họ tên, email hoặc tên đăng nhập.</span>
+                    </div>
+                </td>
+            </tr>
             </tbody>
         </table>
     </div>

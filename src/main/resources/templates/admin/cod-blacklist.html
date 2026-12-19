@@ -136,7 +136,7 @@
                     <span class="text-secondary" th:if="${e.phone == null}">—</span>
                 </td>
                 <td>
-                    <code class="small text-break" th:if="${e.addressHash != null}" th:text="${e.addressHash}">hash</code>
+                    <code class="small os-cod-hash" th:if="${e.addressHash != null}" th:text="${e.addressHash}" th:title="${e.addressHash}">hash</code>
                     <span class="text-secondary" th:if="${e.addressHash == null}">—</span>
                 </td>
                 <td th:text="${e.reason}">Lý do</td>
@@ -155,8 +155,11 @@
                 </td>
             </tr>
             <tr th:if="${entries.empty}">
-                <td colspan="7" class="text-center text-secondary py-5">
-                    Chưa có mục chặn COD nào khớp bộ lọc.
+                <td colspan="7" class="text-center py-5">
+                    <div class="os-empty-state--inline">
+                        <span class="os-empty-state__title">Chưa có mục chặn COD nào khớp bộ lọc</span>
+                        <span class="os-empty-state__desc">Thêm SĐT/địa chỉ ở trên hoặc xóa lọc để xem toàn bộ danh sách chặn.</span>
+                    </div>
                 </td>
             </tr>
             </tbody>

@@ -2,7 +2,7 @@
 <html lang="vi" xmlns:th="http://www.thymeleaf.org">
 <head><title>Yêu cầu trả hàng</title></head>
 <body>
-<div th:replace="~{fragments/components :: pageHeader('Yêu cầu trả hàng', 'Khách có 7 ngày để yêu cầu trả hàng. Sau khi duyệt, khách gửi hàng về kho để kiểm tra trước khi hoàn tiền.')}"></div>
+<div th:replace="~{fragments/components :: pageHeader('Yêu cầu trả hàng (RMA)', 'Khách có 7 ngày để yêu cầu trả hàng. Sau khi duyệt, khách gửi hàng về kho để kiểm tra trước khi hoàn tiền.')}"></div>
 
 <div class="os-quick-chips mb-3">
     <ul class="nav nav-pills os-tabs" id="return-views" aria-label="Lọc theo trạng thái">
@@ -18,16 +18,33 @@
     </ul>
 </div>
 
-<div class="alert alert-secondary" th:if="${returns.empty}">Chưa có yêu cầu trả hàng nào.</div>
+<div class="os-empty-state" th:if="${returns.empty}">
+    <div class="os-empty-state__icon" aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+    </div>
+    <p class="os-empty-state__title">Chưa có yêu cầu trả hàng nào</p>
+    <p class="os-empty-state__desc">Khi khách gửi yêu cầu đổi trả sau nhận hàng, danh sách sẽ hiển thị tại đây.</p>
+</div>
 <div class="card shadow-sm" th:unless="${returns.empty}">
     <div class="table-responsive">
-        <table class="table align-middle os-table mb-0" id="returns-table">
-            <thead><tr><th>Yêu cầu</th><th>Đơn hàng</th><th>Khách hàng</th><th>Tài khoản nhận hoàn</th><th class="text-end">Tiền hàng hoàn</th><th>Trạng thái</th><th>Gửi lúc</th><th></th></tr></thead>
+        <table class="table table-hover align-middle os-table mb-0" id="returns-table">
+            <thead class="table-light">
+            <tr>
+                <th scope="col" class="os-col-code">Yêu cầu</th>
+                <th scope="col">Đơn hàng</th>
+                <th scope="col">Khách hàng</th>
+                <th scope="col">Tài khoản nhận hoàn</th>
+                <th scope="col" class="os-col-num">Tiền hàng hoàn</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col">Gửi lúc</th>
+                <th scope="col" class="os-col-actions text-end">Thao tác</th>
+            </tr>
+            </thead>
             <tbody>
             <tr th:each="r : ${returns.content}" th:attr="data-return-id=${r.returnId}">
-                <td th:text="'#' + ${r.returnId}">#1</td>
-                <td><a th:href="@{/admin/orders/{id}(id=${r.orderId})}" th:text="'#' + ${r.orderId}">#1</a></td>
-                <td><div th:text="${r.customerName}">Khách</div><div class="small text-secondary" th:text="${r.customerEmail}"></div></td>
+                <td class="os-col-code"><a class="os-id-link" th:href="@{/admin/returns/{id}(id=${r.returnId})}" th:text="'#' + ${r.returnId}">#1</a></td>
+                <td><a class="os-id-link" th:href="@{/admin/orders/{id}(id=${r.orderId})}" th:text="'#' + ${r.orderId}">#1</a></td>
+                <td><span class="os-cell-main" th:text="${r.customerName}">Khách</span><span class="os-cell-sub" th:text="${r.customerEmail}"></span></td>
                 <td>
                     <div th:if="${r.refundBankName != null}" class="small">
                         <div th:text="${r.refundBankName} + ' · ' + ${r.refundAccountHolder}"></div>
@@ -35,19 +52,28 @@
                     </div>
                     <span th:if="${r.refundBankName == null}" class="text-secondary">—</span>
                 </td>
-                <td class="text-end"><span th:replace="~{fragments/components :: price(${r.refundAmount})}"></span></td>
+                <td class="os-col-num"><span th:replace="~{fragments/components :: price(${r.refundAmount})}"></span></td>
                 <td><span th:replace="~{fragments/returns :: status(${r.status})}"></span></td>
-                <td th:text="${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}"></td>
-                <td class="text-end"><a class="btn btn-sm btn-outline-primary" th:href="@{/admin/returns/{id}(id=${r.returnId})}">Xem</a></td>
+                <td class="text-nowrap" th:text="${#temporals.format(r.requestedAt, 'dd/MM/yyyy HH:mm')}"></td>
+                <td class="os-col-actions text-end"><a class="btn btn-sm btn-outline-primary" th:href="@{/admin/returns/{id}(id=${r.returnId})}">Xem</a></td>
             </tr>
             </tbody>
         </table>
     </div>
 </div>
-<nav aria-label="Phân trang yêu cầu trả hàng" class="d-flex align-items-center gap-3 mt-3" th:if="${returns.totalPages > 1}">
-    <a class="btn btn-outline-secondary" th:if="${returns.hasPrevious()}" th:href="@{/admin/returns(status=${status}, page=${returns.number - 1})}">Trang trước</a>
-    <span th:text="'Trang ' + ${returns.number + 1} + ' / ' + ${returns.totalPages}"></span>
-    <a class="btn btn-outline-secondary" th:if="${returns.hasNext()}" th:href="@{/admin/returns(status=${status}, page=${returns.number + 1})}">Trang sau</a>
+<nav class="os-pagination os-pagination--standalone mt-3" aria-label="Phân trang yêu cầu trả hàng" th:if="${returns.totalPages > 1}">
+    <span class="os-page-info">
+        Trang <strong th:text="${returns.number + 1}">1</strong> / <strong th:text="${returns.totalPages}">1</strong>
+        · <span th:text="${returns.totalElements}">0</span> yêu cầu
+    </span>
+    <ul class="pagination mb-0">
+        <li class="page-item" th:classappend="${returns.first} ? 'disabled'">
+            <a class="page-link" th:href="@{/admin/returns(status=${status}, page=${returns.number - 1})}">Trước</a>
+        </li>
+        <li class="page-item" th:classappend="${returns.last} ? 'disabled'">
+            <a class="page-link" th:href="@{/admin/returns(status=${status}, page=${returns.number + 1})}">Sau</a>
+        </li>
+    </ul>
 </nav>
 </body>
 </html>

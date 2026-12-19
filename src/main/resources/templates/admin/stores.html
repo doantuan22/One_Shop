@@ -80,7 +80,7 @@
         <td class="os-col-code"><span class="fw-semibold" th:text="${store.code}">OS-THUDUC</span></td>
         <td>
             <span class="fw-semibold" th:text="${store.name}">OneShop Thủ Đức</span>
-            <span class="badge text-bg-dark ms-1" th:if="${store.storeType.name() == 'WAREHOUSE'}">Kho tổng</span>
+            <span class="badge os-soft os-soft-purple ms-1" th:if="${store.storeType.name() == 'WAREHOUSE'}">Kho tổng</span>
         </td>
         <td th:text="${store.area} + ', ' + ${store.provinceCity}">Thủ Đức, TP. Hồ Chí Minh</td>
         <td>

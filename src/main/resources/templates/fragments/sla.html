@@ -36,7 +36,7 @@
         <div class="row g-3">
             <div class="col-12 col-sm-6 col-lg-4 col-xl-3" th:each="stage : ${sla.stages}">
                 <article class="card h-100 shadow-sm os-sla-stage-card"
-                         th:classappend="${stage.breachedCount > 0} ? 'border-danger' : ''"
+                         th:classappend="${stage.breachedCount > 0} ? 'border-danger os-sla-stage-card--breached' : ''"
                          th:attr="data-stage-key=${stage.stageKey}">
                     <div class="card-body d-flex flex-column justify-content-between">
                         <div>
@@ -94,8 +94,8 @@
                     <th scope="col">Công đoạn</th>
                     <th scope="col">Hình thức / TT</th>
                     <th scope="col">Bắt đầu công đoạn</th>
-                    <th scope="col" class="text-end">Đã chờ</th>
-                    <th scope="col" class="text-end">Quá hạn</th>
+                    <th scope="col" class="os-col-num">Đã chờ</th>
+                    <th scope="col" class="os-col-num">Quá hạn</th>
                     <th scope="col">Vận đơn / Lần giao</th>
                     <th scope="col" class="text-end os-col-actions">Thao tác</th>
                 </tr>
@@ -133,10 +133,10 @@
                         </span>
                     </td>
                     <td th:text="${b.stageEnteredAt != null ? #temporals.format(b.stageEnteredAt, 'dd/MM/yyyy HH:mm') : '—'}">18/12/2026 10:00</td>
-                    <td class="text-end fw-semibold">
+                    <td class="os-col-num fw-semibold">
                         <span th:replace="~{fragments/sla :: durationMinutes(${b.ageMinutes})}">6g 0p</span>
                     </td>
-                    <td class="text-end text-danger fw-bold">
+                    <td class="os-col-num text-danger fw-bold">
                         +<span th:replace="~{fragments/sla :: durationMinutes(${b.overdueMinutes})}">2g 0p</span>
                     </td>
                     <td>
@@ -153,7 +153,10 @@
                 </tr>
                 <tr th:if="${#lists.isEmpty(sla.breaches)}">
                     <td th:colspan="${isAdmin ? 10 : 9}" class="text-center text-secondary py-4">
-                        Không có phần giao nào vượt ngưỡng SLA.
+                        <div class="os-empty-state--inline">
+                            <span class="os-empty-state__title">Không có phần giao nào vượt ngưỡng SLA.</span>
+                            <span class="os-empty-state__desc">Mọi công đoạn đang nằm trong thời gian cam kết.</span>
+                        </div>
                     </td>
                 </tr>
                 </tbody>

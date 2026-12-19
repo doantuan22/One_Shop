@@ -3,10 +3,10 @@
 <div class="os-page-header mb-4">
     <div>
         <h1 class="h3 mb-1">Phân công nhân viên</h1>
-        <p class="os-muted-text mb-0">Quản lý chi nhánh mà từng nhân viên được phép hỗ trợ.</p>
+        <p class="os-muted-text mb-0">Quản lý cơ sở (kho tổng hoặc cửa hàng) mà từng nhân sự kho và cửa hàng được phép làm việc.</p>
     </div>
     <div class="os-page-header__actions">
-        <a th:href="@{/admin/users/new}" class="btn btn-outline-secondary">Tạo Staff mới</a>
+        <a th:href="@{/admin/users/new}" class="btn btn-outline-secondary">Tạo tài khoản nhân sự</a>
         <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#assignment-form-modal">
             <span aria-hidden="true">+</span> Gán nhân viên
         </button>
@@ -101,7 +101,14 @@
                     </div>
                 </td>
             </tr>
-            <tr th:if="${assignments.empty}"><td colspan="5" class="text-center text-secondary py-4">Chưa có phân công nào khớp bộ lọc.</td></tr>
+            <tr th:if="${assignments.empty}">
+                <td colspan="5" class="text-center py-5">
+                    <div class="os-empty-state--inline">
+                        <span class="os-empty-state__title">Chưa có phân công nào khớp bộ lọc</span>
+                        <span class="os-empty-state__desc">Nhấn "Gán nhân viên" để phân công nhân sự kho hoặc cửa hàng vào cơ sở.</span>
+                    </div>
+                </td>
+            </tr>
             </tbody>
         </table>
     </div>

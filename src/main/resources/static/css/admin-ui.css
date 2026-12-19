@@ -1003,3 +1003,15 @@
 .os-app--staff[data-admin-page^="/warehouse/returns"] { --adm-page-icon: var(--icon-undo); }
 .os-app--staff[data-admin-page^="/store/reconciliation"] { --adm-page-icon: var(--icon-card); }
 .os-app--staff[data-admin-page^="/staff/reviews"] { --adm-page-icon: var(--icon-star); }
+
+@media (prefers-reduced-motion: reduce) {
+    .os-app--admin .btn:hover,
+    .os-app--staff .btn:hover,
+    .os-app--admin .os-sidebar .nav-link:hover,
+    .os-app--staff .os-sidebar .nav-link:hover,
+    .os-app--admin .os-table .btn-outline-secondary.btn-sm:hover,
+    .os-app--staff .os-table .btn-outline-secondary.btn-sm:hover {
+        transform: none;
+        transition: none;
+    }
+}

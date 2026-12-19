@@ -7,20 +7,20 @@
 <div th:replace="~{fragments/components :: pageHeader('Giám sát SLA toàn chuỗi', 'Theo dõi tồn đọng theo công đoạn và các phần giao đang vượt ngưỡng SLA.')}"></div>
 
 <section class="card os-filter mb-4" id="admin-sla-filter">
-    <div class="card-header">Lọc theo chi nhánh</div>
+    <div class="card-header">Lọc theo chi nhánh / kho tổng</div>
     <div class="card-body">
-        <form method="get" th:action="@{/admin/sla}" class="row g-2 align-items-end">
-            <div class="col-md-6">
-                <label for="filter-store" class="form-label">Chi nhánh</label>
-                <select id="filter-store" name="storeId" class="form-select">
+        <form method="get" th:action="@{/admin/sla}" class="os-filter-grid os-filter-grid--two os-filter-card-form">
+            <div class="os-filter-field">
+                <label for="filter-store" class="form-label">Chi nhánh / Kho tổng</label>
+                <select id="filter-store" name="storeId" class="form-select form-select-sm">
                     <option value="">Tất cả chi nhánh</option>
                     <option th:each="s : ${stores}" th:value="${s.id}" th:selected="${s.id == storeId}"
-                            th:text="${s.name} + ' · ' + ${s.status}"></option>
+                            th:text="${s.name} + (${s.status.name() == 'ACTIVE'} ? '' : ' · Ngừng hoạt động')"></option>
                 </select>
             </div>
-            <div class="col-auto d-flex gap-2">
-                <button type="submit" class="btn btn-primary">Lọc</button>
-                <a class="btn btn-outline-secondary" th:href="@{/admin/sla}">Tất cả chi nhánh</a>
+            <div class="os-filter-field d-flex align-items-end gap-2 pb-1">
+                <button type="submit" class="btn btn-primary btn-sm flex-shrink-0">Áp dụng</button>
+                <a class="btn btn-outline-secondary btn-sm flex-shrink-0" th:href="@{/admin/sla}">Tất cả chi nhánh</a>
             </div>
         </form>
     </div>
