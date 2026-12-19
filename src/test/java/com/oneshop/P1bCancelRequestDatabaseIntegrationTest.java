@@ -82,6 +82,7 @@ class P1bCancelRequestDatabaseIntegrationTest {
     @Autowired StoreProductRepository storeProductRepository;
     @Autowired StaffFulfillmentService staff;
     @Autowired PaymentReconciliationService reconciliation;
+    @Autowired com.oneshop.service.inventory.batch.BatchInventoryService batches;
     @Autowired OrderCancelRequestService cancelRequests;
     @Autowired JwtService jwt;
     @Autowired CustomUserDetailsService userDetails;
@@ -223,7 +224,8 @@ class P1bCancelRequestDatabaseIntegrationTest {
                 "update order_cancel_requests set decided_by_user_id = requested_by_user_id where request_id = ?",
                 created.id())).matches(MySqlFixtures::isCheckViolation);
 
-        Decision decision = cancelRequests.approve(created.id(), MANAGER_EMAIL, "Đã xác minh với khách");
+        Decision decision = data.asStaff(MANAGER_EMAIL,
+                () -> cancelRequests.approve(created.id(), MANAGER_EMAIL, "Đã xác minh với khách"));
         assertThat(decision).isEqualTo(Decision.APPROVED);
 
         Map<String, Object> request = requestRow(created.id());
@@ -235,6 +237,8 @@ class P1bCancelRequestDatabaseIntegrationTest {
         assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
         assertThat(data.fulfillmentStatus(part)).isEqualTo("CANCELLED");
         assertThat(data.quantityAt(SERUM, WH_HCM)).isEqualTo(stockBefore + 3);
+        assertThat(jdbc.queryForObject("select staff_id from inventory_movements where reference_order_id = ? "
+                + "and type = 'CANCEL_ORDER'", Long.class, order)).isEqualTo(managerId);
         assertThat(jdbc.queryForObject("select coalesce(sum(quantity_change), 0) from inventory_movements "
                 + "where reference_order_id = ? and type = 'CANCEL_ORDER'", Integer.class, order)).isEqualTo(3);
 
@@ -253,7 +257,8 @@ class P1bCancelRequestDatabaseIntegrationTest {
                 + "(select checkout_id from orders where order_id = ?)", Object.class, order)).isNotNull();
         assertThat(jdbc.queryForObject("select used_count from promotions where code = ?", Integer.class, promotion))
                 .isZero();
-        assertThat(cancelRequests.approve(created.id(), MANAGER_EMAIL, "again")).isEqualTo(Decision.ALREADY_APPROVED);
+        assertThat(data.asStaff(MANAGER_EMAIL, () -> cancelRequests.approve(created.id(), MANAGER_EMAIL, "again")))
+                .isEqualTo(Decision.ALREADY_APPROVED);
         assertThat(jdbc.queryForObject("select count(*) from payment_refunds where order_id = ?", Integer.class, order))
                 .isEqualTo(1);
         assertThat(data.quantityAt(SERUM, WH_HCM)).isEqualTo(stockBefore + 3);
@@ -338,6 +343,68 @@ class P1bCancelRequestDatabaseIntegrationTest {
         assertThat(data.quantityAt(SERUM, WH_HCM)).isEqualTo(stock);
         assertThat(jdbc.queryForObject("select count(*) from inventory_movements", Long.class)).isEqualTo(movements);
         assertThat(requestRow(created.id()).get("status")).isEqualTo("CANCEL_REQUESTED");
+    }
+
+    @Test
+    void collectedPaymentAfterLastLotExpiresIsRefundedWithoutStockMovement() {
+        data.isolate(SERUM, WH_HCM, 1);
+        long stock = data.storeProduct(SERUM, WH_HCM);
+        var cutoff = batches.minimumSellableExpiryDate();
+        batches.addBatch(stock, "LAST", cutoff, 1);
+        long line = data.addToCart(ALICE, SERUM, 1);
+        long order = checkout.placeOrder(ALICE, new PlaceOrderRequest(List.of(line), FulfillmentType.DELIVERY,
+                PaymentMethod.ONLINE, "Người Nhận", "0912345678", ADDRESS, null, null, null))
+                .orders().getFirst().orderId();
+        jdbc.update("update store_product_batches set expiry_date=? where store_product_id=?",
+                cutoff.minusDays(1), stock);
+        data.asRole(ALICE, "ROLE_CUSTOMER", () -> reconciliation.simulate(ALICE, order, data.attemptId(order),
+                SimulatedResult.SUCCESS));
+        assertThat(data.orderStatus(order)).isEqualTo("CANCELLED");
+        assertThat(data.paymentStatus(order)).isEqualTo("REFUNDED");
+        assertThat(jdbc.queryForObject("select reserved_quantity from store_products where store_product_id=?",
+                Integer.class, stock)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from inventory_movements where reference_order_id=?",
+                Integer.class, order)).isZero();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void splitCancellationOnlyCreditsLivePart(boolean alreadyRestocked) {
+        long order = data.onlineTwoStores(WH_HCM, SERUM, "OS-GOVAP", FulfillmentFixtures.SHAMPOO);
+        data.asRole(ALICE, "ROLE_CUSTOMER", () -> reconciliation.simulate(ALICE, order, data.attemptId(order),
+                SimulatedResult.SUCCESS));
+        var parts = data.fulfillments(order);
+        var live = parts.stream().filter(p -> p.storeId() == data.storeId(WH_HCM)).findFirst().orElseThrow();
+        var closed = parts.stream().filter(p -> p.id() != live.id()).findFirst().orElseThrow();
+        act(STAFF_WH, live.id(), FulfillmentAction.PREPARE, null);
+        var request = cancelRequests.request(ALICE, order, null);
+        createTemporaryStaff(MANAGER_EMAIL, "WAREHOUSE_MANAGER", WH_HCM, "Manager");
+        data.asStaff(MANAGER_EMAIL, () -> {
+            assertThat(cancelRequests.pendingCount()).isZero();
+            assertThat(cancelRequests.list(null, 0).getTotalElements()).isZero();
+            assertThatThrownBy(() -> cancelRequests.get(request.id())).isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> cancelRequests.reject(request.id(), MANAGER_EMAIL, null))
+                    .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> cancelRequests.approve(request.id(), MANAGER_EMAIL, null))
+                    .isInstanceOf(AccessDeniedException.class);
+        });
+        jdbc.update("update order_fulfillments set status='CANCELLED', cancelled_at=now() where fulfillment_id=?",
+                closed.id());
+        long stock = data.storeProduct(FulfillmentFixtures.SHAMPOO, "OS-GOVAP");
+        if (alreadyRestocked) {
+            jdbc.update("""
+                    insert into inventory_movements(store_product_id,type,quantity_before,quantity_change,
+                        quantity_after,reference_order_id,note)
+                    select store_product_id,'CANCEL_ORDER',quantity,1,quantity+1,?,'Prior RTS'
+                    from store_products where store_product_id=?""", order, stock);
+            jdbc.update("update store_products set quantity=quantity+1 where store_product_id=?", stock);
+        }
+        int before = data.quantityAt(FulfillmentFixtures.SHAMPOO, "OS-GOVAP");
+        int warehouse = data.quantityAt(SERUM, WH_HCM);
+        assertThat(data.asStaff(MANAGER_EMAIL, () -> cancelRequests.approve(request.id(), MANAGER_EMAIL, null)))
+                .isEqualTo(Decision.APPROVED);
+        assertThat(data.quantityAt(FulfillmentFixtures.SHAMPOO, "OS-GOVAP")).isEqualTo(before);
+        assertThat(data.quantityAt(SERUM, WH_HCM)).isEqualTo(warehouse + 1);
     }
 
     // ------------------------------------------------------------------ HTTP flow

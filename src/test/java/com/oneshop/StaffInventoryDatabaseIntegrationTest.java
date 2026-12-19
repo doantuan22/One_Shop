@@ -88,6 +88,15 @@ class StaffInventoryDatabaseIntegrationTest {
         return jdbc.queryForList("select sp.store_product_id from store_products sp join stores s on s.store_id=sp.store_id join products p on p.product_id=sp.product_id where sp.store_id=? order by s.name,p.name,sp.store_product_id", Long.class, store);
     }
 
+    @Test void stockStatsExcludeInactiveRows() {
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            jdbc.update("update store_products set status='INACTIVE' where store_product_id=?", stock(1));
+            assertThat(as(STAFF, inventory::stockStats).total()).isEqualTo(
+                    scalar("select count(*) from store_products where store_id=1 and status='ACTIVE'"));
+            tx.setRollbackOnly();
+        });
+    }
+
     @Test void stockAndHistorySelectionShowOnlyOwnSkusAllStatusesAndExactQuantity() throws Exception {
         var page = as(STAFF, () -> inventory.getStock(0));
         assertThat(page.getTotalElements()).isEqualTo(stockIds(1).size()); assertThat(page.getSize()).isEqualTo(20);

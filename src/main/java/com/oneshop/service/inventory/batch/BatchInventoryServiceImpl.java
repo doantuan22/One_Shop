@@ -84,6 +84,16 @@ public class BatchInventoryServiceImpl implements BatchInventoryService {
         return saved;
     }
 
+    /** Caller holds the stock lock. Use a current locking read, not a potentially older MySQL snapshot. */
+    public boolean canPickForReservation(Long storeProductId, int quantity) {
+        return !isBatchManaged(storeProductId)
+                || available(batchRepository.findSellableForUpdate(storeProductId, minimumSellableExpiryDate())) >= quantity;
+    }
+
+    private static long available(List<StoreProductBatch> batches) {
+        return batches.stream().filter(batch -> batch.getQty() > 0).mapToLong(StoreProductBatch::getQty).sum();
+    }
+
     @Override
     public List<BatchAllocation> pickFefo(Long storeProductId, int quantity) {
         if (quantity <= 0) {
@@ -91,9 +101,7 @@ public class BatchInventoryServiceImpl implements BatchInventoryService {
         }
         List<StoreProductBatch> batches = batchRepository.findSellableForUpdate(storeProductId,
                 minimumSellableExpiryDate());
-        long available = batches.stream().filter(batch -> batch.getQty() > 0)
-                .mapToLong(StoreProductBatch::getQty).sum();
-        if (available < quantity) {
+        if (available(batches) < quantity) {
             throw new BadRequestException("quantity", "Không đủ tồn khả dụng theo lô (FEFO).");
         }
         List<BatchAllocation> allocations = new ArrayList<>();

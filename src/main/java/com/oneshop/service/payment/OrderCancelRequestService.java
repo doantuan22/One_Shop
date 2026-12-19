@@ -19,11 +19,13 @@ import com.oneshop.repository.OrderCancelRequestRepository;
 import com.oneshop.repository.OrderFulfillmentRepository;
 import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.UserRepository;
+import com.oneshop.service.StaffStoreScopeService;
 import com.oneshop.service.notification.OrderNotificationPublisher;
 import com.oneshop.service.query.Paging;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -65,10 +67,13 @@ public class OrderCancelRequestService {
     private final OrderCancellationService cancellation;
     private final RefundService refunds;
     private final Clock clock;
+    private final StaffStoreScopeService scope;
 
     public OrderCancelRequestService(OrderCancelRequestRepository requests, OrderRepository orders,
                                      OrderFulfillmentRepository fulfillments, UserRepository users,
-                                     OrderCancellationService cancellation, RefundService refunds, Clock clock) {
+                                     OrderCancellationService cancellation, RefundService refunds, Clock clock,
+                                     StaffStoreScopeService scope) {
+        this.scope = scope;
         this.requests = requests;
         this.orders = orders;
         this.fulfillments = fulfillments;
@@ -163,6 +168,10 @@ public class OrderCancelRequestService {
             throw new FulfillmentConflictException(FulfillmentConflictException.INCONSISTENT_FULFILLMENT,
                     "Yêu cầu hủy không thuộc đơn hàng cần duyệt.");
         }
+        List<OrderFulfillment> parts = fulfillments.findByOrderIdForUpdate(orderId);
+        if (actor.getRole().getName() == RoleName.WAREHOUSE_MANAGER) {
+            checkParts(request, parts);
+        }
         if (actor.getRole().getName() == RoleName.CS_AGENT && !csApprovable(order)) {
             throw new AccessDeniedException("CSKH chỉ được duyệt hủy đơn trả khi nhận hàng hoặc tại cửa hàng chưa thu tiền.");
         }
@@ -178,7 +187,6 @@ public class OrderCancelRequestService {
             throw new FulfillmentConflictException(FulfillmentConflictException.ORDER_CANCELLED,
                     "Đơn hàng đã được hủy.");
         }
-        List<OrderFulfillment> parts = fulfillments.findByOrderIdForUpdate(orderId);
         if (!requestable(parts)) {
             throw new FulfillmentConflictException(FulfillmentConflictException.CANCEL_REQUEST_NOT_ALLOWED,
                     "Đơn hàng không còn ở trạng thái có thể hủy sau khi chuẩn bị hàng.");
@@ -221,6 +229,9 @@ public class OrderCancelRequestService {
         Order order = orders.findByIdForUpdate(orderId).orElseThrow(OrderCancelRequestService::notFoundRequest);
         OrderCancelRequest request = requests.findByIdForUpdate(requestId)
                 .orElseThrow(OrderCancelRequestService::notFoundRequest);
+        if (actor.getRole().getName() == RoleName.WAREHOUSE_MANAGER) {
+            checkParts(request, fulfillments.findByOrderIdForUpdate(orderId));
+        }
         if (request.getStatus() == OrderCancelRequestStatus.REJECTED) {
             return Decision.ALREADY_REJECTED;
         }
@@ -258,17 +269,43 @@ public class OrderCancelRequestService {
 
     @Transactional(readOnly = true)
     public Page<OrderCancelRequestResponse> list(OrderCancelRequestStatus status, int page) {
+        if (warehouseManager()) {
+            return requests.searchScoped(status, scope.getAssignedStoreIds(), Paging.page(page, PAGE_SIZE))
+                    .map(this::toResponse);
+        }
         return requests.search(status, Paging.page(page, PAGE_SIZE)).map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
     public OrderCancelRequestResponse get(Long id) {
-        return requests.findById(id).map(this::toResponse).orElseThrow(OrderCancelRequestService::notFoundRequest);
+        var request = requests.findById(id).orElseThrow(OrderCancelRequestService::notFoundRequest);
+        if (warehouseManager()) {
+            checkParts(request, fulfillments.findByOrderIdOrderByAssignedAtAscIdAsc(request.getOrder().getId()));
+        }
+        return toResponse(request);
     }
 
     @Transactional(readOnly = true)
     public long pendingCount() {
+        if (warehouseManager()) {
+            return requests.countScoped(OrderCancelRequestStatus.CANCEL_REQUESTED, scope.getAssignedStoreIds());
+        }
         return requests.countByStatus(OrderCancelRequestStatus.CANCEL_REQUESTED);
+    }
+
+    private static boolean warehouseManager() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> RoleName.WAREHOUSE_MANAGER.authority().equals(a.getAuthority()));
+    }
+
+    private void checkParts(OrderCancelRequest request, List<OrderFulfillment> parts) {
+        var stores = scope.getAssignedStoreIds();
+        var relevant = parts.stream().filter(p -> request.getStatus() == OrderCancelRequestStatus.APPROVED
+                || p.getStatus() != OrderFulfillmentStatus.CANCELLED).toList();
+        if (relevant.isEmpty() || relevant.stream().anyMatch(p -> !stores.contains(p.getStore().getId()))) {
+            throw new AccessDeniedException("Đơn hàng ngoài phạm vi kho được phân công.");
+        }
     }
 
     // ------------------------------------------------------------------ rules
@@ -309,13 +346,20 @@ public class OrderCancelRequestService {
 
     /** CS approval also requires the locked order to be offline and unpaid. */
     private User requireDecider(String email) {
-        return users.findByEmail(email)
+        User actor = users.findByEmail(email)
                 .filter(u -> u.isActive() && u.getRole() != null
                         && (u.getRole().getName() == RoleName.WAREHOUSE_MANAGER
                         || u.getRole().getName() == RoleName.CS_AGENT
                         || u.getRole().getName() == RoleName.ADMIN))
                 .orElseThrow(() -> new AccessDeniedException(
                         "Tài khoản không được xử lý yêu cầu hủy đơn."));
+        boolean warehouse = warehouseManager();
+        if (warehouse != (actor.getRole().getName() == RoleName.WAREHOUSE_MANAGER)
+                || (warehouse && !actor.getEmail().equalsIgnoreCase(
+                        SecurityContextHolder.getContext().getAuthentication().getName()))) {
+            throw new AccessDeniedException("Tài khoản quản lý kho không hợp lệ.");
+        }
+        return actor;
     }
 
     private static void requireFourEyes(User actor, OrderCancelRequest request) {

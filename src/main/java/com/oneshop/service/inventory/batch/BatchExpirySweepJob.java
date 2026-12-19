@@ -1,6 +1,9 @@
 package com.oneshop.service.inventory.batch;
 
 import com.oneshop.entity.BatchCondition;
+import com.oneshop.entity.InventoryMovement;
+import com.oneshop.entity.InventoryMovementType;
+import com.oneshop.repository.InventoryMovementRepository;
 import com.oneshop.repository.StoreProductBatchRepository;
 import com.oneshop.repository.StoreProductRepository;
 import org.slf4j.Logger;
@@ -20,10 +23,13 @@ public class BatchExpirySweepJob {
     private final BatchInventoryService inventory;
     private final StoreProductRepository products;
     private final StoreProductBatchRepository batches;
+    private final InventoryMovementRepository movements;
     private final TransactionTemplate transaction;
 
     public BatchExpirySweepJob(BatchInventoryService inventory, StoreProductRepository products,
-                               StoreProductBatchRepository batches, PlatformTransactionManager manager) {
+                               StoreProductBatchRepository batches, InventoryMovementRepository movements,
+                               PlatformTransactionManager manager) {
+        this.movements = movements;
         this.inventory = inventory;
         this.products = products;
         this.batches = batches;
@@ -62,7 +68,15 @@ public class BatchExpirySweepJob {
         }
         // Expiry can only explain a decrease, bounded by the remaining out-of-date units.
         if (sellable < stock.getQuantity() && stock.getQuantity() - sellable <= expired) {
+            var movement = new InventoryMovement();
+            movement.setStoreProduct(stock);
+            movement.setType(InventoryMovementType.STOCK_ADJUST);
+            movement.setQuantityBefore(stock.getQuantity());
+            movement.setQuantityChange((int) sellable - stock.getQuantity());
+            movement.setQuantityAfter((int) sellable);
+            movement.setNote("FEFO: loại tồn có hạn sử dụng trước " + cutoff);
             stock.setQuantity((int) sellable);
+            movements.save(movement);
         }
     }
 }

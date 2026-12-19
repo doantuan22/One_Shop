@@ -150,7 +150,12 @@ public class OrderCancellationService {
                         "Cửa hàng đã bắt đầu xử lý đơn hàng nên không thể hủy.");
             }
         }
-        if (movements.hasRestorationForLockedOrder(lockedOrder.getId())) {
+        var liveIds = parts.stream().filter(p -> p.getStatus() != OrderFulfillmentStatus.CANCELLED)
+                .map(OrderFulfillment::getId).toList();
+        boolean restored = liveIds.size() == parts.size()
+                ? movements.hasRestorationForLockedOrder(lockedOrder.getId())
+                : liveIds.isEmpty() || movements.restorationForParts(lockedOrder.getId(), liveIds) != 0;
+        if (restored) {
             throw new FulfillmentConflictException(FulfillmentConflictException.INCONSISTENT_FULFILLMENT,
                     "Tồn kho của đơn hàng đã được hoàn trước đó.");
         }
@@ -158,7 +163,7 @@ public class OrderCancellationService {
         boolean expired = timeout || (paymentStatusAfter == OrderPaymentStatus.PAID && status != OrderStatus.CONFIRMED
                 && !allowPrepared);
         if (!reservations.release(lockedOrder, expired)) {
-            inventory.restoreForCancelledOrder(lockedOrder, stockNote);
+            inventory.restoreForCancelledOrder(lockedOrder, stockNote, allowPrepared ? actor : null);
         }
 
         LocalDateTime now = LocalDateTime.now().withNano(0);

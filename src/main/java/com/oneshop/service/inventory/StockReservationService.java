@@ -8,6 +8,7 @@ import com.oneshop.exception.BadRequestException;
 import com.oneshop.repository.StockReservationRepository;
 import com.oneshop.repository.StoreProductRepository;
 import com.oneshop.service.InventoryService;
+import com.oneshop.service.inventory.batch.BatchInventoryServiceImpl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -31,9 +32,11 @@ public class StockReservationService {
     private final StockReservationRepository reservations;
     private final StoreProductRepository stocks;
     private final InventoryService inventory;
+    private final BatchInventoryServiceImpl batches;
 
     public StockReservationService(StockReservationRepository reservations, StoreProductRepository stocks,
-                                   InventoryService inventory) {
+                                   InventoryService inventory, BatchInventoryServiceImpl batches) {
+        this.batches = batches;
         this.reservations = reservations;
         this.stocks = stocks;
         this.inventory = inventory;
@@ -57,7 +60,8 @@ public class StockReservationService {
     }
 
     public void reserve(Order order, StoreProduct lockedStock, int quantity, LocalDateTime deadline) {
-        if (quantity <= 0 || quantity > lockedStock.getAvailableQuantity()) {
+        if (quantity <= 0 || quantity > lockedStock.getAvailableQuantity()
+                || !batches.canPickForReservation(lockedStock.getId(), lockedStock.getReservedQuantity() + quantity)) {
             throw new BadRequestException("quantity", "Chi nhánh không đủ hàng cho số lượng đã chọn.");
         }
         lockedStock.setReservedQuantity(lockedStock.getReservedQuantity() + quantity);
@@ -111,8 +115,13 @@ public class StockReservationService {
             if (line.getStatus() != ACTIVE && line.getStatus() != EXPIRED) {
                 return Result.UNAVAILABLE;
             }
-            if (line.getStatus() == EXPIRED
-                    && locked.get(line.getStoreProductId()).getAvailableQuantity() < line.getQuantity()) {
+            var stock = locked.get(line.getStoreProductId());
+            // A sweep cannot lower physical quantity below holds. Recheck actual lots before
+            // restoring promotions or consuming any line; expired holds must yield to active ones.
+            boolean expired = line.getStatus() == EXPIRED;
+            if ((expired && stock.getAvailableQuantity() < line.getQuantity())
+                    || !batches.canPickForReservation(stock.getId(),
+                            line.getQuantity() + (expired ? stock.getReservedQuantity() : 0))) {
                 return Result.UNAVAILABLE;
             }
         }

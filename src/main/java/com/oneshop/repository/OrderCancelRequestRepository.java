@@ -36,4 +36,21 @@ public interface OrderCancelRequestRepository extends JpaRepository<OrderCancelR
     Page<OrderCancelRequest> search(@Param("status") OrderCancelRequestStatus status, Pageable pageable);
 
     long countByStatus(OrderCancelRequestStatus status);
+
+    // After approval there are no live parts; only show history wholly within the assigned warehouses.
+    String WAREHOUSE_SCOPE = """
+            exists (select 1 from OrderFulfillment f where f.order = r.order
+                and (r.status = 'APPROVED' or f.status <> 'CANCELLED') and f.store.id in :stores)
+            and not exists (select 1 from OrderFulfillment f where f.order = r.order
+                and (r.status = 'APPROVED' or f.status <> 'CANCELLED') and f.store.id not in :stores)
+            """;
+
+    @EntityGraph(attributePaths = {"order", "requestedBy", "decidedBy"})
+    @Query("select r from OrderCancelRequest r where (:status is null or r.status = :status) and "
+            + WAREHOUSE_SCOPE + " order by r.requestedAt desc, r.id desc")
+    Page<OrderCancelRequest> searchScoped(@Param("status") OrderCancelRequestStatus status,
+                                          @Param("stores") List<Long> stores, Pageable pageable);
+
+    @Query("select count(r) from OrderCancelRequest r where r.status = :status and " + WAREHOUSE_SCOPE)
+    long countScoped(@Param("status") OrderCancelRequestStatus status, @Param("stores") List<Long> stores);
 }
