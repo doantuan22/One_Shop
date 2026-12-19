@@ -4,9 +4,11 @@ import com.oneshop.config.PaymentProperties;
 import com.oneshop.entity.Order;
 import com.oneshop.entity.Payment;
 import com.oneshop.entity.PaymentProvider;
+import com.oneshop.exception.BadRequestException;
 import com.oneshop.exception.PaymentConflictException;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.EnumMap;
 import java.util.List;
 
@@ -34,6 +36,35 @@ public class PaymentGatewayRegistry {
 
     public boolean onlineAvailable() {
         return gateways.values().stream().anyMatch(PaymentGateway::onlineAvailable);
+    }
+
+    /**
+     * Ensures at least one available online gateway accepts {@code amount} (0đ orders do not use a gateway).
+     *
+     * @throws BadRequestException when every available online gateway refuses the amount
+     */
+    public void validateOnlineAmount(BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            return;
+        }
+        List<PaymentGateway> available = gateways.values().stream()
+                .filter(PaymentGateway::onlineAvailable)
+                .toList();
+        if (available.isEmpty()) {
+            return;
+        }
+        BadRequestException firstFailure = null;
+        for (PaymentGateway gateway : available) {
+            try {
+                gateway.validateAmount(amount);
+                return;
+            } catch (BadRequestException ex) {
+                if (firstFailure == null) {
+                    firstFailure = ex;
+                }
+            }
+        }
+        throw new BadRequestException("paymentMethod", firstFailure.getMessage());
     }
 
     public boolean simulationAvailable(List<Payment> attempts) {

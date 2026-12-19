@@ -11,6 +11,7 @@ import com.oneshop.service.payment.PaymentGateway;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
@@ -53,6 +54,11 @@ public class PayosPaymentGateway implements PaymentGateway {
     @Override
     public boolean onlineAvailable() {
         return properties.isConfigured();
+    }
+
+    @Override
+    public void validateAmount(BigDecimal amount) {
+        PayosMath.toVnd(amount, properties);
     }
 
     @Override

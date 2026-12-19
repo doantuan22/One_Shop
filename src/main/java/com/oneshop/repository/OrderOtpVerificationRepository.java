@@ -1,7 +1,9 @@
 package com.oneshop.repository;
 
 import com.oneshop.entity.OrderOtpVerification;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -19,6 +21,10 @@ public interface OrderOtpVerificationRepository extends JpaRepository<OrderOtpVe
 
     /** The newest code of this account for one checkout form (it may be verified, expired or used up: the caller checks). */
     Optional<OrderOtpVerification> findFirstByUserIdAndCheckoutRefOrderByIdDesc(Long userId, String checkoutRef);
+
+    /** Locking lookup of the newest code for verification so concurrent attempts serialize. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<OrderOtpVerification> findTopByUserIdAndCheckoutRefOrderByIdDesc(Long userId, String checkoutRef);
 
     /** The newest code ever sent to this account, used or not (resend cool-down). */
     Optional<OrderOtpVerification> findFirstByUserIdOrderByIdDesc(Long userId);

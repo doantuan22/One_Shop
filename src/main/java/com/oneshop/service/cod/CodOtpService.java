@@ -10,6 +10,7 @@ import com.oneshop.repository.UserRepository;
 import com.oneshop.service.OtpMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
@@ -60,9 +61,14 @@ public class CodOtpService {
      * idempotency key and the canonical receiver phone. Refused while the resend cool-down or the hourly issue cap
      * applies. If the mail cannot be sent nothing is kept (the transaction rolls back).
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void issue(String customerEmail, String checkoutRef, String receiverPhone) {
         User user = requireActiveAccount(customerEmail);
+        // Serialize issue attempts per account so cooldown and hourly quota cannot race under concurrency.
+        user = users.findByIdForUpdate(user.getId()).orElse(user);
+        if (!user.isActive()) {
+            throw new BadRequestException("email", "Tài khoản này đã bị vô hiệu hóa. Vui lòng liên hệ OneShop.");
+        }
         String key = requireCheckoutRef(checkoutRef);
         String phone = canonicalPhone(receiverPhone);
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
@@ -101,13 +107,13 @@ public class CodOtpService {
      * {@code noRollbackFor}. The lookup is scoped to the signed-in account, so another customer can never verify or
      * burn this account's code.
      */
-    @Transactional(noRollbackFor = BadRequestException.class)
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = BadRequestException.class)
     public void verify(String customerEmail, String checkoutRef, String rawOtp) {
         User user = requireActiveAccount(customerEmail);
         String key = requireCheckoutRef(checkoutRef);
         LocalDateTime now = LocalDateTime.now(clock).withNano(0);
 
-        OrderOtpVerification row = otps.findFirstByUserIdAndCheckoutRefOrderByIdDesc(user.getId(), key)
+        OrderOtpVerification row = otps.findTopByUserIdAndCheckoutRefOrderByIdDesc(user.getId(), key)
                 .orElseThrow(() -> new BadRequestException("otp",
                         "Chưa có mã OTP hợp lệ cho phiên đặt hàng này. Vui lòng gửi mã mới."));
         if (!row.getExpiresAt().isAfter(now)) {

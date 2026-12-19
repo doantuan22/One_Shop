@@ -35,6 +35,29 @@ class PayosPaymentGatewayTest {
     }
 
     @Test
+    void validateOnlineAmountEnforcesPayosLimitsOnlyWhenNoOtherGatewayAcceptsIt() {
+        properties.setClientId("id");
+        properties.setApiKey("key");
+        properties.setChecksumKey("sum");
+        properties.setPublicBaseUrl("https://shop.example.com");
+
+        var paymentProps = new com.oneshop.config.PaymentProperties();
+        paymentProps.setMockGatewayEnabled(false);
+        var payosOnly = new com.oneshop.service.payment.PaymentGatewayRegistry(List.of(gateway), paymentProps);
+        assertThatThrownBy(() -> payosOnly.validateOnlineAmount(new java.math.BigDecimal("1000")))
+                .isInstanceOf(com.oneshop.exception.BadRequestException.class)
+                .hasMessageContaining("2000");
+        assertThatThrownBy(() -> payosOnly.validateOnlineAmount(new java.math.BigDecimal("2000.50")))
+                .isInstanceOf(com.oneshop.exception.BadRequestException.class);
+        payosOnly.validateOnlineAmount(new java.math.BigDecimal("2000"));
+        payosOnly.validateOnlineAmount(java.math.BigDecimal.ZERO);
+
+        paymentProps.setMomoMockEnabled(true);
+        var withMock = new com.oneshop.service.payment.PaymentGatewayRegistry(List.of(gateway), paymentProps);
+        withMock.validateOnlineAmount(new java.math.BigDecimal("1000"));
+    }
+
+    @Test
     void simulationIsNeverAvailableWithRealMoney() {
         assertThat(gateway.enabled()).isFalse();
         assertThat(gateway.provider()).isEqualTo(PaymentProvider.PAYOS);

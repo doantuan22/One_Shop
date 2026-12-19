@@ -6,17 +6,22 @@ import com.oneshop.entity.OrderStatus;
 import com.oneshop.entity.Payment;
 import com.oneshop.entity.PaymentMethod;
 import com.oneshop.entity.PaymentStatus;
+import com.oneshop.entity.StockReservation;
 import com.oneshop.entity.User;
 import com.oneshop.exception.PaymentConflictException;
 import com.oneshop.exception.ResourceNotFoundException;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.repository.OrderRepository;
 import com.oneshop.repository.PaymentRepository;
+import com.oneshop.repository.StockReservationRepository;
 import com.oneshop.service.PaymentDeadlinePolicy;
 import com.oneshop.service.inventory.StockReservationService;
 import com.oneshop.service.inventory.StockReservationService.Result;
+import com.oneshop.service.inventory.batch.BatchInventoryService;
+import com.oneshop.service.payment.payos.PayosMath;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,6 +65,8 @@ public class PaymentReconciliationService {
     private final OrderCancellationService cancellation;
     private final RefundService refunds;
     private final StockReservationService reservations;
+    private StockReservationRepository stockReservations;
+    private BatchInventoryService batchInventory;
 
     public PaymentReconciliationService(OrderRepository orders, PaymentRepository payments, PaymentGatewayRegistry gateways,
                                         PaymentDeadlinePolicy deadlines, OrderStatusWriter writer,
@@ -73,6 +80,16 @@ public class PaymentReconciliationService {
         this.writer = writer;
         this.cancellation = cancellation;
         this.refunds = refunds;
+    }
+
+    @Autowired(required = false)
+    void setStockReservations(StockReservationRepository stockReservations) {
+        this.stockReservations = stockReservations;
+    }
+
+    @Autowired(required = false)
+    void setBatchInventory(BatchInventoryService batchInventory) {
+        this.batchInventory = batchInventory;
     }
 
     // ------------------------------------------------------------------ customer simulation (gateway callback)
@@ -185,6 +202,9 @@ public class PaymentReconciliationService {
                 if (refunds.requestUnmatchedMoney(order, rows, null) > 0) {
                     writer.audit(order, actor, note("DUPLICATE_PAYMENT", trigger,
                             "kết quả", "nhận thêm tiền trên đơn đã thanh toán; chờ hoàn tiền thủ công"));
+                } else if (trigger == Trigger.PROVIDER_WEBHOOK && hasExcessOnCollectedPayos(rows)) {
+                    writer.audit(order, actor, note("DUPLICATE_PAYMENT", trigger,
+                            "kết quả", "nhận thêm tiền trên cùng link payOS đã thu; cần đối soát hoàn chênh lệch"));
                 }
                 return PaymentOutcome.ALREADY_PAID;
             }
@@ -197,7 +217,9 @@ public class PaymentReconciliationService {
                 Payment row = rowOf(rows, verification);
                 LocalDateTime at = verification.capturedAt();
                 requireMatchingCollection(order, row);
-                Result stock = reservations.consume(order);
+                Result stock = stockReservations != null && batchInventory != null
+                        ? reservations.consume(order, () -> hasSellableBatches(order))
+                        : reservations.consume(order);
                 if (stock == Result.CONSUMED_STOCK || (stock == Result.LEGACY && at != null && at.isBefore(deadline))) {
                     return confirm(order, row, at, actor, trigger, verification);
                 }
@@ -407,6 +429,34 @@ public class PaymentReconciliationService {
                 && p.getMethod() == PaymentMethod.ONLINE
                 && (MockLedger.stateOf(p) == LedgerState.CAPTURED || MockLedger.stateOf(p) == LedgerState.SETTLED))
                 .findFirst().orElse(null);
+    }
+
+    private boolean hasSellableBatches(Order order) {
+        if (stockReservations == null || batchInventory == null) {
+            return true;
+        }
+        // Runs inside StockReservationService.consume after StoreProduct rows are locked, before any deduction.
+        for (StockReservation line : stockReservations.findByOrderIdOrderByStoreProductId(order.getId())) {
+            Long storeProductId = line.getStoreProductId();
+            if (batchInventory.isBatchManaged(storeProductId)
+                    && batchInventory.sellableTotal(storeProductId) < line.getQuantity()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean hasExcessOnCollectedPayos(List<Payment> rows) {
+        for (Payment row : rows) {
+            if (row.isRealMoneyGateway() && row.getStatus() == PaymentStatus.SUCCESS
+                    && row.getProviderAmountPaid() != null) {
+                Long expected = PayosMath.exactVnd(row.getAmount());
+                if (expected != null && row.getProviderAmountPaid() > expected) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static ResourceNotFoundException notFound() {

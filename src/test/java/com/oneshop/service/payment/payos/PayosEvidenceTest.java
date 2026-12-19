@@ -105,4 +105,30 @@ class PayosEvidenceTest {
         assertThat(row.getProviderStatus()).isNull();
         assertThat(row.getProviderAmountPaid()).isNull();
     }
+
+    @Test
+    void aSecondDistinctWebhookOnAnAlreadyPaidRowDoesNotOverwriteOriginalReferenceOrTime() {
+        assertThat(evidence.applyFullPaymentWebhook(row, webhook(123456789L, 200000, "link-abc", "00", "00"))).isTrue();
+        LocalDateTime originalPaidAt = row.getProviderPaidAt();
+
+        PayosApi.WebhookEvent second = new PayosApi.WebhookEvent(true, "00", 123456789L, 200000L, "VND", "link-abc",
+                "FT-SECOND", "2026-10-27 16:20:00", "00");
+        assertThat(evidence.applyFullPaymentWebhook(row, second)).isFalse();
+        assertThat(row.getProviderReference()).isEqualTo("FT9");
+        assertThat(row.getProviderPaidAt()).isEqualTo(originalPaidAt);
+    }
+
+    @Test
+    void linkSyncWithAdditionalTransferPreservesOriginalReferenceAndTracksCumulativePaidAmount() {
+        evidence.applyLinkInfo(row, info(123456789L, 200000, 200000, "PAID", "2026-10-27 16:10:00"));
+        LocalDateTime originalPaidAt = row.getProviderPaidAt();
+
+        PayosApi.LinkInfo withSecond = new PayosApi.LinkInfo("link-abc", 123456789L, 200000, 400000, 0, "PAID",
+                List.of(new PayosApi.Transaction("FT1", 200000, "2026-10-27 16:10:00"),
+                        new PayosApi.Transaction("FT2", 200000, "2026-10-27 16:20:00")));
+        assertThat(evidence.applyLinkInfo(row, withSecond)).isTrue();
+        assertThat(row.getProviderReference()).isEqualTo("FT1");
+        assertThat(row.getProviderPaidAt()).isEqualTo(originalPaidAt);
+        assertThat(row.getProviderAmountPaid()).isEqualTo(400000L);
+    }
 }

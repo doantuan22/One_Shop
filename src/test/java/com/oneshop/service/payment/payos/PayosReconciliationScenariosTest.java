@@ -40,6 +40,7 @@ import static com.oneshop.service.payment.payos.PayosTestSupport.paid;
 import static com.oneshop.service.payment.payos.PayosTestSupport.payos;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -374,6 +375,46 @@ class PayosReconciliationScenariosTest {
 
         verify(cancellation, times(1)).cancelAndRestore(any(), anyString(), anyString(), any(), eq(OrderPaymentStatus.UNPAID));
         assertThat(ledgerRows).isEmpty();
+    }
+
+    @Test
+    void fefoBatchShortageAfterPaymentRoutesToUnavailableCancellationAndRefundInsteadOfRollback() {
+        var stockReservations = mock(com.oneshop.repository.StockReservationRepository.class);
+        var batchInventory = mock(com.oneshop.service.inventory.batch.BatchInventoryService.class);
+        var realReservations = new com.oneshop.service.inventory.StockReservationService(
+                stockReservations,
+                mock(com.oneshop.repository.StoreProductRepository.class),
+                mock(com.oneshop.service.InventoryService.class));
+        var sp = new com.oneshop.entity.StoreProduct();
+        ReflectionTestUtils.setField(sp, "id", 101L);
+        sp.setQuantity(1);
+        ReflectionTestUtils.setField(sp, "reservedQuantity", 1);
+        var line = new com.oneshop.entity.StockReservation(order, sp, 1, CREATED.plusMinutes(15));
+        when(stockReservations.findByOrderIdOrderByStoreProductId(5L)).thenReturn(List.of(line));
+        when(batchInventory.isBatchManaged(101L)).thenReturn(true);
+        when(batchInventory.sellableTotal(101L)).thenReturn(0L);
+
+        var spRepo = mock(com.oneshop.repository.StoreProductRepository.class);
+        when(spRepo.findAllByIdForUpdate(List.of(101L))).thenReturn(List.of(sp));
+        var inv = mock(com.oneshop.service.InventoryService.class);
+        var resSvc = new com.oneshop.service.inventory.StockReservationService(stockReservations, spRepo, inv);
+        var registry = new com.oneshop.service.payment.PaymentGatewayRegistry(
+                List.of(new PayosPaymentGateway(new PayosProperties())), new PaymentProperties());
+        var fefoEngine = new PaymentReconciliationService(orders, payments, registry,
+                new PaymentDeadlinePolicy(new PaymentProperties(), clock), writer, cancellation, refunds, resSvc);
+        ReflectionTestUtils.setField(fefoEngine, "stockReservations", stockReservations);
+        ReflectionTestUtils.setField(fefoEngine, "batchInventory", batchInventory);
+
+        Payment row = paid(row(1, 111), CREATED.plusMinutes(5));
+        clock.set(CREATED.plusMinutes(6));
+
+        assertThat(fefoEngine.reconcileLocked(order, Trigger.PROVIDER_WEBHOOK, null))
+                .isEqualTo(PaymentOutcome.CANCELLED_LATE_PAYMENT);
+        assertThat(row.getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+        assertThat(order.getOrderStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(ledgerRows).singleElement().satisfies(r ->
+                assertThat(r.getStatus()).isEqualTo(PaymentRefundStatus.MANUAL_REQUESTED));
+        verify(inv, never()).deductForOrder(any(), anyInt(), any());
     }
 
     @Test

@@ -563,6 +563,9 @@ public class CheckoutServiceImpl implements CheckoutService {
         }
         OrderOtpVerification verifiedCodOtp = codDecision == CodPolicyService.Decision.OTP_REQUIRED
                 ? codOtpService.requireVerified(customerEmail, key, request.receiverPhone()) : null;
+        if (method == PaymentMethod.ONLINE && sessionTotal.signum() > 0 && gateway != null) {
+            gateway.validateOnlineAmount(sessionTotal);
+        }
 
         CheckoutSession session = new CheckoutSession();
         session.setUser(user);

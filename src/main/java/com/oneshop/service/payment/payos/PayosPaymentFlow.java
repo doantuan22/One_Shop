@@ -27,8 +27,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Hosted-checkout flow with payOS. Every payOS HTTP call happens OUTSIDE a database transaction: a short transaction
@@ -234,7 +237,9 @@ public class PayosPaymentFlow implements PaymentEvidenceRefresher {
             return row.getCheckoutUrl();
         }
         // adopted an existing link: take payOS's own state as evidence and let the engine decide if it is already paid
-        evidence.applyLinkInfo(row, existing);
+        if (!evidence.applyLinkInfo(row, existing)) {
+            return null;
+        }
         row.setCheckoutUrl(properties.getCheckoutBaseUrl() + linkId);
         payments.saveAndFlush(row);
         reconciliation.reconcileLocked(order, PaymentReconciliationService.Trigger.CUSTOMER_CALLBACK, null);
@@ -263,43 +268,52 @@ public class PayosPaymentFlow implements PaymentEvidenceRefresher {
      */
     @Override
     public boolean refresh(Long orderId) {
-        List<long[]> targets = tx.execute(status -> {
-            List<Payment> rows = payments.findByOrderIdOrderByIdAsc(orderId).stream()
-                    .filter(p -> p.isRealMoneyGateway() && p.getProviderOrderCode() != null && p.getStatus() != PaymentStatus.SUCCESS)
-                    .toList();
-            int skip = Math.max(0, rows.size() - 5); // an Order never has more than a few attempts; bound the calls
-            return rows.stream().skip(skip).map(p -> new long[]{p.getId(), p.getProviderOrderCode()}).toList();
-        });
+        List<long[]> targets = tx.execute(status -> payments.findByOrderIdOrderByIdAsc(orderId).stream()
+                .filter(p -> p.isRealMoneyGateway() && p.getProviderOrderCode() != null)
+                .map(p -> new long[]{p.getId(), p.getProviderOrderCode()})
+                .toList());
         if (targets == null || targets.isEmpty()) {
             return true;
         }
         Map<Long, PayosApi.LinkInfo> answers = new LinkedHashMap<>();
-        boolean complete = true;
+        AtomicBoolean complete = new AtomicBoolean(true);
+        Set<Long> queriedIds = new LinkedHashSet<>();
         for (long[] target : targets) {
+            queriedIds.add(target[0]);
             try {
                 answers.put(target[0], api.getLink(target[1]));
             } catch (PayosException.NotFound ex) {
                 // never created at payOS (the process stopped before the call): nothing there to learn
             } catch (PayosException ex) {
-                complete = false;
+                complete.set(false);
                 log.warn("payOS lookup of orderCode {} failed: {}", target[1], ex.getMessage());
             }
         }
-        if (!answers.isEmpty()) {
-            tx.executeWithoutResult(status -> {
-                orders.findByIdForUpdate(orderId);
-                for (Map.Entry<Long, PayosApi.LinkInfo> answer : answers.entrySet()) {
-                    payments.findById(answer.getKey()).filter(p -> p.getOrder().getId().equals(orderId))
-                            .ifPresent(row -> {
-                                if (row.getStatus() != PaymentStatus.SUCCESS) {
-                                    evidence.applyLinkInfo(row, answer.getValue());
-                                    payments.saveAndFlush(row);
-                                }
-                            });
+        tx.executeWithoutResult(status -> {
+            orders.findByIdForUpdate(orderId);
+            List<Payment> currentRows = payments.findByOrderIdOrderByIdAsc(orderId).stream()
+                    .filter(p -> p.isRealMoneyGateway() && p.getProviderOrderCode() != null)
+                    .toList();
+            if (currentRows.stream().anyMatch(p -> !queriedIds.contains(p.getId()))) {
+                // Another attempt was added while payOS calls were in flight; caller must re-refresh.
+                complete.set(false);
+            }
+            for (Map.Entry<Long, PayosApi.LinkInfo> answer : answers.entrySet()) {
+                Payment row = payments.findById(answer.getKey())
+                        .filter(p -> p.getOrder().getId().equals(orderId))
+                        .orElse(null);
+                if (row == null) {
+                    complete.set(false);
+                    continue;
                 }
-            });
-        }
-        return complete;
+                if (!evidence.applyLinkInfo(row, answer.getValue())) {
+                    complete.set(false);
+                    continue;
+                }
+                payments.saveAndFlush(row);
+            }
+        });
+        return complete.get();
     }
 
     /** Refresh from payOS, then let the engine decide. If payOS cannot answer, nothing is decided. */
