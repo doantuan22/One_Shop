@@ -39,9 +39,9 @@
         <strong th:text="${requests.totalPages}">1</strong>
     </span>
     <ul class="pagination mb-0">
-        <li class="page-item" th:classappend="${requests.first} ? 'disabled'"><a class="page-link"
+        <li class="page-item" th:classappend="${requests.first} ? 'disabled'"><a class="page-link" th:attr="tabindex=${requests.first} ? -1 : null, aria-disabled=${requests.first} ? true : null"
             th:href="@{/cs/cancel-requests(page=${requests.number - 1})}">Trước</a></li>
-        <li class="page-item" th:classappend="${requests.last} ? 'disabled'"><a class="page-link"
+        <li class="page-item" th:classappend="${requests.last} ? 'disabled'"><a class="page-link" th:attr="tabindex=${requests.last} ? -1 : null, aria-disabled=${requests.last} ? true : null"
             th:href="@{/cs/cancel-requests(page=${requests.number + 1})}">Sau</a></li>
     </ul>
 </nav>

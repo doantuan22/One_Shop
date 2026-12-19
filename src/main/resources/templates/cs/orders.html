@@ -51,9 +51,9 @@
             <span th:text="${orders.totalElements}">0</span> đơn
         </span>
         <ul class="pagination mb-0">
-            <li class="page-item" th:classappend="${orders.first} ? 'disabled'"><a class="page-link"
+            <li class="page-item" th:classappend="${orders.first} ? 'disabled'"><a class="page-link" th:attr="tabindex=${orders.first} ? -1 : null, aria-disabled=${orders.first} ? true : null"
                 th:href="@{/cs/orders(page=${orders.number - 1},orderId=${orderId})}">Trước</a></li>
-            <li class="page-item" th:classappend="${orders.last} ? 'disabled'"><a class="page-link"
+            <li class="page-item" th:classappend="${orders.last} ? 'disabled'"><a class="page-link" th:attr="tabindex=${orders.last} ? -1 : null, aria-disabled=${orders.last} ? true : null"
                 th:href="@{/cs/orders(page=${orders.number + 1},orderId=${orderId})}">Sau</a></li>
         </ul>
     </nav>

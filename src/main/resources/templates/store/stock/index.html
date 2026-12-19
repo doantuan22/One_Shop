@@ -111,9 +111,9 @@
             <span th:text="${stock.totalElements}">20</span> SKU
         </span>
         <ul class="pagination mb-0">
-            <li class="page-item" th:classappend="${stock.first} ? 'disabled'"><a class="page-link"
+            <li class="page-item" th:classappend="${stock.first} ? 'disabled'"><a class="page-link" th:attr="tabindex=${stock.first} ? -1 : null, aria-disabled=${stock.first} ? true : null"
                 th:href="@{/store/stock(page=${stock.number - 1}, q=${q}, level=${level == 'all' ? '' : level}, sort=${sort})}">Trước</a></li>
-            <li class="page-item" th:classappend="${stock.last} ? 'disabled'"><a class="page-link"
+            <li class="page-item" th:classappend="${stock.last} ? 'disabled'"><a class="page-link" th:attr="tabindex=${stock.last} ? -1 : null, aria-disabled=${stock.last} ? true : null"
                 th:href="@{/store/stock(page=${stock.number + 1}, q=${q}, level=${level == 'all' ? '' : level}, sort=${sort})}">Sau</a></li>
         </ul>
     </nav>

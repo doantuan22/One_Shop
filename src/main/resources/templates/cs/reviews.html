@@ -52,10 +52,10 @@
     </span>
     <ul class="pagination mb-0">
         <li class="page-item" th:classappend="${reviews.hasPrevious()} ? '' : 'disabled'">
-            <a class="page-link" th:href="@{/cs/reviews(page=${reviews.number - 1})}">Trang trước</a>
+            <a class="page-link" th:attr="tabindex=${!reviews.hasPrevious()} ? -1 : null, aria-disabled=${!reviews.hasPrevious()} ? true : null" th:href="@{/cs/reviews(page=${reviews.number - 1})}">Trang trước</a>
         </li>
         <li class="page-item" th:classappend="${reviews.hasNext()} ? '' : 'disabled'">
-            <a class="page-link" th:href="@{/cs/reviews(page=${reviews.number + 1})}">Trang sau</a>
+            <a class="page-link" th:attr="tabindex=${!reviews.hasNext()} ? -1 : null, aria-disabled=${!reviews.hasNext()} ? true : null" th:href="@{/cs/reviews(page=${reviews.number + 1})}">Trang sau</a>
         </li>
     </ul>
 </nav>

@@ -645,3 +645,19 @@
         transform: none;
     }
 }
+
+/* CS pages render under the client layout (no .os-app): provide the shared ops primitives locally. */
+.branch-ops .os-page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: .75rem 1.5rem;
+    padding-bottom: .9rem;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+.branch-ops .os-id-link { font-weight: 600; text-decoration: none; }
+.branch-ops .os-id-link:hover { text-decoration: underline; }
+.branch-ops .os-col-code { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.branch-ops .page-item.disabled .page-link { pointer-events: none; }

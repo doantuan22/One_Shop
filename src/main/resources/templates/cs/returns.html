@@ -51,9 +51,9 @@
             <span th:text="${returns.totalElements}">0</span> yêu cầu
         </span>
         <ul class="pagination mb-0">
-            <li class="page-item" th:classappend="${returns.first} ? 'disabled'"><a class="page-link"
+            <li class="page-item" th:classappend="${returns.first} ? 'disabled'"><a class="page-link" th:attr="tabindex=${returns.first} ? -1 : null, aria-disabled=${returns.first} ? true : null"
                 th:href="@{/cs/returns(page=${returns.number - 1},status=${status})}">Trước</a></li>
-            <li class="page-item" th:classappend="${returns.last} ? 'disabled'"><a class="page-link"
+            <li class="page-item" th:classappend="${returns.last} ? 'disabled'"><a class="page-link" th:attr="tabindex=${returns.last} ? -1 : null, aria-disabled=${returns.last} ? true : null"
                 th:href="@{/cs/returns(page=${returns.number + 1},status=${status})}">Sau</a></li>
         </ul>
     </nav>
