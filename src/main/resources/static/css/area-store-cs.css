@@ -661,3 +661,21 @@
 .branch-ops .os-id-link:hover { text-decoration: underline; }
 .branch-ops .os-col-code { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .branch-ops .page-item.disabled .page-link { pointer-events: none; }
+
+/* Review polish: back link follows the coral link colour; filter chips are lighter until active. */
+.branch-ops .ops-back { color: var(--bs-link-color, #99502d); }
+.branch-ops .ops-back:hover { color: var(--bs-link-hover-color, var(--bs-link-color, #99502d)); }
+.branch-ops .ops-filter-nav .btn:not(.active) {
+    color: var(--bs-body-color);
+    background: var(--bs-body-bg);
+    border-color: var(--bs-border-color);
+    font-weight: 500;
+}
+.branch-ops .ops-filter-nav .btn:not(.active):hover {
+    border-color: var(--os-action, var(--bs-primary));
+    color: var(--bs-link-color, #99502d);
+}
+@media (max-width: 575.98px) {
+    .branch-ops .ops-filter-nav { flex-wrap: nowrap; overflow-x: auto; padding-bottom: .25rem; }
+    .branch-ops .ops-filter-nav .btn { flex: 0 0 auto; white-space: nowrap; }
+}
