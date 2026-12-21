@@ -6,7 +6,7 @@ import com.oneshop.web.SelectedStoreInterceptor;
 import com.oneshop.service.ProductService;
 import com.oneshop.service.ReviewService;
 import com.oneshop.service.StoreProductService;
-import org.springframework.data.domain.PageRequest;
+import com.oneshop.service.variant.ProductCatalogReader;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -32,21 +32,21 @@ public class ProductController {
     private final ProductService productService;
     private final StoreProductService storeProductService;
     private final ReviewService reviewService;
+    private final ProductCatalogReader catalogReader;
 
     public ProductController(ProductService productService, StoreProductService storeProductService,
-                             ReviewService reviewService) {
+                             ReviewService reviewService, ProductCatalogReader catalogReader) {
         this.productService = productService;
         this.storeProductService = storeProductService;
         this.reviewService = reviewService;
+        this.catalogReader = catalogReader;
     }
 
-    /** Product names and SKUs for the search-box suggestions (the public catalog; no stock or price). */
+    /** Product names, line names and SKUs for the search-box suggestions (the public catalog; no stock or price). */
     @GetMapping("/products/suggest")
     @ResponseBody
     public java.util.List<java.util.Map<String, String>> suggest() {
-        return productService.searchProducts(ProductSearchCriteria.none(), com.oneshop.service.query.Paging.page(0, 500)).getContent().stream()
-                .map(p -> java.util.Map.of("sku", p.sku(), "name", p.name()))
-                .toList();
+        return catalogReader.suggest();
     }
 
     @GetMapping("/products")
