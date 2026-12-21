@@ -23,3 +23,9 @@ Tests: an isolated MySQL test database named oneshop_p4_test is ready for you. F
   bash D:/One_Shop/.ai/onni/tmp/9d6b850e-fbd6-4e65-8e96-cac4143aac3f/mvnt.sh oneshop_p4_test test -Dtest='SomeTest,Other*'
 (it takes DB credentials from the local .env without printing them; never print or commit credentials; use only this database). Full suite = the same without -Dtest (~8 minutes; use a long timeout). -q is on: no output and exit 0 means success; reports are in target/surefire-reports.
 Rules: stay inside your scope, others are editing the rest in parallel right now. No new dependencies. Do not weaken, skip or delete existing tests; if one asserts behaviour this order changes on purpose, adapt it and say so in the report. Preserve file line endings. Commit your work on your branch; do not push or merge. Report exact test commands with exit codes.
+
+=== ADDITIONS AFTER INVESTIGATION (binding) ===
+- The picker is placed OUTSIDE the action box (which has th:if="${detail.inStock()}"): an out-of-stock SKU still shows it.
+- Shared reviews and reviewable items: query by r.product.group.id / sp.product.group.id. Do not use ProductRepository.findVisibleByGroupId (it drops hidden siblings).
+- Checkout has two item lists. Add the label to the preview.selection.items list only; the allocation plan lines (AllocationPlanResponse) keep the product name, which already contains the variant.
+- Description fallback: rebuild ProductResponse inside getProductDetail; do not touch the constructor of StoreProductServiceImpl or its other methods.
