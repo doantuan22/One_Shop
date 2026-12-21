@@ -211,6 +211,22 @@ class ReviewWebIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void reviewsOfALineNameTheVariantAndTheFormSendsTheBoughtSku() throws Exception {
+        when(storeProductService.getProductDetail(eq(7L), any())).thenReturn(productDetail());
+        when(reviewService.getProductReviews(7L)).thenReturn(new ProductReviewsResponse(1, 5, List.of(
+                new ReviewResponse(1L, "Khách", 5, "Tốt", LocalDateTime.now(), null, null, null, "15 <i>Lover</i>"))));
+        when(reviewService.getProductReviewItems(CUSTOMER, 7L)).thenReturn(List.of(
+                new ReviewableItemResponse(8L, "Son 20 Pioneer", false, 77L, 42L, 9L, "OneShop Thủ Đức", null)));
+
+        String html = get("/products/7", "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).body();
+
+        String form = html.substring(html.indexOf("data-review-item"));
+        assertThat(form.substring(0, form.indexOf("</form>"))).contains("Son 20 Pioneer")
+                .containsPattern("name=\"productId\" value=\"8\"");
+        assertThat(html).contains("Phân loại: 15 &lt;i&gt;Lover&lt;/i&gt;");
+    }
+
+    @Test
     void productPageWithNoReviewsSaysSo() throws Exception {
         when(storeProductService.getProductDetail(eq(7L), any())).thenReturn(productDetail());
 

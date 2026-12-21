@@ -85,6 +85,22 @@ class ProductDetailVariantWebIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void imageOptionShowsThumbnailsAndTextOptionOnlyText() throws Exception {
+        when(storeProductService.getProductDetail(eq(24L), any())).thenReturn(detail(List.of(
+                new VariantOptionResponse(1L, "Loại", VariantDisplayType.IMAGE, "Rosy Lips", List.of(
+                        new VariantOptionResponse.Choice(1L, "Rosy Lips", null, "https://img.test/rosy.jpg", 24L, true, true, true),
+                        choice(21L, "Original", null, false, true, true))),
+                new VariantOptionResponse(2L, "Dung tích", VariantDisplayType.TEXT, "4.8g", List.of(
+                        new VariantOptionResponse.Choice(3L, "4.8g", "#B5545C", "https://img.test/size.jpg", 24L, true, true, true),
+                        choice(20L, "7g", null, false, true, true))))));
+
+        String html = get("/products/24").body();
+
+        assertThat(html).contains("https://img.test/rosy.jpg", "Original", "7g")
+                .doesNotContain("https://img.test/size.jpg", "background-color:#B5545C");
+    }
+
+    @Test
     void standaloneProductRendersNoPicker() throws Exception {
         when(storeProductService.getProductDetail(eq(24L), any())).thenReturn(detail(List.of()));
 
