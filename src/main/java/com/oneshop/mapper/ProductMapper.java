@@ -11,6 +11,7 @@ public class ProductMapper {
     public ProductResponse toResponse(Product product, String imageUrl) {
         return new ProductResponse(product.getId(), product.getSku(), product.getName(), product.getDescription(),
                 product.getCategory().getName(), product.getBrand().getName(), imageUrl,
-                product.getPrice(), product.getOriginalPrice());
+                product.getPrice(), product.getOriginalPrice(),
+                product.getGroup() == null ? null : product.getGroup().getId(), product.getVariantLabel());
     }
 }

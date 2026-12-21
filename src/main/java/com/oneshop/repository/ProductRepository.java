@@ -101,6 +101,19 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
               and b.status = com.oneshop.entity.VisibilityStatus.ACTIVE""")
     Optional<Product> findVisibleById(@Param("id") Long id);
 
+    /** The variants of a product line the Client may see: same rule as {@link #findVisibleById}. */
+    @Query("""
+            select p from Product p join p.category c join p.brand b
+            where p.group.id = :groupId
+              and p.status = com.oneshop.entity.ProductStatus.ACTIVE
+              and c.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+              and b.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+            order by p.price, p.id""")
+    List<Product> findVisibleByGroupId(@Param("groupId") Long groupId);
+
+    /** Admin: every variant of a product line, whatever its status. */
+    List<Product> findByGroupIdOrderByIdAsc(Long groupId);
+
     /** Admin list: every status. */
     @Query(value = """
             select p from Product p join fetch p.category c join fetch p.brand b

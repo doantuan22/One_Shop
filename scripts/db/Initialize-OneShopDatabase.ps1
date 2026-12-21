@@ -199,6 +199,7 @@ switch ($Mode) {
     Invoke-MySqlFile $Database (Join-Path $root 'database\seed\20_demo_data.sql') @{
       SeedPasswordHash = $SeedPasswordHash
     }
+    Invoke-MySqlFile $Database (Join-Path $root 'database\seed\30_demo_product_groups.sql')
     Invoke-MySqlFile $Database (Join-Path $root 'database\seed\99_validate_demo_data.sql')
   }
   default {

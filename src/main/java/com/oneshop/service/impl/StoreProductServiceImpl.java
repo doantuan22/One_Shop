@@ -54,11 +54,13 @@ public class StoreProductServiceImpl implements StoreProductService {
     private final InventoryService inventoryService;
     private final StoreProductMapper storeProductMapper;
     private final ProductMapper productMapper;
+    private final com.oneshop.service.variant.ProductVariantReader variantReader;
 
     public StoreProductServiceImpl(StoreProductRepository storeProductRepository, StoreRepository storeRepository,
                                    ProductRepository productRepository, ProductService productService,
                                    InventoryService inventoryService, StoreProductMapper storeProductMapper,
-                                   ProductMapper productMapper) {
+                                   ProductMapper productMapper,
+                                   com.oneshop.service.variant.ProductVariantReader variantReader) {
         this.storeProductRepository = storeProductRepository;
         this.storeRepository = storeRepository;
         this.productRepository = productRepository;
@@ -66,6 +68,7 @@ public class StoreProductServiceImpl implements StoreProductService {
         this.inventoryService = inventoryService;
         this.storeProductMapper = storeProductMapper;
         this.productMapper = productMapper;
+        this.variantReader = variantReader;
     }
 
     // ------------------------------------------------------------------ Client
@@ -161,7 +164,7 @@ public class StoreProductServiceImpl implements StoreProductService {
                 .filter(availability -> !availability.storeId().equals(selectedStoreId))
                 .toList();
         return new ProductDetailResponse(product, productService.getProductImages(productId), atSelectedStore,
-                otherStores);
+                otherStores, variantReader.optionsFor(productId, product.groupId()));
     }
 
     // ------------------------------------------------------------------ Admin

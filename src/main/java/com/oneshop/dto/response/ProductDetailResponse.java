@@ -7,10 +7,18 @@ import java.util.List;
  *
  * @param atSelectedStore optional read-only legacy Store lookup; never sets the shared online price
  * @param otherStores     the other Stores selling the SKU (all of them when no Store is selected)
+ * @param variantOptions  the variant picker, one row per option; empty when there is nothing to choose
  */
 public record ProductDetailResponse(ProductResponse product, List<ProductImageResponse> images,
                                     StoreAvailabilityResponse atSelectedStore,
-                                    List<StoreAvailabilityResponse> otherStores) {
+                                    List<StoreAvailabilityResponse> otherStores,
+                                    List<VariantOptionResponse> variantOptions) {
+
+    public ProductDetailResponse(ProductResponse product, List<ProductImageResponse> images,
+                                 StoreAvailabilityResponse atSelectedStore,
+                                 List<StoreAvailabilityResponse> otherStores) {
+        this(product, images, atSelectedStore, otherStores, List.of());
+    }
 
     /** Returns true if in stock at the selected store or at any store across the chain. */
     public boolean inStock() {

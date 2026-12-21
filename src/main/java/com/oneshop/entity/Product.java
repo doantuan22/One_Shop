@@ -16,6 +16,8 @@ import java.math.BigDecimal;
 
 /**
  * One sellable SKU, shared by the whole chain (V3). {@link #price} is its one online selling price across all Stores.
+ * A SKU that comes in several volumes / colours / types belongs to a {@link ProductGroup} and is one variant of it; a SKU
+ * without a group is sold on its own. {@link #name} is always the full name of this very SKU, variant included.
  * Physical quantity and Store-specific selling status live in {@link StoreProduct}.
  */
 @Entity
@@ -54,8 +56,46 @@ public class Product extends TimestampedEntity {
     @Column(nullable = false, length = 20)
     private ProductStatus status = ProductStatus.ACTIVE;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "group_id")
+    private ProductGroup group;
+
+    /** Value ids ordered by option id, joined with "-": makes a combination unique inside its group. */
+    @Column(name = "variant_key", length = 100)
+    private String variantKey;
+
+    /** Option values in display order, e.g. "Rosy Lips / 4.8g". */
+    @Column(name = "variant_label")
+    private String variantLabel;
+
     public Long getId() {
         return id;
+    }
+
+    public ProductGroup getGroup() {
+        return group;
+    }
+
+    public String getVariantKey() {
+        return variantKey;
+    }
+
+    public String getVariantLabel() {
+        return variantLabel;
+    }
+
+    /** Joins a product line; the three columns are always set together (CK_products_variant). */
+    public void joinGroup(ProductGroup group, String variantKey, String variantLabel) {
+        this.group = java.util.Objects.requireNonNull(group);
+        this.variantKey = java.util.Objects.requireNonNull(variantKey);
+        this.variantLabel = java.util.Objects.requireNonNull(variantLabel);
+    }
+
+    /** Becomes a standalone product again. */
+    public void leaveGroup() {
+        this.group = null;
+        this.variantKey = null;
+        this.variantLabel = null;
     }
 
     public Category getCategory() {

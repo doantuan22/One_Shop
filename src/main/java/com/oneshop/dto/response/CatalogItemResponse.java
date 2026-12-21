@@ -7,10 +7,17 @@ import java.util.List;
  * One product card of the Client catalog. There is never an exact quantity in it (BR-15).
  *
  * @param atSelectedStore price and availability at the selected Store; {@code null} when browsing the whole chain
+ * @param variants       the product line when it has several visible variants (then {@code product} is the one the card
+ *                       opens); {@code null} for a SKU sold on its own
  * @param stores          chain-wide view: every Store currently selling the SKU; empty in the context of one Store
  */
 public record CatalogItemResponse(ProductResponse product, StoreAvailabilityResponse atSelectedStore,
-                                  List<StoreAvailabilityResponse> stores) {
+                                  List<StoreAvailabilityResponse> stores, VariantSummaryResponse variants) {
+
+    public CatalogItemResponse(ProductResponse product, StoreAvailabilityResponse atSelectedStore,
+                               List<StoreAvailabilityResponse> stores) {
+        this(product, atSelectedStore, stores, null);
+    }
 
     /** Single online price of the SKU in V3. Never substitute a StoreProduct's legacy price. */
     public BigDecimal lowestPrice() {

@@ -153,6 +153,53 @@ CREATE TABLE IF NOT EXISTS brands (
     CONSTRAINT CK_brands_status CHECK (status IN ('ACTIVE', 'HIDDEN'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+/* ----------------------------------------------------------------------------
+   Product lines. products = one sellable SKU (stock, cart, orders and reviews all
+   reference it). A product line groups the SKUs that differ only by options such
+   as volume, colour or type; a product without a line is sold on its own.
+   -------------------------------------------------------------------------- */
+CREATE TABLE IF NOT EXISTS product_groups (
+    group_id    BIGINT       NOT NULL AUTO_INCREMENT,
+    category_id BIGINT       NOT NULL,
+    brand_id    BIGINT       NOT NULL,
+    name        VARCHAR(255) NOT NULL,
+    description LONGTEXT     NULL,
+    created_at  DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at  DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT PK_product_groups PRIMARY KEY (group_id),
+    CONSTRAINT UQ_product_groups_name UNIQUE (name),
+    CONSTRAINT FK_product_groups_category FOREIGN KEY (category_id) REFERENCES categories (category_id),
+    CONSTRAINT FK_product_groups_brand    FOREIGN KEY (brand_id)    REFERENCES brands (brand_id),
+    CONSTRAINT CK_product_groups_name CHECK (CHAR_LENGTH(TRIM(name)) > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS product_options (
+    option_id    BIGINT      NOT NULL AUTO_INCREMENT,
+    group_id     BIGINT      NOT NULL,
+    name         VARCHAR(50) COLLATE utf8mb4_0900_as_ci NOT NULL,
+    display_type VARCHAR(20) NOT NULL DEFAULT 'TEXT',
+    sort_order   INT         NOT NULL DEFAULT 0,
+    CONSTRAINT PK_product_options PRIMARY KEY (option_id),
+    CONSTRAINT UQ_product_options_group_name UNIQUE (group_id, name),
+    CONSTRAINT FK_product_options_group FOREIGN KEY (group_id) REFERENCES product_groups (group_id),
+    CONSTRAINT CK_product_options_name CHECK (CHAR_LENGTH(TRIM(name)) > 0),
+    CONSTRAINT CK_product_options_display CHECK (display_type IN ('TEXT', 'COLOR', 'IMAGE'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS product_option_values (
+    value_id   BIGINT      NOT NULL AUTO_INCREMENT,
+    option_id  BIGINT      NOT NULL,
+    label      VARCHAR(80) COLLATE utf8mb4_0900_as_ci NOT NULL,
+    color_hex  CHAR(7)     NULL,
+    sort_order INT         NOT NULL DEFAULT 0,
+    CONSTRAINT PK_product_option_values PRIMARY KEY (value_id),
+    CONSTRAINT UQ_product_option_values_label UNIQUE (option_id, label),
+    CONSTRAINT UQ_product_option_values_pair UNIQUE (option_id, value_id),
+    CONSTRAINT FK_product_option_values_option FOREIGN KEY (option_id) REFERENCES product_options (option_id),
+    CONSTRAINT CK_product_option_values_label CHECK (CHAR_LENGTH(TRIM(label)) > 0),
+    CONSTRAINT CK_product_option_values_color CHECK (color_hex IS NULL OR REGEXP_LIKE(color_hex, '^#[0-9A-Fa-f]{6}$'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 /* ============================================================================
    8. products  - SKU ban duoc, gia ban online thong nhat toan chuoi (V3-DEC-02)
    ========================================================================== */
@@ -166,6 +213,9 @@ CREATE TABLE IF NOT EXISTS products (
     price          DECIMAL(18,2) NOT NULL DEFAULT 0,
     original_price DECIMAL(18,2) NULL,
     status         VARCHAR(20)   NOT NULL DEFAULT 'ACTIVE',
+    group_id       BIGINT        NULL,      -- product line, NULL = standalone product
+    variant_key    VARCHAR(100)  NULL,      -- value ids ordered by option id, joined with '-'
+    variant_label  VARCHAR(255)  NULL,      -- option values in display order, e.g. "Rosy Lips / 4.8g"
     created_at     DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     updated_at     DATETIME(6)   NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     CONSTRAINT PK_products PRIMARY KEY (product_id),
@@ -174,7 +224,23 @@ CREATE TABLE IF NOT EXISTS products (
     CONSTRAINT FK_products_brand    FOREIGN KEY (brand_id)    REFERENCES brands (brand_id),
     CONSTRAINT CK_products_status CHECK (status IN ('ACTIVE', 'INACTIVE', 'HIDDEN')),
     CONSTRAINT CK_products_price CHECK (price >= 0),
-    CONSTRAINT CK_products_original_price CHECK (original_price IS NULL OR original_price >= price)
+    CONSTRAINT CK_products_original_price CHECK (original_price IS NULL OR original_price >= price),
+    CONSTRAINT UQ_products_group_variant UNIQUE (group_id, variant_key),
+    CONSTRAINT FK_products_group FOREIGN KEY (group_id) REFERENCES product_groups (group_id),
+    CONSTRAINT CK_products_variant CHECK ((group_id IS NULL AND variant_key IS NULL AND variant_label IS NULL)
+        OR (group_id IS NOT NULL AND variant_key IS NOT NULL AND variant_label IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS product_variant_values (
+    variant_value_id BIGINT NOT NULL AUTO_INCREMENT,
+    product_id       BIGINT NOT NULL,
+    option_id        BIGINT NOT NULL,
+    value_id         BIGINT NOT NULL,
+    CONSTRAINT PK_product_variant_values PRIMARY KEY (variant_value_id),
+    CONSTRAINT UQ_product_variant_values_option UNIQUE (product_id, option_id),
+    CONSTRAINT FK_product_variant_values_product FOREIGN KEY (product_id) REFERENCES products (product_id),
+    CONSTRAINT FK_product_variant_values_value FOREIGN KEY (option_id, value_id)
+        REFERENCES product_option_values (option_id, value_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 /* ============================================================================

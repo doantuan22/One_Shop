@@ -121,6 +121,7 @@ case "$MODE" in
   demo)
     echo "3/3 demo data"
     run_file "$DB" "database/seed/20_demo_data.sql" "SeedPasswordHash=$1"
+    run_file "$DB" "database/seed/30_demo_product_groups.sql"
     run_file "$DB" "database/seed/99_validate_demo_data.sql"
     ;;
   empty)

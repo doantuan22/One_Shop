@@ -23,7 +23,9 @@ public class V3SchemaCompatibilityVerifier implements SmartInitializingSingleton
         requireTables("order_returns", "order_return_images", "order_return_items",
                 "promotions", "promotion_usages", "payment_provider_events", "order_cancel_requests",
                 "store_product_batches", "cod_blacklist", "order_otp_verifications",
-                "shipments", "shipment_events", "order_internal_notes", "customer_fraud_flags");
+                "shipments", "shipment_events", "order_internal_notes", "customer_fraud_flags",
+                "product_groups", "product_options", "product_option_values", "product_variant_values");
+        requireColumns("products", "group_id", "variant_key", "variant_label");
         requireColumns("orders", "discount_amount", "promotion_code", "goods_subtotal", "delivery_mode");
         requireColumns("order_fulfillments", "delivery_mode");
         requireColumns("stores", "express_delivery_enabled");
@@ -137,6 +139,6 @@ public class V3SchemaCompatibilityVerifier implements SmartInitializingSingleton
 
     private static IllegalStateException missing(String requirement) {
         return new IllegalStateException("V3 schema prerequisite missing: " + requirement
-                + ". Check database/schema/01_schema.sql. No migration was executed automatically.");
+                + ". Check database/schema/01_schema.sql and database/migrations. No migration was executed automatically.");
     }
 }
