@@ -24,5 +24,10 @@ public record VariantOptionResponse(Long optionId, String name, VariantDisplayTy
      */
     public record Choice(Long valueId, String label, String colorHex, String imageUrl, Long productId,
                          boolean selected, boolean exact, boolean inStock) {
+
+        /** True only for a well-formed {@code #RRGGBB} value: anything else is never put into a style attribute. */
+        public boolean hasValidColorHex() {
+            return colorHex != null && colorHex.matches("#[0-9A-Fa-f]{6}");
+        }
     }
 }

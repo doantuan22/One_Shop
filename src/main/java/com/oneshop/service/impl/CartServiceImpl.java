@@ -320,7 +320,8 @@ public class CartServiceImpl implements CartService {
                     originalPrice,
                     item.getQuantity(),
                     subtotal,
-                    status
+                    status,
+                    product.getVariantLabel()
             );
             flatItems.add(response);
 

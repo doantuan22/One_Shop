@@ -83,6 +83,18 @@ public class StoreProductServiceImpl implements StoreProductService {
     @Override
     public ProductDetailResponse getProductDetail(Long productId, Long selectedStoreId) {
         ProductResponse product = productService.getProduct(productId);
+        if (!StringUtils.hasText(product.description()) && product.groupId() != null) {
+            // a variant without a description of its own shows the description of its Product line
+            String groupDescription = productRepository.findById(productId)
+                    .map(Product::getGroup)
+                    .map(com.oneshop.entity.ProductGroup::getDescription)
+                    .orElse(null);
+            if (StringUtils.hasText(groupDescription)) {
+                product = new ProductResponse(product.id(), product.sku(), product.name(), groupDescription,
+                        product.categoryName(), product.brandName(), product.imageUrl(), product.price(),
+                        product.originalPrice(), product.groupId(), product.variantLabel());
+            }
+        }
         List<StoreAvailabilityResponse> sellable = storeProductRepository.findSellableByProductIds(List.of(productId))
                 .stream().map(storeProductMapper::toAvailability).toList();
 

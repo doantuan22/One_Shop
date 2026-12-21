@@ -41,6 +41,12 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
     List<OrderItem> findReceivedReviewItemsForProduct(@Param("userId") Long userId,
                                                     @Param("productId") Long productId, Pageable pageable);
 
+    /** Received lines of every SKU of a Product line, so a customer can review a sibling bought instead. */
+    @EntityGraph(attributePaths = {"order.user", "fulfillment.order", "fulfillment.store", "storeProduct.product", "storeProduct.store"})
+    @Query("select oi" + RECEIVED + " and sp.product.group.id = :groupId order by oi.id desc")
+    List<OrderItem> findReceivedReviewItemsForProductGroup(@Param("userId") Long userId,
+                                                          @Param("groupId") Long groupId, Pageable pageable);
+
     List<OrderItem> findByOrderId(Long orderId);
 
     /** Item snapshots of Fulfillments (Staff queue/detail, customer detail), one query. */

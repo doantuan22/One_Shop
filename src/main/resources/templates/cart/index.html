@@ -613,6 +613,9 @@
                                 <a th:href="@{/products/{id}(id=${item.productId})}"
                                    class="cart-item-title" th:text="${item.productName}">Tên sản phẩm</a>
 
+                                <div class="cart-variant-label small text-secondary" th:if="${item.variantLabel}"
+                                     th:text="'Phân loại: ' + ${item.variantLabel}">Phân loại: Rosy Lips / 4.8g</div>
+
                                 <div class="cart-sku-badge">
                                     SKU: <span th:text="${item.sku}">SKU-001</span>
                                 </div>

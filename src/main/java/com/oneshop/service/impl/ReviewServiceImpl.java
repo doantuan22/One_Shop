@@ -96,12 +96,27 @@ public class ReviewServiceImpl implements ReviewService {
     @Override
     public ProductReviewsResponse getProductReviews(Long productId) {
         if (productId == null) return ProductReviewsResponse.empty();
-        long count = reviews.countByProductIdAndStatus(productId, VisibilityStatus.ACTIVE);
-        if (count == 0) return ProductReviewsResponse.empty();
-        Double average = reviews.averageRating(productId, VisibilityStatus.ACTIVE);
+        Long groupId = reviews.findGroupIdByProductId(productId);
+        long count;
+        Double average;
+        org.springframework.data.domain.Page<Review> latest;
+        if (groupId == null) {
+            // a standalone SKU keeps its own reviews
+            count = reviews.countByProductIdAndStatus(productId, VisibilityStatus.ACTIVE);
+            if (count == 0) return ProductReviewsResponse.empty();
+            average = reviews.averageRating(productId, VisibilityStatus.ACTIVE);
+            latest = reviews.findByProductIdAndStatusOrderByCreatedAtDescIdDesc(productId, VisibilityStatus.ACTIVE,
+                    PageRequest.of(0, PAGE_SIZE));
+        } else {
+            // a Product line shares its reviews across every SKU, hidden siblings included
+            count = reviews.countByGroupIdAndStatus(groupId, VisibilityStatus.ACTIVE);
+            if (count == 0) return ProductReviewsResponse.empty();
+            average = reviews.averageRatingForGroup(groupId, VisibilityStatus.ACTIVE);
+            latest = reviews.findByGroupIdAndStatusOrderByCreatedAtDescIdDesc(groupId, VisibilityStatus.ACTIVE,
+                    PageRequest.of(0, PAGE_SIZE));
+        }
         return new ProductReviewsResponse(count, average == null ? 0 : average,
-                reviews.findByProductIdAndStatusOrderByCreatedAtDescIdDesc(productId, VisibilityStatus.ACTIVE,
-                        PageRequest.of(0, PAGE_SIZE)).map(ReviewReadMapper::publicReview).getContent());
+                latest.map(ReviewReadMapper::publicReview).getContent());
     }
 
     @Override
@@ -116,9 +131,12 @@ public class ReviewServiceImpl implements ReviewService {
         if (auth == null || !auth.isAuthenticated() || !email.equals(auth.getName())) {
             throw new AccessDeniedException("Chỉ được xem dòng hàng đã mua của tài khoản đang đăng nhập.");
         }
+        Long groupId = reviews.findGroupIdByProductId(productId);
         return users.findByEmail(email).filter(u -> u.isActive() && u.getRole().getName() == RoleName.CUSTOMER)
-                .map(u -> reviewItems(u.getId(), items.findReceivedReviewItemsForProduct(u.getId(), productId,
-                        PageRequest.of(0, PAGE_SIZE)))).orElse(List.of());
+                .map(u -> reviewItems(u.getId(), groupId == null
+                        ? items.findReceivedReviewItemsForProduct(u.getId(), productId, PageRequest.of(0, PAGE_SIZE))
+                        : items.findReceivedReviewItemsForProductGroup(u.getId(), groupId, PageRequest.of(0, PAGE_SIZE))))
+                .orElse(List.of());
     }
 
     @Override
