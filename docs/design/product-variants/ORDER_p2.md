@@ -31,3 +31,10 @@ Tests: an isolated MySQL test database named oneshop_p2_test is ready for you. F
   bash D:/One_Shop/.ai/onni/tmp/9d6b850e-fbd6-4e65-8e96-cac4143aac3f/mvnt.sh oneshop_p2_test test -Dtest='SomeTest,Other*'
 (it takes DB credentials from the local .env without printing them; never print or commit credentials; use only this database). Full suite = the same without -Dtest (~8 minutes; use a long timeout). -q is on: no output and exit 0 means success; reports are in target/surefire-reports.
 Rules: stay inside your scope, others are editing the rest in parallel right now. No new dependencies. Do not weaken, skip or delete existing tests; if one asserts behaviour this order changes on purpose, adapt it and say so in the report. Preserve file line endings. Commit your work on your branch; do not push or merge. Report exact test commands with exit codes.
+
+=== ADDITIONS AFTER INVESTIGATION (binding) ===
+- A composed variant name can exceed 255 characters: validate after composing and ask for a shorter explicit name (field error on name).
+- Attaching a product or changing its values never renames it silently: the attach / change-values form shows the current name in an editable field (prefilled) so the admin can correct it.
+- Creating a line cannot lock a row that does not exist: turn a duplicate-name insert (UQ_product_groups_name) into a field error on name.
+- ProductServiceImpl.updateProduct for a grouped SKU: lock the group row first, then the product row, re-check membership after locking, then check the sibling names. Use repositories there; ProductGroupService may depend on ProductService, never the reverse.
+- If category / brand are disabled in product-form for a grouped SKU, still submit both ids (hidden inputs), because ProductRequest requires them.
