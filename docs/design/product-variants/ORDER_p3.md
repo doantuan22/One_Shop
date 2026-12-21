@@ -30,3 +30,7 @@ Tests: an isolated MySQL test database named oneshop_p3_test is ready for you. F
   bash D:/One_Shop/.ai/onni/tmp/9d6b850e-fbd6-4e65-8e96-cac4143aac3f/mvnt.sh oneshop_p3_test test -Dtest='SomeTest,Other*'
 (it takes DB credentials from the local .env without printing them; never print or commit credentials; use only this database). Full suite = the same without -Dtest (~8 minutes; use a long timeout). -q is on: no output and exit 0 means success; reports are in target/surefire-reports.
 Rules: stay inside your scope, others are editing the rest in parallel right now. No new dependencies. Do not weaken, skip or delete existing tests; if one asserts behaviour this order changes on purpose, adapt it and say so in the report. Preserve file line endings. Commit your work on your branch; do not push or merge. Report exact test commands with exit codes.
+
+=== ADDITIONS AFTER INVESTIGATION (binding) ===
+- The projection behind the no-keyword catalogue must stay light: scalar columns only (no entities, no description) for all SKUs in scope; load entities only for the cards of the requested page. getRandomSellable keeps its bound on candidates (200), applied to cards.
+- The suite's fixture has no product line, so CatalogDatabaseIntegrationTest, CatalogHttpDatabaseIntegrationTest and HomePageWebIntegrationTest must pass UNCHANGED (order by name, totals, seed behaviour for standalone SKUs).
