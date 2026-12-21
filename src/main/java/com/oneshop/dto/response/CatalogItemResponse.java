@@ -10,13 +10,28 @@ import java.util.List;
  * @param variants       the product line when it has several visible variants (then {@code product} is the one the card
  *                       opens); {@code null} for a SKU sold on its own
  * @param stores          chain-wide view: every Store currently selling the SKU; empty in the context of one Store
+ * @param title           display title of the card (line name when grouped, or the SKU name when standalone or when a
+ *                        keyword matched a single variant)
  */
 public record CatalogItemResponse(ProductResponse product, StoreAvailabilityResponse atSelectedStore,
-                                  List<StoreAvailabilityResponse> stores, VariantSummaryResponse variants) {
+                                  List<StoreAvailabilityResponse> stores, VariantSummaryResponse variants,
+                                  String title) {
+
+    public CatalogItemResponse {
+        if (title == null) {
+            title = variants != null ? variants.groupName() : (product == null ? null : product.name());
+        }
+    }
 
     public CatalogItemResponse(ProductResponse product, StoreAvailabilityResponse atSelectedStore,
                                List<StoreAvailabilityResponse> stores) {
-        this(product, atSelectedStore, stores, null);
+        this(product, atSelectedStore, stores, null, product == null ? null : product.name());
+    }
+
+    public CatalogItemResponse(ProductResponse product, StoreAvailabilityResponse atSelectedStore,
+                               List<StoreAvailabilityResponse> stores, VariantSummaryResponse variants) {
+        this(product, atSelectedStore, stores, variants,
+                variants != null ? variants.groupName() : (product == null ? null : product.name()));
     }
 
     /** Single online price of the SKU in V3. Never substitute a StoreProduct's legacy price. */

@@ -106,6 +106,72 @@ public interface StoreProductRepository extends JpaRepository<StoreProduct, Long
             where sp.id in :ids""")
     List<StoreProduct> findWithProductByIdIn(@Param("ids") Collection<Long> ids);
 
+    /** Light scalar projection of visible SKUs on sale at one Store. */
+    @Query("""
+            select new com.oneshop.repository.CatalogSkuRow(
+                p.id, p.sku, p.name, g.id, g.name, p.variantLabel, p.price,
+                case when (sp.quantity - sp.reservedQuantity) > 0 then true else false end
+            )
+            from StoreProduct sp join sp.store s join sp.product p
+              join p.category c join p.brand b left join p.group g
+            where s.id = :storeId
+              and s.status = com.oneshop.entity.ActiveStatus.ACTIVE
+              and sp.status = com.oneshop.entity.ActiveStatus.ACTIVE
+              and p.status = com.oneshop.entity.ProductStatus.ACTIVE
+              and c.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+              and b.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+              and (:categoryId is null or c.id = :categoryId)
+              and (:brandId is null or b.id = :brandId)
+            order by p.name, p.id""")
+    List<CatalogSkuRow> findSellableCatalogRowsInStore(@Param("storeId") Long storeId,
+                                                       @Param("categoryId") Long categoryId,
+                                                       @Param("brandId") Long brandId);
+
+    /** Visible SKUs of the given product lines on sale at one Store (scalar projection). */
+    @Query("""
+            select new com.oneshop.repository.CatalogSkuRow(
+                p.id, p.sku, p.name, g.id, g.name, p.variantLabel, p.price,
+                case when (sp.quantity - sp.reservedQuantity) > 0 then true else false end
+            )
+            from StoreProduct sp join sp.store s join sp.product p
+              join p.category c join p.brand b join p.group g
+            where s.id = :storeId
+              and g.id in :groupIds
+              and s.status = com.oneshop.entity.ActiveStatus.ACTIVE
+              and sp.status = com.oneshop.entity.ActiveStatus.ACTIVE
+              and p.status = com.oneshop.entity.ProductStatus.ACTIVE
+              and c.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+              and b.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+            order by p.name, p.id""")
+    List<CatalogSkuRow> findSellableCatalogRowsInStoreByGroupIds(@Param("storeId") Long storeId,
+                                                                 @Param("groupIds") Collection<Long> groupIds);
+
+    /** Candidate cards (each line at most once) on sale and in stock at one Store, bounded by Pageable. */
+    @Query("""
+            select new com.oneshop.repository.RandomCardCandidate(min(p.id), g.id)
+            from StoreProduct sp join sp.store s join sp.product p
+              join p.category c join p.brand b left join p.group g
+            where s.id = :storeId
+              and s.status = com.oneshop.entity.ActiveStatus.ACTIVE
+              and sp.status = com.oneshop.entity.ActiveStatus.ACTIVE
+              and (sp.quantity - sp.reservedQuantity) > 0
+              and p.status = com.oneshop.entity.ProductStatus.ACTIVE
+              and c.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+              and b.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+            group by case when g.id is null then p.id else -g.id end, g.id
+            order by min(sp.id)""")
+    List<RandomCardCandidate> findInStockCardCandidatesInStore(@Param("storeId") Long storeId, Pageable pageable);
+
+    /** Active StoreProducts for the given SKUs at one active Store, with Store and Product loaded. */
+    @Query("""
+            select sp from StoreProduct sp join fetch sp.store s join fetch sp.product p
+            where s.id = :storeId
+              and p.id in :productIds
+              and sp.status = com.oneshop.entity.ActiveStatus.ACTIVE
+              and s.status = com.oneshop.entity.ActiveStatus.ACTIVE""")
+    List<StoreProduct> findSellableByStoreIdAndProductIdIn(@Param("storeId") Long storeId,
+                                                           @Param("productIds") Collection<Long> productIds);
+
     /**
      * One StoreProduct, only if a customer may buy it right now: same "on sale" rule as the catalog (StoreProduct,
      * Store, Product, Category and Brand all ACTIVE). Used when something is put into a cart.

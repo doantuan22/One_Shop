@@ -83,14 +83,73 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
               and b.status = com.oneshop.entity.VisibilityStatus.ACTIVE""")
     List<Product> findVisibleByIdIn(@Param("ids") java.util.Collection<Long> ids);
 
-    /** Number of visible SKUs per Brand (id, count) for the Brands that have at least one; no stock involved. */
+    /** Number of visible cards per Brand (id, count) for the Brands that have at least one; a line counts once. */
     @Query("""
-            select b.id, count(p) from Product p join p.category c join p.brand b
+            select b.id, count(distinct case when g.id is null then p.id else -g.id end)
+            from Product p join p.category c join p.brand b left join p.group g
             where p.status = com.oneshop.entity.ProductStatus.ACTIVE
               and c.status = com.oneshop.entity.VisibilityStatus.ACTIVE
               and b.status = com.oneshop.entity.VisibilityStatus.ACTIVE
             group by b.id""")
     List<Object[]> countVisibleByBrand();
+
+    /** Light scalar projection of visible SKUs in chain scope (no description LOB, no entities). */
+    @Query("""
+            select new com.oneshop.repository.CatalogSkuRow(
+                p.id, p.sku, p.name, g.id, g.name, p.variantLabel, p.price,
+                case when exists (
+                    select 1 from StoreProduct sp
+                    where sp.product = p
+                      and sp.status = com.oneshop.entity.ActiveStatus.ACTIVE
+                      and (sp.quantity - sp.reservedQuantity) > 0
+                      and sp.store.status = com.oneshop.entity.ActiveStatus.ACTIVE
+                ) then true else false end
+            )
+            from Product p join p.category c join p.brand b left join p.group g
+            where p.status = com.oneshop.entity.ProductStatus.ACTIVE
+              and c.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+              and b.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+              and (:categoryId is null or c.id = :categoryId)
+              and (:brandId is null or b.id = :brandId)
+            order by p.name, p.id""")
+    List<CatalogSkuRow> findVisibleCatalogRows(@Param("categoryId") Long categoryId,
+                                               @Param("brandId") Long brandId);
+
+    /** Visible SKUs of the given product lines in chain scope (scalar projection). */
+    @Query("""
+            select new com.oneshop.repository.CatalogSkuRow(
+                p.id, p.sku, p.name, g.id, g.name, p.variantLabel, p.price,
+                case when exists (
+                    select 1 from StoreProduct sp
+                    where sp.product = p
+                      and sp.status = com.oneshop.entity.ActiveStatus.ACTIVE
+                      and (sp.quantity - sp.reservedQuantity) > 0
+                      and sp.store.status = com.oneshop.entity.ActiveStatus.ACTIVE
+                ) then true else false end
+            )
+            from Product p join p.category c join p.brand b join p.group g
+            where g.id in :groupIds
+              and p.status = com.oneshop.entity.ProductStatus.ACTIVE
+              and c.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+              and b.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+            order by p.name, p.id""")
+    List<CatalogSkuRow> findVisibleCatalogRowsByGroupIds(@Param("groupIds") java.util.Collection<Long> groupIds);
+
+    /** Candidate cards (each line at most once) in chain scope with at least one in-stock SKU, bounded by Pageable. */
+    @Query("""
+            select new com.oneshop.repository.RandomCardCandidate(min(p.id), g.id)
+            from Product p join p.category c join p.brand b left join p.group g
+            where p.status = com.oneshop.entity.ProductStatus.ACTIVE
+              and c.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+              and b.status = com.oneshop.entity.VisibilityStatus.ACTIVE
+              and exists (select 1 from StoreProduct sp
+                          where sp.product = p
+                            and sp.status = com.oneshop.entity.ActiveStatus.ACTIVE
+                            and (sp.quantity - sp.reservedQuantity) > 0
+                            and sp.store.status = com.oneshop.entity.ActiveStatus.ACTIVE)
+            group by case when g.id is null then p.id else -g.id end, g.id
+            order by min(p.id)""")
+    List<RandomCardCandidate> findSellableInStockCardCandidates(Pageable pageable);
 
     /** One SKU as the Client may see it: ACTIVE, in an ACTIVE Category and Brand. */
     @Query("""
