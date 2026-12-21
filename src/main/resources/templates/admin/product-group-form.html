@@ -122,7 +122,7 @@
             <label>Tên phân loại<input class="form-control" name="name" required maxlength="50"
                 placeholder="Dung tích" th:value="${retry ? param.name?.[0] : o?.name}"></label>
             <label>Hiển thị
-                <select class="form-select" name="displayType" th:with="type=${retry ? param.displayType?.[0] : o?.displayType?.name()}">
+                <select class="form-select" style="min-width: 8.5rem" name="displayType" th:with="type=${retry ? param.displayType?.[0] : o?.displayType?.name()}">
                     <option value="TEXT">Văn bản</option>
                     <option value="COLOR" th:selected="${type == 'COLOR'}">Màu sắc</option>
                     <option value="IMAGE" th:selected="${type == 'IMAGE'}">Hình ảnh</option>
