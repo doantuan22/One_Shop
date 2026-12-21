@@ -27,7 +27,7 @@ public record ProductCardResponse(Long productId, Long storeProductId, String na
         ProductResponse product = item.product();
         StoreAvailabilityResponse atStore = item.atSelectedStore();
         VariantSummaryResponse variants = item.variants();
-        boolean fromPrice = variants != null && variants.priceVaries();
+        boolean fromPrice = item.showsPriceRange();
         BigDecimal price = fromPrice ? variants.minPrice() : product.price();
         int inStockStores = (int) item.stores().stream().filter(StoreAvailabilityResponse::inStock).count();
         boolean inStock = atStore != null ? atStore.inStock() : (inStockStores > 0);

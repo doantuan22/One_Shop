@@ -765,7 +765,7 @@
 
     <div class="catalog-grid" th:unless="${catalog.isEmpty()}">
         <article class="pcard" th:each="item : ${catalog.content}"
-                 th:with="product=${item.product}, variants=${item.variants}, priceVaries=${variants != null and variants.priceVaries()}, cardTitle=${item.title}">
+                 th:with="product=${item.product}, variants=${item.variants}, priceVaries=${item.showsPriceRange()}, cardTitle=${item.title}">
             <a th:href="@{/products/{id}(id=${product.id})}" class="pcard__media" th:attr="aria-label=${cardTitle}">
                 <span class="pcard__flag"
                       th:if="${!priceVaries and product.originalPrice != null and product.price != null and product.originalPrice > product.price}"

@@ -66,6 +66,12 @@
         var shown = [];
         var active = -1;
         var options = [];
+
+        // a product line has a name but no SKU: useless where picking an option fills in the SKU
+        function usable(rows) {
+            return fill === 'sku' ? rows.filter(function (o) { return o.sku; }) : rows;
+        }
+
         var seq = 'os-suggest-' + Math.random().toString(36).slice(2, 8);
 
         var pill = !!(input.form && input.form.classList.contains('home-search__form'));
@@ -177,10 +183,10 @@
         }
 
         input.addEventListener('focus', function () {
-            load(url).then(function (rows) { options = rows; if (input.value.trim()) { render(); } });
+            load(url).then(function (rows) { options = usable(rows); if (input.value.trim()) { render(); } });
         });
         input.addEventListener('input', function () {
-            load(url).then(function (rows) { options = rows; render(); });
+            load(url).then(function (rows) { options = usable(rows); render(); });
         });
         input.addEventListener('blur', close);
         input.addEventListener('keydown', function (e) {

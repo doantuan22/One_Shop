@@ -34,6 +34,14 @@ public record CatalogItemResponse(ProductResponse product, StoreAvailabilityResp
                 variants != null ? variants.groupName() : (product == null ? null : product.name()));
     }
 
+    /**
+     * True when the card stands for the whole line and its variants cost differently ("Từ ..."). A card titled with one
+     * variant (the only one matching the keyword) shows that variant's own price.
+     */
+    public boolean showsPriceRange() {
+        return variants != null && variants.priceVaries() && java.util.Objects.equals(title, variants.groupName());
+    }
+
     /** Single online price of the SKU in V3. Never substitute a StoreProduct's legacy price. */
     public BigDecimal lowestPrice() {
         return product == null ? null : product.price();

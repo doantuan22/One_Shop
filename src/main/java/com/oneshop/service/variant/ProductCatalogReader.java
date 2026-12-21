@@ -220,8 +220,10 @@ public class ProductCatalogReader {
         String title = (multiVariant && !singleKeywordMatch)
                 ? allInScope.get(0).groupName()
                 : representative.name();
-        boolean anyInStock = allInScope.stream().anyMatch(CatalogSkuRow::inStock);
-        List<Long> allVariantIds = allInScope.stream().map(CatalogSkuRow::id).toList();
+        // a card titled with one variant must not borrow the stock of its siblings
+        List<CatalogSkuRow> offered = singleKeywordMatch ? matched : allInScope;
+        boolean anyInStock = offered.stream().anyMatch(CatalogSkuRow::inStock);
+        List<Long> allVariantIds = offered.stream().map(CatalogSkuRow::id).toList();
         return new CardPlan(
                 representative.id(),
                 representative.groupId(),

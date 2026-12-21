@@ -170,6 +170,16 @@ class CatalogVariantDatabaseIntegrationTest {
         assertThat(shadeCard.variants()).isNotNull();
         assertThat(shadeCard.variants().count()).isEqualTo(4);
 
+        // the card of one shade shows its own price and stock, not those of its siblings
+        assertThat(shadeCard.variants().priceVaries()).isTrue();
+        assertThat(shadeCard.showsPriceRange()).isFalse();
+        assertThat(lineCard.showsPriceRange()).isTrue();
+        assertThat(com.oneshop.dto.response.ProductCardResponse.from(shadeCard).price()).isEqualByComparingTo("85000");
+        jdbc.update("update store_products set quantity = 0, reserved_quantity = 0 where product_id = ?", ALOE);
+        entityManager.clear();
+        assertThat(storeProductService.getChainCatalog(ProductSearchCriteria.ofKeyword("aloe vera"), PageRequest.of(0, 20))
+                .getContent().get(0).stores()).noneMatch(StoreAvailabilityResponse::inStock);
+
         // Accent-insensitive search (Vietnamese without diacritics: "son duong moi" + "dong duong")
         Page<CatalogItemResponse> unaccented = storeProductService.getChainCatalog(
                 ProductSearchCriteria.ofKeyword("son duong moi dong duong"), PageRequest.of(0, 20));
@@ -261,7 +271,7 @@ class CatalogVariantDatabaseIntegrationTest {
         assertThat(card.atSelectedStore().inStock()).isTrue();
 
         // Single-variant keyword matching only ORIGINAL (out of stock): keeps ORIGINAL's storeProductId,
-        // but atSelectedStore.inStock is true because ALOE of the same line is in stock at Thủ Đức
+        // and does not claim the stock of ALOE: the card is titled with ORIGINAL
         Page<CatalogItemResponse> singleMatch = storeProductService.getStoreCatalog(
                 thuDucId, ProductSearchCriteria.ofKeyword("hasaki original"), PageRequest.of(0, 20));
         assertThat(singleMatch.getContent()).hasSize(1);
@@ -269,7 +279,7 @@ class CatalogVariantDatabaseIntegrationTest {
         assertThat(origCard.product().id()).isEqualTo(ORIGINAL);
         assertThat(origCard.title()).isEqualTo(origCard.product().name());
         assertThat(origCard.atSelectedStore().storeProductId()).isEqualTo(originalSpId);
-        assertThat(origCard.atSelectedStore().inStock()).isTrue();
+        assertThat(origCard.atSelectedStore().inStock()).isFalse();
     }
 
     @Test
