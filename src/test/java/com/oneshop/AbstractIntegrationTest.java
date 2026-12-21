@@ -74,6 +74,9 @@ abstract class AbstractIntegrationTest {
     protected ProductService productService;
 
     @MockitoBean
+    protected com.oneshop.service.variant.ProductGroupService productGroups;
+
+    @MockitoBean
     protected UserRepository userRepository;
 
     private static final AtomicLong USER_IDS = new AtomicLong(1000);

@@ -60,7 +60,7 @@ class CategoryServiceTest {
                 brandRepository,
                 com.oneshop.UnitImageTransactions.coordinator(cloudinaryService),
                 new ProductMapper(),
-                new CatalogMapper()
+                new CatalogMapper(), org.mockito.Mockito.mock(com.oneshop.repository.ProductGroupRepository.class)
         ));
     }
 

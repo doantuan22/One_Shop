@@ -24,6 +24,7 @@ import com.oneshop.repository.BrandRepository;
 import com.oneshop.repository.CategoryRepository;
 import com.oneshop.repository.ProductImageRepository;
 import com.oneshop.repository.ProductRepository;
+import com.oneshop.repository.ProductGroupRepository;
 import com.oneshop.service.image.ImageTransactionCoordinator;
 import com.oneshop.service.ProductService;
 import org.slf4j.Logger;
@@ -52,6 +53,7 @@ public class ProductServiceImpl implements ProductService {
     private static final String CATEGORY_FOLDER = "categories";
 
     private final ProductRepository productRepository;
+    private final ProductGroupRepository groups;
     private final ProductImageRepository productImageRepository;
     private final CategoryRepository categoryRepository;
     private final BrandRepository brandRepository;
@@ -62,7 +64,8 @@ public class ProductServiceImpl implements ProductService {
     public ProductServiceImpl(ProductRepository productRepository, ProductImageRepository productImageRepository,
                               CategoryRepository categoryRepository, BrandRepository brandRepository,
                               ImageTransactionCoordinator images, ProductMapper productMapper,
-                              CatalogMapper catalogMapper) {
+                              CatalogMapper catalogMapper, ProductGroupRepository groups) {
+        this.groups = groups;
         this.productRepository = productRepository;
         this.productImageRepository = productImageRepository;
         this.categoryRepository = categoryRepository;
@@ -362,7 +365,26 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public AdminProductResponse updateProduct(Long id, ProductRequest request) {
-        Product product = product(id);
+        Long groupId = groups.membership(id).orElse(null);
+        if (groupId != null) {
+            groups.findByIdForUpdate(groupId).orElseThrow(() ->
+                    new BadRequestException("name", "Dòng sản phẩm đã thay đổi. Vui lòng tải lại trang."));
+        }
+        Product product = productForUpdate(id);
+        if (!java.util.Objects.equals(groupId, product.getGroup() == null ? null : product.getGroup().getId())) {
+            throw new BadRequestException("name", "Dòng sản phẩm đã thay đổi. Vui lòng tải lại trang.");
+        }
+        if (groupId != null) {
+            if (!product.getCategory().getId().equals(request.getCategoryId())) {
+                throw new BadRequestException("categoryId", "Vui lòng đổi danh mục trên dòng sản phẩm.");
+            }
+            if (!product.getBrand().getId().equals(request.getBrandId())) {
+                throw new BadRequestException("brandId", "Vui lòng đổi thương hiệu trên dòng sản phẩm.");
+            }
+            if (groups.siblingNamed(groupId, request.getName().trim(), id).isPresent()) {
+                throw new BadRequestException("name", "Tên sản phẩm đã được dùng trong dòng này.");
+            }
+        }
         String sku = normalizeSku(request.getSku());
         if (productRepository.existsBySkuAndIdNot(sku, id)) {
             throw new BadRequestException("sku", "Mã SKU đã tồn tại");

@@ -6,8 +6,8 @@ import com.oneshop.entity.ProductStatus;
 import com.oneshop.exception.BadRequestException;
 import com.oneshop.exception.ImageStorageException;
 import com.oneshop.service.ProductService;
+import com.oneshop.service.variant.ProductGroupService;
 import jakarta.validation.Valid;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -34,7 +34,10 @@ public class AdminProductController {
 
     private final ProductService productService;
 
-    public AdminProductController(ProductService productService) {
+    private final ProductGroupService groups;
+
+    public AdminProductController(ProductService productService, ProductGroupService groups) {
+        this.groups = groups;
         this.productService = productService;
     }
 
@@ -57,8 +60,9 @@ public class AdminProductController {
                 com.oneshop.service.query.Paging.page(page, PAGE_SIZE));
         // one batched Cloudinary lookup for the thumbnails of the page
         model.addAttribute("products", products);
-        model.addAttribute("images", productService.getPrimaryImageUrls(
-                products.getContent().stream().map(AdminProductResponse::id).toList()));
+        var ids = products.getContent().stream().map(AdminProductResponse::id).toList();
+        model.addAttribute("memberships", groups.memberships(ids));
+        model.addAttribute("images", productService.getPrimaryImageUrls(ids));
         model.addAttribute("q", keyword);
         model.addAttribute("categoryId", categoryId);
         model.addAttribute("brandId", brandId);
@@ -162,6 +166,9 @@ public class AdminProductController {
         model.addAttribute("categories", productService.getAllCategories());
         model.addAttribute("brands", productService.getAllBrands());
         model.addAttribute("editId", editId);
+        if (editId != null) {
+            model.addAttribute("membership", groups.memberships(java.util.List.of(editId)).get(editId));
+        }
         model.addAttribute("images", editId == null ? null : productService.getProductImages(editId));
         return FORM_VIEW;
     }

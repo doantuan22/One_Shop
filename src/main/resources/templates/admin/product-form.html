@@ -20,6 +20,11 @@
     <span th:case="*">Không thể tải ảnh. Vui lòng thử lại hoặc liên hệ quản trị viên.</span>
 </div>
 
+<div class="alert alert-info" th:if="${membership != null}">
+    <a class="fw-semibold" th:href="@{/admin/product-groups/{id}/edit(id=${membership.id})}"
+       th:text="|${membership.name} · ${membership.label}|"></a>
+    <div>Danh mục và thương hiệu được quản lý trên dòng sản phẩm.</div>
+</div>
 <div class="row g-4">
     <div class="col-12" th:classappend="${editId != null} ? 'col-xl-7'">
         <section class="card shadow-sm">
@@ -55,7 +60,8 @@
                         </div>
                         <div class="col-12 col-md-6">
                             <label class="form-label" for="categoryId">Danh mục <span class="text-danger">*</span></label>
-                            <select class="form-select" th:field="*{categoryId}" th:errorclass="is-invalid">
+                            <input th:if="${membership != null}" type="hidden" name="categoryId" th:value="*{categoryId}">
+                            <select class="form-select" th:field="*{categoryId}" th:errorclass="is-invalid" th:disabled="${membership != null}">
                                 <option value="">-- Chọn danh mục --</option>
                                 <option th:each="category : ${categories}" th:value="${category.id}"
                                         th:text="${category.name} + (${category.status.name() == 'HIDDEN'} ? ' (đang ẩn)' : '')">Chăm sóc da</option>
@@ -64,7 +70,8 @@
                         </div>
                         <div class="col-12 col-md-6">
                             <label class="form-label" for="brandId">Thương hiệu <span class="text-danger">*</span></label>
-                            <select class="form-select" th:field="*{brandId}" th:errorclass="is-invalid">
+                            <input th:if="${membership != null}" type="hidden" name="brandId" th:value="*{brandId}">
+                            <select class="form-select" th:field="*{brandId}" th:errorclass="is-invalid" th:disabled="${membership != null}">
                                 <option value="">-- Chọn thương hiệu --</option>
                                 <option th:each="brand : ${brands}" th:value="${brand.id}"
                                         th:text="${brand.name} + (${brand.status.name() == 'HIDDEN'} ? ' (đang ẩn)' : '')">Cocoon</option>

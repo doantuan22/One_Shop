@@ -44,6 +44,9 @@ class ProductServiceV3Test {
     private ProductRepository productRepository;
 
     @Mock
+    private com.oneshop.repository.ProductGroupRepository groups;
+
+    @Mock
     private ProductImageRepository productImageRepository;
 
     @Mock
@@ -73,7 +76,7 @@ class ProductServiceV3Test {
                 brandRepository,
                 com.oneshop.UnitImageTransactions.coordinator(cloudinaryService),
                 productMapper,
-                catalogMapper
+                catalogMapper, groups
         );
 
         activeCategory = new Category();
@@ -146,6 +149,19 @@ class ProductServiceV3Test {
     }
 
     @Test
+    void updateProductLocksLineBeforeSkuAndRejectsChangedMembership() {
+        when(groups.membership(5L)).thenReturn(Optional.of(7L));
+        when(groups.findByIdForUpdate(7L)).thenReturn(Optional.of(new com.oneshop.entity.ProductGroup()));
+        when(productRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(new Product()));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> productService.updateProduct(5L, new ProductRequest()))
+                .isInstanceOf(com.oneshop.exception.BadRequestException.class).hasMessageContaining("tải lại trang");
+        var locks = org.mockito.Mockito.inOrder(groups, productRepository);
+        locks.verify(groups).findByIdForUpdate(7L);
+        locks.verify(productRepository).findByIdForUpdate(5L);
+    }
+
+    @Test
     @DisplayName("Admin updateProduct updates unified price and originalPrice")
     void updateProduct_updatesPriceAndOriginalPrice() {
         Product existing = new Product();
@@ -156,7 +172,7 @@ class ProductServiceV3Test {
         existing.setBrand(activeBrand);
         existing.setPrice(new BigDecimal("100000"));
 
-        when(productRepository.findById(5L)).thenReturn(Optional.of(existing));
+        when(productRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(existing));
         when(productRepository.existsBySkuAndIdNot("EXISTING-SKU", 5L)).thenReturn(false);
         when(categoryRepository.findById(1L)).thenReturn(Optional.of(activeCategory));
         when(brandRepository.findById(2L)).thenReturn(Optional.of(activeBrand));

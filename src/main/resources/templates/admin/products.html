@@ -11,6 +11,7 @@
             từng chi nhánh.</p>
     </div>
     <div class="os-page-header__actions">
+        <a class="btn btn-outline-primary" th:href="@{/admin/product-groups}">Dòng sản phẩm</a>
         <a class="btn btn-primary" th:href="@{/admin/products/new}">Thêm sản phẩm</a>
     </div>
 </div>
@@ -95,7 +96,11 @@
             <span class="os-thumb-ph" th:unless="${images[product.id]}" aria-hidden="true"></span>
         </td>
         <td class="os-col-code"><span class="fw-semibold" th:text="${product.sku}">SKU-001</span></td>
-        <td class="fw-semibold" th:text="${product.name}">Tên sản phẩm</td>
+        <td th:with="line=${memberships[product.id]}">
+            <span class="fw-semibold" th:text="${product.name}">Tên sản phẩm</span>
+            <a th:if="${line != null}" class="d-block small" th:href="@{/admin/product-groups/{id}/edit(id=${line.id})}"
+               th:text="|${line.name} · ${line.label}|"></a>
+        </td>
         <td th:text="${product.categoryName}">Chăm sóc da</td>
         <td th:text="${product.brandName}">Cocoon</td>
         <td class="os-col-num"><span th:if="${product.price != null}" th:replace="~{fragments/components :: price(${product.price})}"></span></td>
