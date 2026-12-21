@@ -8,10 +8,18 @@ import java.math.BigDecimal;
  * @param unitPrice current unified online price of the Product
  * @param originalPrice original price (if any, for discount display)
  * @param subtotal {@code unitPrice x quantity}, calculated by the server
+ * @param variantLabel option values of the SKU, e.g. "Rosy Lips / 4.8g"; null for a standalone Product
  */
 public record CartItemResponse(Long cartItemId, Long storeProductId, Long productId, String sku, String productName,
                                String imageUrl, BigDecimal unitPrice, BigDecimal originalPrice, int quantity, BigDecimal subtotal,
-                               CartItemStatus status) {
+                               CartItemStatus status, String variantLabel) {
+
+    public CartItemResponse(Long cartItemId, Long storeProductId, Long productId, String sku, String productName,
+                            String imageUrl, BigDecimal unitPrice, BigDecimal originalPrice, int quantity, BigDecimal subtotal,
+                            CartItemStatus status) {
+        this(cartItemId, storeProductId, productId, sku, productName, imageUrl, unitPrice, originalPrice, quantity,
+                subtotal, status, null);
+    }
 
     public CartItemResponse(Long cartItemId, Long storeProductId, Long productId, String sku, String productName,
                             String imageUrl, BigDecimal unitPrice, int quantity, BigDecimal subtotal,

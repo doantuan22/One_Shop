@@ -42,6 +42,25 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
     @Query("select avg(r.rating) from Review r where r.product.id = :productId and r.status = :status")
     Double averageRating(@Param("productId") Long productId, @Param("status") VisibilityStatus status);
 
+    /** Product line of a SKU, null when it is sold on its own (or does not exist). */
+    @Query("select p.group.id from Product p where p.id = :productId")
+    Long findGroupIdByProductId(@Param("productId") Long productId);
+
+    /** Newest visible reviews of every SKU of a Product line, hidden siblings included. */
+    @EntityGraph(attributePaths = {"user", "product", "order", "orderItem.order.user", "orderItem.fulfillment.store",
+            "orderItem.fulfillment.order", "orderItem.storeProduct.product", "orderItem.storeProduct.store", "reviewReply"})
+    @Query("select r from Review r where r.product.group.id = :groupId and r.status = :status"
+            + " order by r.createdAt desc, r.id desc")
+    Page<Review> findByGroupIdAndStatusOrderByCreatedAtDescIdDesc(@Param("groupId") Long groupId,
+                                                                  @Param("status") VisibilityStatus status,
+                                                                  Pageable pageable);
+
+    @Query("select count(r) from Review r where r.product.group.id = :groupId and r.status = :status")
+    long countByGroupIdAndStatus(@Param("groupId") Long groupId, @Param("status") VisibilityStatus status);
+
+    @Query("select avg(r.rating) from Review r where r.product.group.id = :groupId and r.status = :status")
+    Double averageRatingForGroup(@Param("groupId") Long groupId, @Param("status") VisibilityStatus status);
+
     /** Of the given Products, the ids the user has already reviewed (whatever the review status). */
     @Query("select r.product.id from Review r where r.user.id = :userId and r.product.id in :productIds")
     List<Long> findReviewedProductIds(@Param("userId") Long userId, @Param("productIds") Collection<Long> productIds);

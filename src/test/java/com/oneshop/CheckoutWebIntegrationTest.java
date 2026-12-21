@@ -158,6 +158,21 @@ class CheckoutWebIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void checkoutShowsTheVariantLabelOfEachSelectedLine() throws Exception {
+        CartItemResponse rosy = new CartItemResponse(11L, null, 24L, "VASELINE-LIP-ROSY-48",
+                "Son dưỡng môi Vaseline Lip Therapy Rosy Lips 4.8g", null, new BigDecimal("71000"), null,
+                1, new BigDecimal("71000"), CartItemStatus.AVAILABLE, "Rosy Lips / 4.8g");
+        selection = CartResponse.of(List.of(rosy), 1, new BigDecimal("71000"));
+        when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(preview(FulfillmentType.STORE_PICKUP, PaymentMethod.PAY_AT_STORE, true, true));
+
+        String html = get("/checkout?cartItemIds=11&fulfillmentType=STORE_PICKUP&paymentMethod=PAY_AT_STORE",
+                "Cookie", cookieOf(CUSTOMER, RoleName.CUSTOMER)).body();
+
+        assertThat(html).contains("Phân loại: Rosy Lips / 4.8g");
+    }
+
+    @Test
     void codDeliveryShowsOneOrderAndNoSplitConsent() throws Exception {
         when(checkoutService.preview(eq(CUSTOMER), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(preview(FulfillmentType.DELIVERY, PaymentMethod.COD, true, true));

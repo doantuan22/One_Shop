@@ -27,7 +27,7 @@ public final class ReviewReadMapper {
 
     public static ReviewResponse publicReview(Review r) {
         return new ReviewResponse(r.getId(), r.getUser().getFullName(), r.getRating(), r.getComment(),
-                r.getCreatedAt(), reply(r), repliedAt(r), storeName(r));
+                r.getCreatedAt(), reply(r), repliedAt(r), storeName(r), r.getProduct().getVariantLabel());
     }
 
     public static StaffReviewResponse staffReview(Review r) {

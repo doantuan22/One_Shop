@@ -103,6 +103,20 @@ class CartWebIntegrationTest extends AbstractIntegrationTest {
         assertThat(html).contains("258.000 ₫", "Đặt hàng sản phẩm đã chọn", "action=\"/checkout\"");
     }
 
+    @Test
+    void cartShowsTheVariantLabelUnderAVariantProduct() throws Exception {
+        String jwt = cookieOf(CUSTOMER, RoleName.CUSTOMER);
+        CartItemResponse rosy = new CartItemResponse(11L, 35L, 24L, "VASELINE-LIP-ROSY-48",
+                "Son dưỡng môi Vaseline Lip Therapy Rosy Lips 4.8g", null, new BigDecimal("71000"), null,
+                1, new BigDecimal("71000"), CartItemStatus.AVAILABLE, "Rosy Lips / 4.8g");
+        when(cartService.getCart(CUSTOMER)).thenReturn(new CartResponse(List.of(rosy), 1,
+                new BigDecimal("71000"), List.of()));
+
+        String html = get("/cart", "Cookie", jwt).body();
+
+        assertThat(html).contains("Phân loại: Rosy Lips / 4.8g");
+    }
+
     private static String checkbox(String html, long cartItemId) {
         Matcher input = Pattern.compile("<input type=\"checkbox\"[^>]*name=\"cartItemIds\"[^>]*value=\"" + cartItemId + "\"[^>]*>")
                 .matcher(html);

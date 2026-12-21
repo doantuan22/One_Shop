@@ -303,6 +303,153 @@
             color: var(--os-slate-500);
         }
 
+        /* ---------- variant picker ---------- */
+        .pdp-variants {
+            margin: 0 0 1.25rem;
+            padding: 1rem 1.1rem;
+            background: #ffffff;
+            border: 1px solid var(--os-slate-200);
+            border-radius: 16px;
+        }
+
+        .pdp-variant-row + .pdp-variant-row {
+            margin-top: 0.9rem;
+            padding-top: 0.9rem;
+            border-top: 1px solid var(--os-slate-100);
+        }
+
+        .pdp-variant-heading {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            gap: 0.35rem;
+            margin-bottom: 0.55rem;
+            font-size: 0.86rem;
+            color: var(--os-slate-500);
+        }
+
+        .pdp-variant-name {
+            font-weight: 650;
+        }
+
+        .pdp-variant-selected {
+            font-weight: 750;
+            color: var(--os-slate-900);
+        }
+
+        .pdp-variant-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .pdp-chip {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            min-height: 40px;
+            padding: 0.4rem 0.8rem;
+            background: #ffffff;
+            border: 1.5px solid var(--os-slate-200);
+            border-radius: 999px;
+            color: var(--os-slate-700);
+            font-size: 0.86rem;
+            font-weight: 650;
+            text-decoration: none;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+        }
+
+        .pdp-chip:hover {
+            border-color: #cbd5e1;
+            color: var(--os-slate-900);
+        }
+
+        .pdp-chip:focus-visible {
+            outline: 3px solid rgba(255, 127, 80, 0.5);
+            outline-offset: 2px;
+        }
+
+        .pdp-chip--selected {
+            border-color: var(--os-coral);
+            background: var(--os-coral-soft);
+            color: #d65426;
+            box-shadow: inset 0 0 0 1px var(--os-coral);
+        }
+
+        .pdp-chip--closest {
+            border-style: dashed;
+        }
+
+        .pdp-chip--out {
+            background: var(--os-slate-100);
+            color: var(--os-slate-400);
+            text-decoration: line-through;
+        }
+
+        .pdp-chip--out::after {
+            content: "";
+            position: absolute;
+            left: 10%;
+            right: 10%;
+            top: 50%;
+            height: 1.5px;
+            background: currentColor;
+            opacity: 0.6;
+            transform: rotate(-8deg);
+            pointer-events: none;
+        }
+
+        .pdp-chip--out.pdp-chip--selected {
+            border-color: #cbd5e1;
+            box-shadow: none;
+        }
+
+        .pdp-chip__swatch {
+            flex: none;
+            width: 18px;
+            height: 18px;
+            background: #ffffff;
+            border: 1px solid rgba(15, 23, 42, 0.18);
+            border-radius: 50%;
+        }
+
+        .pdp-chip__thumb {
+            flex: none;
+            width: 22px;
+            height: 22px;
+            object-fit: cover;
+            background: #ffffff;
+            border: 1px solid var(--os-slate-200);
+            border-radius: 50%;
+        }
+
+        .pdp-chip__text {
+            white-space: nowrap;
+        }
+
+        .pdp-chip__sr {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
+        @media (max-width: 575.98px) {
+            .pdp-variant-chips {
+                gap: 0.4rem;
+            }
+
+            .pdp-chip {
+                padding: 0.35rem 0.7rem;
+            }
+        }
+
         /* buy box */
         .pdp-action-box {
             margin-bottom: 1.5rem;
@@ -916,6 +1063,37 @@
                 </div>
             </section>
 
+            <section class="pdp-variants" data-variant-picker
+                     th:if="${detail.variantOptions != null and !detail.variantOptions.isEmpty()}"
+                     aria-label="Phân loại sản phẩm">
+                <div class="pdp-variant-row" th:each="option : ${detail.variantOptions}">
+                    <div class="pdp-variant-heading">
+                        <span class="pdp-variant-name" th:text="${option.name} + ':'">Dung tích:</span>
+                        <span class="pdp-variant-selected" th:text="${option.selectedLabel}">50ml</span>
+                    </div>
+                    <div class="pdp-variant-chips">
+                        <a th:each="choice : ${option.choices}"
+                           class="pdp-chip"
+                           th:classappend="(${choice.selected} ? 'pdp-chip--selected ' : '')
+                                   + (${!choice.exact} ? 'pdp-chip--closest ' : '')
+                                   + (${!choice.inStock} ? 'pdp-chip--out' : '')"
+                           th:href="@{/products/{id}(id=${choice.productId})}"
+                           th:attr="aria-current=${choice.selected} ? 'true' : null,
+                                    title=${!choice.exact} ? 'Chuyển sang phân loại gần nhất' : null">
+                            <span class="pdp-chip__swatch"
+                                  th:if="${option.displayType.name() == 'COLOR' and choice.hasValidColorHex()}"
+                                  th:style="'background-color:' + ${choice.colorHex}" aria-hidden="true"></span>
+                            <img class="pdp-chip__thumb"
+                                 th:if="${option.displayType.name() == 'IMAGE' and choice.imageUrl != null and !#strings.isEmpty(choice.imageUrl)}"
+                                 th:src="${choice.imageUrl}" alt="" loading="lazy">
+                            <span class="pdp-chip__text" th:text="${choice.label}">50ml</span>
+                            <span class="pdp-chip__sr" th:unless="${choice.inStock}">Tạm hết hàng</span>
+                            <span class="pdp-chip__sr" th:unless="${choice.exact}">Chuyển sang phân loại gần nhất</span>
+                        </a>
+                    </div>
+                </div>
+            </section>
+
             <div class="pdp-action-box" id="add-to-cart" th:if="${detail.inStock()}">
                 <form method="post" th:action="@{/cart/items}" id="main-cart-form"
                       class="pdp-buy-row"
@@ -1092,6 +1270,8 @@
                                     <span th:text="${#temporals.format(review.createdAt, 'dd/MM/yyyy')}">01/01/2026</span>
                                     <span th:if="${review.replyStoreName != null}" th:text="' &middot; ' + ${review.replyStoreName}"> &middot; OneShop</span>
                                 </div>
+                                <div class="small text-secondary" th:if="${review.variantLabel}"
+                                     th:text="'Phân loại: ' + ${review.variantLabel}">Phân loại: Rosy Lips / 4.8g</div>
                             </div>
                         </div>
                         <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 fw-bold"
@@ -1111,7 +1291,7 @@
                   class="border rounded-4 p-4 bg-white mb-3"
                   th:attr="data-review-item=${item.orderItemId}">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-                    <span class="fw-bold text-dark">Viết đánh giá sản phẩm</span>
+                    <span class="fw-bold text-dark">Viết đánh giá: <span class="fw-semibold" th:text="${item.productName}">Sản phẩm đã mua</span></span>
                     <span class="small text-secondary">
                         <a th:href="@{/orders/{id}(id=${item.orderId})}" class="fw-bold text-coral text-decoration-none" th:text="'Đơn #' + ${item.orderId}">Đơn đã mua</a>
                         &middot; <span th:text="${item.storeName}">Chi nhánh cấp hàng</span>
@@ -1119,7 +1299,7 @@
                 </div>
                 <input type="hidden" name="orderItemId" th:value="${item.orderItemId}">
                 <input type="hidden" name="orderId" th:value="${item.orderId}">
-                <input type="hidden" name="productId" th:value="${product.id}">
+                <input type="hidden" name="productId" th:value="${item.productId}">
                 <div class="row g-3">
                     <div class="col-12 col-sm-4">
                         <label class="form-label small fw-bold" th:for="'review-rating-' + ${item.orderItemId}">Số sao</label>
