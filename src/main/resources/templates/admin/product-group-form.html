@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head><title>Dòng sản phẩm</title></head>
+<body>
+<nav class="os-breadcrumb-pill" aria-label="Vị trí trang">
+    <a th:href="@{/admin/product-groups}">Dòng sản phẩm</a><span class="os-breadcrumb-sep">/</span>
+    <strong th:text="${line == null ? 'Thêm mới' : line.name}"></strong>
+</nav>
+<div th:replace="~{fragments/components :: pageHeader(${line == null ? 'Tạo dòng sản phẩm' : line.name}, 'Danh mục và thương hiệu áp dụng cho tất cả biến thể trong dòng.')}"></div>
+<div class="alert alert-success" th:if="${param.success}">Đã lưu thay đổi.</div>
+<div class="alert alert-danger" role="alert" th:if="${message != null}" th:text="${message}"></div>
+<form class="card card-body mb-4" method="post" th:object="${form}"
+      th:action="${line == null} ? @{/admin/product-groups} : @{/admin/product-groups/{id}(id=${line.id})}">
+    <div class="alert alert-danger" th:each="error : ${#fields.allErrors()}" th:text="${error}"></div>
+    <div class="row g-3">
+        <label class="col-md-6">Tên dòng sản phẩm
+            <input class="form-control" th:field="*{name}" maxlength="255" required>
+        </label>
+        <label class="col-md-3">Danh mục
+            <select class="form-select" th:field="*{categoryId}" required>
+                <option value="">Chọn danh mục</option>
+                <option th:each="c : ${categories}" th:value="${c.id}" th:text="${c.name}"></option>
+            </select>
+        </label>
+        <label class="col-md-3">Thương hiệu
+            <select class="form-select" th:field="*{brandId}" required>
+                <option value="">Chọn thương hiệu</option>
+                <option th:each="b : ${brands}" th:value="${b.id}" th:text="${b.name}"></option>
+            </select>
+        </label>
+        <label class="col-12">Mô tả<textarea class="form-control" rows="3" th:field="*{description}"></textarea></label>
+        <div class="col-12">
+            <button class="btn btn-primary" th:text="${line == null ? 'Tạo và thêm phân loại' : 'Lưu thông tin dòng'}"></button>
+            <a class="btn btn-outline-secondary" th:href="@{/admin/product-groups}">Quay lại danh sách</a>
+        </div>
+    </div>
+</form>
+<th:block th:if="${line != null}">
+    <h2 class="h5">Phân loại và giá trị</h2>
+    <p class="os-muted-text">Tối đa 3 phân loại. Số thứ tự nhỏ hơn hiển thị trước.</p>
+    <section class="card card-body mb-3" th:each="opt : ${line.options}">
+        <div th:replace="~{::optionForm(${opt})}"></div>
+        <div class="border-top mt-3 pt-2">
+            <div th:each="val : ${opt.values}">
+                <div th:replace="~{::valueForm(${opt}, ${val})}"></div>
+            </div>
+            <div th:replace="~{::valueForm(${opt}, ${null})}"></div>
+        </div>
+    </section>
+    <section class="card card-body mb-4" th:if="${line.options.size() < 3}">
+        <h3 class="h6">Thêm phân loại</h3>
+        <div th:replace="~{::optionForm(${null})}"></div>
+    </section>
+    <h2 class="h5 mt-4" th:text="|Biến thể (${line.variants.size()})|"></h2>
+    <div class="table-responsive card mb-4">
+        <table class="table align-middle mb-0">
+            <thead><tr><th>Ảnh</th><th>SKU / Tên</th><th>Phân loại</th><th>Giá online</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <tbody>
+            <th:block th:each="p : ${line.variants}">
+                <tr>
+                    <td>
+                        <img th:if="${p.image}" class="os-thumb" th:src="${p.image}" th:alt="${p.name}" loading="lazy">
+                        <span th:unless="${p.image}" class="os-thumb-ph"></span>
+                    </td>
+                    <td><strong th:text="${p.sku}"></strong><div th:text="${p.name}"></div></td>
+                    <td th:text="${p.label}"></td>
+                    <td><span th:replace="~{fragments/components :: price(${p.price})}"></span></td>
+                    <td><span th:replace="~{fragments/components :: statusBadge(${p.status})}"></span></td>
+                    <td><div class="table-actions">
+                        <a class="btn btn-outline-primary btn-sm" th:href="@{/admin/products/{id}/edit(id=${p.id})}">Sửa SKU</a>
+                        <form method="post" th:action="@{/admin/product-groups/{id}/detach(id=${line.id})}"
+                              data-confirm="Tách SKU này khỏi dòng và giữ lại dưới dạng sản phẩm riêng?">
+                            <input type="hidden" name="productId" th:value="${p.id}">
+                            <button class="btn btn-outline-danger btn-sm">Tách</button>
+                        </form>
+                    </div></td>
+                </tr>
+                <tr><td colspan="6">
+                    <details th:open="${failed == 'change' and editingProduct == p.id}">
+                        <summary>Đổi phân loại hoặc tên SKU</summary>
+                        <div th:replace="~{::variantForm('change', ${p}, ${p.valueIds})}"></div>
+                    </details>
+                </td></tr>
+            </th:block>
+            <tr th:if="${line.variants.empty}"><td colspan="6" class="text-center py-3">Chưa có biến thể.</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="alert alert-info" th:if="${line.options.empty}">Thêm phân loại và giá trị trước khi thêm biến thể.</p>
+    <th:block th:unless="${line.options.empty}">
+        <section class="card card-body mb-4" id="attach">
+            <h2 class="h5">Gắn SKU có sẵn</h2>
+            <p>Chọn sản phẩm riêng cùng danh mục và thương hiệu.</p>
+            <form method="get" class="d-flex gap-2" th:action="@{/admin/product-groups/{id}/edit#attach(id=${line.id})}">
+                <select class="form-select" name="candidateId" aria-label="SKU có sẵn" required>
+                    <option value="">Chọn SKU</option>
+                    <option th:each="c : ${line.candidates}" th:value="${c.id}" th:text="|${c.sku} · ${c.name}|"
+                            th:selected="${candidate != null and candidate.id == c.id}"></option>
+                </select>
+                <button class="btn btn-outline-primary text-nowrap">Chọn SKU</button>
+            </form>
+            <div th:if="${candidate != null}">
+                <div th:replace="~{::variantForm('attach', ${candidate}, ${null})}"></div>
+            </div>
+        </section>
+        <section class="card card-body mb-4">
+            <h2 class="h5">Tạo biến thể mới</h2>
+            <div th:replace="~{::variantForm('create', ${null}, ${null})}"></div>
+        </section>
+    </th:block>
+    <form method="post" th:action="@{/admin/product-groups/{id}/dissolve(id=${line.id})}"
+          data-confirm="Giải thể dòng và xóa các phân loại? Tất cả SKU sẽ trở thành sản phẩm riêng.">
+        <button class="btn btn-outline-danger">Giải thể dòng sản phẩm</button>
+    </form>
+</th:block>
+
+<th:block th:remove="all">
+    <div th:fragment="optionForm(o)" class="d-flex align-items-end gap-2 flex-wrap"
+         th:with="retry=${failed == 'option' and editingOption == o?.id}">
+        <form class="d-flex flex-wrap gap-2 align-items-end" method="post" th:action="@{/admin/product-groups/{id}/options(id=${line.id})}">
+            <input th:if="${o != null}" type="hidden" name="optionId" th:value="${o.id}">
+            <label>Tên phân loại<input class="form-control" name="name" required maxlength="50"
+                placeholder="Dung tích" th:value="${retry ? param.name?.[0] : o?.name}"></label>
+            <label>Hiển thị
+                <select class="form-select" name="displayType" th:with="type=${retry ? param.displayType?.[0] : o?.displayType?.name()}">
+                    <option value="TEXT">Văn bản</option>
+                    <option value="COLOR" th:selected="${type == 'COLOR'}">Màu sắc</option>
+                    <option value="IMAGE" th:selected="${type == 'IMAGE'}">Hình ảnh</option>
+                </select>
+            </label>
+            <label>Thứ tự<input class="form-control" name="sortOrder" type="number" th:value="${retry ? param.sortOrder?.[0] : (o?.sortOrder ?: 0)}"></label>
+            <label th:if="${o == null}">Giá trị ban đầu cho mọi SKU
+                <input class="form-control" name="initialValue" maxlength="80" placeholder="50ml"
+                       th:required="${!line.variants.empty}" th:value="${retry ? param.initialValue?.[0] : ''}">
+            </label>
+            <button class="btn btn-outline-primary" th:text="${o == null ? 'Thêm phân loại' : 'Lưu phân loại'}"></button>
+        </form>
+        <form th:if="${o != null}" method="post" th:action="@{/admin/product-groups/{id}/options/delete(id=${line.id})}"
+              data-confirm="Xóa phân loại này và toàn bộ giá trị của nó?">
+            <input type="hidden" name="optionId" th:value="${o.id}">
+            <button class="btn btn-outline-danger">Xóa phân loại</button>
+        </form>
+    </div>
+    <div th:fragment="valueForm(o, v)" class="d-flex flex-wrap align-items-end gap-2 mb-2"
+         th:with="retry=${failed == 'value' and editingOption == o.id and editingValue == v?.id}">
+        <form class="d-flex flex-wrap gap-2 align-items-end" method="post" th:action="@{/admin/product-groups/{id}/values(id=${line.id})}">
+            <input type="hidden" name="optionId" th:value="${o.id}">
+            <input th:if="${v != null}" type="hidden" name="valueId" th:value="${v.id}">
+            <label>Giá trị<input class="form-control form-control-sm" name="label" maxlength="80" required
+                th:value="${retry ? param.label?.[0] : v?.label}"></label>
+            <label>Mã màu (tùy chọn)<input class="form-control form-control-sm" name="colorHex" placeholder="#RRGGBB"
+                th:value="${retry ? param.colorHex?.[0] : v?.colorHex}"></label>
+            <label>Thứ tự<input class="form-control form-control-sm" type="number" name="sortOrder"
+                th:value="${retry ? param.sortOrder?.[0] : (v?.sortOrder ?: 0)}"></label>
+            <button class="btn btn-sm btn-outline-primary" th:text="${v == null ? 'Thêm giá trị' : 'Lưu giá trị'}"></button>
+        </form>
+        <form th:if="${v != null}" method="post" th:action="@{/admin/product-groups/{id}/values/delete(id=${line.id})}">
+            <input type="hidden" name="optionId" th:value="${o.id}">
+            <input type="hidden" name="valueId" th:value="${v.id}">
+            <button class="btn btn-sm btn-outline-danger">Xóa giá trị</button>
+        </form>
+    </div>
+    <form th:fragment="variantForm(action, item, current)" class="row g-2 mt-2" method="post"
+          th:action="@{/admin/product-groups/{id}/{op}(id=${line.id},op=${action})}"
+          th:with="retry=${failed == action and editingProduct == item?.id}, chosen=${retry ? selected : current}">
+        <input th:if="${item != null}" type="hidden" name="productId" th:value="${item.id}">
+        <label class="col-md-6">Tên sản phẩm
+            <input class="form-control" name="name" maxlength="255" th:required="${item != null}"
+                   th:value="${retry ? param.name?.[0] : item?.name}" placeholder="Để trống để ghép tên dòng và các giá trị">
+        </label>
+        <label class="col-md-3" th:each="opt : ${line.options}">
+            <span th:text="${opt.name}"></span>
+            <select class="form-select" name="valueIds" required>
+                <option value="">Chọn giá trị</option>
+                <option th:each="v : ${opt.values}" th:value="${v.id}" th:text="${v.label}"
+                        th:selected="${chosen != null and chosen.contains(v.id)}"></option>
+            </select>
+        </label>
+        <th:block th:if="${action == 'create'}">
+            <label class="col-md-3">Mã SKU<input class="form-control" name="sku" maxlength="50" required th:value="${retry ? param.sku?.[0] : ''}"></label>
+            <label class="col-md-3">Giá online (VNĐ)<input class="form-control" name="price" inputmode="decimal" required th:value="${retry ? param.price?.[0] : ''}"></label>
+            <label class="col-md-3">Giá gốc (VNĐ)<input class="form-control" name="originalPrice" inputmode="decimal" th:value="${retry ? param.originalPrice?.[0] : ''}"></label>
+            <label class="col-md-3">Trạng thái
+                <select class="form-select" name="status">
+                    <option value="ACTIVE">Đang bán</option>
+                    <option value="HIDDEN" th:selected="${retry and param.status?.[0] == 'HIDDEN'}">Đang ẩn</option>
+                    <option value="INACTIVE" th:selected="${retry and param.status?.[0] == 'INACTIVE'}">Ngừng kinh doanh</option>
+                </select>
+            </label>
+        </th:block>
+        <div class="col-12">
+            <button class="btn btn-primary" th:text="${action == 'create' ? 'Tạo biến thể' : (action == 'attach' ? 'Gắn vào dòng' : 'Lưu biến thể')}"></button>
+        </div>
+    </form>
+</th:block>
+</body>
+</html>
